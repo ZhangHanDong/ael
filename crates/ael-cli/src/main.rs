@@ -1,8 +1,10 @@
 //! Thin CLI wrapper around the per-worktree AEL daemon and [`ael_engine::Engine`].
 
+mod assurance;
 mod daemon;
 mod docs;
 mod doctor;
+mod evidence;
 mod hook;
 mod install;
 mod render;
@@ -56,11 +58,11 @@ const EXIT_CODES: &[(u8, &str)] = &[
     (0, "pass"),
     (
         1,
-        "check or breaking-diff failure; `lock` refused (spec does not compile or anchors are unresolved); failed `doctor`; or `serve --status` when stopped",
+        "check, assurance or breaking-diff failure; `lock` refused (spec does not compile or anchors are unresolved); failed `doctor`; or `serve --status` when stopped",
     ),
     (
         USAGE_OR_LOOKUP_EXIT_CODE,
-        "usage error, unknown `doc` topic or entity, or `map`, `contract`, `inspect` or `history` with no `.ael/`",
+        "invalid input, unknown `doc` topic or entity, or `map`, `contract`, `inspect`, `history` or `assurance` with no `.ael/`",
     ),
     (
         SPEC_CHANGE_EXIT_CODE,
@@ -236,6 +238,11 @@ impl From<CliScanGroupBy> for ScanGroupBy {
 }
 
 #[derive(Subcommand)]
+enum CheckAction {
+    Assurance(assurance::AssuranceArgs),
+}
+
+#[derive(Subcommand)]
 enum Commands {
     /// Scan the repository and wire up an agent to author its architecture.
     ///
@@ -277,11 +284,19 @@ enum Commands {
     ///
     /// Exit code 4 means some items in the batch failed; the others still print.
     History(HistoryArgs),
-    /// Check the code against `.ael/`: boundaries, anchors, verifiers, and lock.
+    // Shorthand for the evidence check. Keep the top-level workflow organized by task.
+    #[command(hide = true)]
+    Assurance(assurance::AssuranceArgs),
+    /// Check boundaries, anchors, verifiers and lock. Use `check assurance` to assess evidence.
     ///
     /// When the base contains `.ael/`, a change under `.ael/` exits 3 (`model/readonly-spec`) until it is accepted with `--yes` or at the `[y/N]` prompt.
-    #[command(group(ArgGroup::new("check_format").args(["json", "sarif"])))]
+    #[command(
+        args_conflicts_with_subcommands = true,
+        group(ArgGroup::new("check_format").args(["json", "sarif"]))
+    )]
     Check {
+        #[command(subcommand)]
+        action: Option<CheckAction>,
         /// Print the check report as JSON.
         #[arg(long)]
         json: bool,
@@ -582,6 +597,10 @@ fn main() -> ExitCode {
                 Commands::Map { .. }
                 | Commands::Contract(_)
                 | Commands::Inspect(_)
+                | Commands::Check {
+                    action: Some(_), ..
+                }
+                | Commands::Assurance(_)
                 | Commands::History(_) => CommandFailurePolicy::ReadLookup,
                 _ => CommandFailurePolicy::Default,
             };
@@ -613,6 +632,11 @@ fn dispatch(
     out: &mut impl Write,
 ) -> Result<ExitCode> {
     match command {
+        Commands::Check {
+            action: Some(CheckAction::Assurance(args)),
+            ..
+        }
+        | Commands::Assurance(args) => assurance::run(root, args, out),
         Commands::Doctor { json, pretty } => doctor::run(root, json, pretty, use_daemon, out),
         Commands::Init {
             name,
@@ -717,6 +741,7 @@ fn dispatch(
             Err(err) => Err(err.into()),
         },
         Commands::Check {
+            action: None,
             json,
             ndjson,
             sarif,

@@ -33,6 +33,36 @@ env = { AEL_NO_DAEMON = "1" }
 depends = ["scripts-install"]
 run = "bun run scripts/gate.ts"
 
+[tasks.assurance]
+description = "Audit the self-spec, build WASI, collect and replay every declared case"
+env = { AEL_NO_DAEMON = "1" }
+depends = ["build-ael", "ui-install"]
+run = '''
+set -eu
+target/debug/ael check --strict --depth
+target/debug/ael assurance audit --require-complete --plan scripts/assurance/plan.json --expect scripts/assurance/expectations.json
+cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+RUSTFLAGS="-Cpanic=abort -Cllvm-args=-wasm-use-legacy-eh=false" cargo build --locked --profile wasm-release --target wasm32-wasip1 -p ael-wasm --bin ael-wasm
+bun run --cwd ui playwright install --only-shell chromium
+mkdir -p .cache/assurance
+out="$(mktemp -d .cache/assurance/run-XXXXXXXX)/evidence"
+echo "Assurance run $out"
+target/debug/ael assurance collect --require-complete --plan scripts/assurance/plan.json --out "$out"
+target/debug/ael assurance verify --require-complete "$out"
+'''
+
+[tasks.assurance-gate]
+description = "Require the reviewed plan, complete coverage and two external signatures"
+env = { AEL_NO_DAEMON = "1" }
+depends = ["build-ael"]
+run = '''
+set -eu
+target/debug/ael assurance gate "${AEL_EVIDENCE_RUN:?Set AEL_EVIDENCE_RUN}" \
+  --trust "${AEL_TRUST_POLICY:?Set AEL_TRUST_POLICY to an external policy file}" \
+  --signatures "${AEL_SIGNATURES:-$AEL_EVIDENCE_RUN}" \
+  --plan scripts/assurance/plan.json --expect scripts/assurance/expectations.json
+'''
+
 [tasks.ci-worktree]
 description = "Check uncommitted changes in a temporary worktree"
 env = { AEL_NO_DAEMON = "1" }

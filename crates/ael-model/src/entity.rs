@@ -1769,6 +1769,9 @@ pub struct ImplBinding {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde_as(deserialize_as = "DefaultOnNull")]
     pub verified_by: Vec<VerifierRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde_as(deserialize_as = "DefaultOnNull")]
+    pub obligations: Vec<crate::assurance::Obligation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loc: Option<SourceLoc>,
 }
@@ -1787,6 +1790,8 @@ pub struct MergedImplBinding {
     pub code: Vec<CodeRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub verified_by: Vec<VerifierRef>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub obligations: Vec<crate::assurance::Obligation>,
 }
 
 impl MergedImplBinding {

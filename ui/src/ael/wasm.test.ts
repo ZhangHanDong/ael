@@ -93,7 +93,18 @@ describe('browser WASI compiler', () => {
       expect(graph.matches.length).toBeGreaterThanOrEqual(40);
 
       MapReport.parse(resolveBundleEndpoint(bundle, 'map', undefined, new URLSearchParams()));
-      CheckReport.parse(resolveBundleEndpoint(bundle, 'check', undefined, new URLSearchParams()));
+      const check = CheckReport.parse(
+        resolveBundleEndpoint(bundle, 'check', undefined, new URLSearchParams()),
+      );
+      if (check.status !== 'evaluated' || !check.assurance)
+        throw new Error('Missing WASI inventory');
+      expect(check.resolved_verifiers).toBe(0);
+      expect(check.assurance.revision).toBe('spec-only');
+      expect(check.assurance.passed).toBe(false);
+      expect(check.assurance.observations).toEqual([]);
+      expect(check.assurance.coverage.scopes).toBeGreaterThan(0);
+      expect(check.assurance.coverage.critical_gaps).toBeGreaterThan(0);
+      expect(check.assurance.coverage.supported_scopes).toBe(0);
       RepoScan.parse(resolveBundleEndpoint(bundle, 'scan', undefined, new URLSearchParams()));
       GitRevisions.parse(
         resolveBundleEndpoint(bundle, 'revisions', undefined, new URLSearchParams()),

@@ -175,6 +175,161 @@ export type AssumptionStatus = z.infer<typeof AssumptionStatus>;
 export const AssumptionSpec = z.strictObject({ if_broken: z.string(), status: AssumptionStatus });
 export type AssumptionSpec = z.infer<typeof AssumptionSpec>;
 
+export const AssuranceCoverage = z.strictObject({
+  claims: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  conflicting_scopes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  critical_gaps: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  evaluated_scopes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  obligations: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  refuted_scopes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  scopes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  stale_records: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  supported_scopes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  undeclared_claims: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+});
+export type AssuranceCoverage = z.infer<typeof AssuranceCoverage>;
+
+export const EvidenceGap = z.enum([
+  'missing_evidence',
+  'independent_review_required',
+  'mutation_not_killed',
+  'mutation_survived',
+  'challenged_assumption',
+]);
+export type EvidenceGap = z.infer<typeof EvidenceGap>;
+
+export const AssuranceStatus = z.enum([
+  'unverified',
+  'inconclusive',
+  'partially_verified',
+  'verified_within_scope',
+  'refuted',
+  'conflicting_evidence',
+]);
+export type AssuranceStatus = z.infer<typeof AssuranceStatus>;
+
+export const VerificationAssessment = z.strictObject({
+  argument: z.string(),
+  gaps: z.array(EvidenceGap),
+  independent_review: z.boolean(),
+  method: z.string(),
+  mutations: z.array(z.string()),
+  observations: z.array(
+    z.number().min(0).max(18446744073709552000).refine(Number.isInteger, 'Expected an integer'),
+  ),
+  status: AssuranceStatus,
+  verifier: z.string(),
+});
+export type VerificationAssessment = z.infer<typeof VerificationAssessment>;
+
+export const ScopeAssessment = z.strictObject({
+  checks: z.array(VerificationAssessment),
+  scope: z.string(),
+  status: AssuranceStatus,
+});
+export type ScopeAssessment = z.infer<typeof ScopeAssessment>;
+
+export const ObligationAssessment = z.strictObject({
+  critical: z.boolean(),
+  id: z.string(),
+  property: z.string(),
+  scopes: z.array(ScopeAssessment),
+  status: AssuranceStatus,
+});
+export type ObligationAssessment = z.infer<typeof ObligationAssessment>;
+
+export const ClaimAssessment = z.strictObject({
+  assumptions: z.array(z.string()),
+  challenged_assumptions: z.array(z.string()),
+  claim: z.string(),
+  critical: z.boolean(),
+  obligations: z.array(ObligationAssessment),
+  statement: z.string(),
+  status: AssuranceStatus,
+});
+export type ClaimAssessment = z.infer<typeof ClaimAssessment>;
+
+export const MutationResult = z.enum(['killed', 'survived', 'inconclusive']);
+export type MutationResult = z.infer<typeof MutationResult>;
+
+export const EvidenceResult = z.enum(['supports', 'refutes', 'inconclusive']);
+export type EvidenceResult = z.infer<typeof EvidenceResult>;
+
+export const EvidenceRecord = z.strictObject({
+  artifact: z.string(),
+  claim: z.string(),
+  method: z.string(),
+  mutations: safeRecord(MutationResult).optional(),
+  obligation: z.string(),
+  producer: z.string(),
+  result: EvidenceResult,
+  reviewer: z.string().nullable().optional(),
+  scope: z.string(),
+  verifier: z.string(),
+});
+export type EvidenceRecord = z.infer<typeof EvidenceRecord>;
+
+export const EvidenceValidity = z.enum(['current', 'stale']);
+export type EvidenceValidity = z.infer<typeof EvidenceValidity>;
+
+export const Observation = z.strictObject({
+  record: EvidenceRecord,
+  revision: z.string(),
+  validity: EvidenceValidity,
+});
+export type Observation = z.infer<typeof Observation>;
+
+export const AssuranceReport = z.strictObject({
+  claims: z.array(ClaimAssessment),
+  context: z.string(),
+  coverage: AssuranceCoverage,
+  observations: z.array(Observation),
+  passed: z.boolean(),
+  require_complete: z.boolean(),
+  revision: z.string(),
+});
+export type AssuranceReport = z.infer<typeof AssuranceReport>;
+
 export const FiniteF64 = z.number();
 export type FiniteF64 = z.infer<typeof FiniteF64>;
 
@@ -327,6 +482,7 @@ export const CheckReport = z.discriminatedUnion('status', [
     known: z.union([KnownFindings, z.null()]).optional(),
     strict: z.boolean(),
     active_changes: z.array(Change),
+    assurance: z.union([AssuranceReport, z.null()]).optional(),
     coverage: CoverageSummary,
     coverage_label: z.string().optional(),
     depth: z.array(DepthAdvisory).nullable().optional(),
@@ -774,8 +930,27 @@ export const SourceAnchor = z.discriminatedUnion('kind', [
 ]);
 export type SourceAnchor = z.infer<typeof SourceAnchor>;
 
+export const Verification = z.strictObject({
+  argument: z.string(),
+  independent_review: z.boolean(),
+  method: z.string(),
+  mutations: z.array(z.string()).optional(),
+  verifier: SourceAnchor,
+});
+export type Verification = z.infer<typeof Verification>;
+
+export const Obligation = z.strictObject({
+  critical: z.boolean(),
+  id: z.string(),
+  property: z.string(),
+  requires: z.array(Verification).optional(),
+  scopes: z.array(z.string()),
+});
+export type Obligation = z.infer<typeof Obligation>;
+
 export const MergedImplBinding = z.strictObject({
   code: z.array(SourceAnchor).optional(),
+  obligations: z.array(Obligation).optional(),
   own_purposes: safeRecord(z.string()).optional(),
   owns: z.array(z.string()).optional(),
   packages: z.array(z.string()).optional(),
@@ -1944,6 +2119,7 @@ export const ShowEntityDetail = z.strictObject({
   impl_binding: z
     .strictObject({
       code: z.array(SourceAnchor).optional(),
+      obligations: z.array(Obligation).optional(),
       own_purposes: safeRecord(z.string()).optional(),
       owns: z.array(z.string()).optional(),
       packages: z.array(z.string()).optional(),

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "expectations": [
+    {
+      "id": "single_pending",
+      "claim": "operation.fs::file_write",
+      "obligation": "cancel_pending_write",
+      "scope": "previous_write_in_flight",
+      "property": "Dropping a pending single `write` preserves the earlier accepted write and adds no bytes from the cancelled call.",
+      "critical": true,
+      "method": "integration_test",
+      "verifier": "symbol:tokio/tests/fs_write_cancel.rs#cancel_pending_write",
+      "test": "cancel_pending_write",
+      "extra": {
+        "cancel_safe": "yes"
+      }
+    },
+    {
+      "id": "accepted_prefix",
+      "claim": "operation.fs::file_write",
+      "obligation": "accepted_prefix",
+      "scope": "write_all_16_kib_plus_one",
+      "property": "Cancelling a multi-call `write_all` can leave a prefix already accepted by `File::poll_write`.",
+      "method": "integration_test",
+      "verifier": "symbol:tokio/tests/fs_write_cancel.rs#cancel_pending_write_all_keeps_accepted_prefix",
+      "test": "cancel_pending_write_all_keeps_accepted_prefix",
+      "distinct_from": ["single_pending"]
+    }
+  ]
+}

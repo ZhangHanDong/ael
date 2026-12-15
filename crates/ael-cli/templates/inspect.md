@@ -29,6 +29,18 @@ _No matching entities found._
 
 _Verifiers are resolved anchors, not executed by `ael` — run your test suite._
 {%- endif %}
+{%- if !obligations.is_empty() %}
+
+## Verification obligations
+{% for obligation in obligations %}
+- {{ obligation.headline }}
+{%- for detail in obligation.details %}
+  - {{ detail }}
+{%- endfor %}
+{%- endfor %}
+
+_Run `ael assurance --evidence FILE` to assess results against this plan._
+{%- endif %}
 {%- if has_anchors_or_behavior %}
 
 ## Anchors & behavior

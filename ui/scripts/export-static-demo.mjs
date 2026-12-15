@@ -121,7 +121,7 @@ async function exportWorkspace(base, id, root) {
   }
   await save('graph', graph);
   for (const endpoint of ['map', 'check', 'scan', 'revisions', 'git']) {
-    await save(endpoint, await read(endpoint));
+    await save(endpoint, await read(endpoint === 'check' ? 'check?assurance=true' : endpoint));
   }
 
   const files = new Set(

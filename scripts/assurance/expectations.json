@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "expectations": [
+    {
+      "id": "critical_gap",
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "admission",
+      "scope": "critical_and_full_coverage",
+      "property": "A missing critical case blocks delivery even when other cases pass. A complete gate also requires a plan for every selected claim.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#a_single_critical_gap_blocks_delivery_despite_many_supported_cases",
+      "test": "a_single_critical_gap_blocks_delivery_despite_many_supported_cases"
+    },
+    {
+      "id": "no_stale_support",
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "contradictions",
+      "scope": "current_and_historical_records",
+      "property": "Conflicting current results and refutations cannot pass. Old records stay separate from current support.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#refutation_conflict_and_freshness_are_separate",
+      "test": "refutation_conflict_and_freshness_are_separate",
+      "distinct_from": [
+        "critical_gap"
+      ]
+    },
+    {
+      "id": "daemon_permissions",
+      "claim": "invariant.daemon_runtime_dir_isolation",
+      "obligation": "permissions",
+      "scope": "unix_tmp_fallback",
+      "property": "Without XDG_RUNTIME_DIR the socket lives under a UID-named parent and a private worktree directory.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions",
+      "test": "runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions"
+    },
+    {
+      "id": "compiler_capacity",
+      "claim": "measure.kcl_compiler_concurrency_cap",
+      "obligation": "capacity",
+      "scope": "eight_busy_readers",
+      "property": "Eight native workers are admitted concurrently. A ninth request to a missing workspace times out while they remain busy and reaches discovery after release.",
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-kcl/tests/assurance.rs#eight_active_compilers_block_a_ninth_until_release",
+      "test": "eight_active_compilers_block_a_ninth_until_release"
+    },
+    {
+      "id": "external_review",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "independent_delivery",
+      "scope": "signed_run",
+      "property": "Delivery requires a complete current run, the approved selection and distinct producer and reviewer signatures from an external policy.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#independent_gate_binds_reviewed_selection_and_detached_signers",
+      "test": "independent_gate_binds_reviewed_selection_and_detached_signers"
+    },
+    {
+      "id": "signed_omission",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "independent_delivery",
+      "scope": "signed_run",
+      "property": "Delivery requires a complete current run, the approved selection and distinct producer and reviewer signatures from an external policy.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#signed_partial_selection_cannot_clear_the_complete_gate",
+      "test": "signed_partial_selection_cannot_clear_the_complete_gate",
+      "distinct_from": [
+        "external_review"
+      ]
+    },
+    {
+      "id": "transitive_change",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "selective_revalidation",
+      "scope": "cargo_members",
+      "property": "A change to a transitive dependency or bound package invalidates its checks. Reuse of unaffected results preserves their execution origins.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins",
+      "test": "cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins"
+    },
+    {
+      "id": "bound_package",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "selective_revalidation",
+      "scope": "cargo_members",
+      "property": "A change to a transitive dependency or bound package invalidates its checks. Reuse of unaffected results preserves their execution origins.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#bound_code_and_unscoped_checks_remain_conservative",
+      "test": "bound_code_and_unscoped_checks_remain_conservative",
+      "distinct_from": [
+        "transitive_change"
+      ]
+    },
+    {
+      "id": "green_wrong_property",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_catches_removed_intent_even_if_all_remaining_tests_pass",
+      "test": "audit_catches_removed_intent_even_if_all_remaining_tests_pass"
+    },
+    {
+      "id": "audit_no_execution",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_distinguishes_a_missing_selection_from_an_incompatible_verifier_without_running_code",
+      "test": "audit_distinguishes_a_missing_selection_from_an_incompatible_verifier_without_running_code",
+      "distinct_from": [
+        "green_wrong_property"
+      ]
+    },
+    {
+      "id": "empty_verifier",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_reports_empty_obligations_and_downgraded_acceptance_conditions",
+      "test": "audit_reports_empty_obligations_and_downgraded_acceptance_conditions",
+      "distinct_from": [
+        "audit_no_execution"
+      ]
+    },
+    {
+      "id": "distinct_tests",
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#one_test_repeated_across_scopes_needs_an_explicit_distinction_when_required",
+      "test": "one_test_repeated_across_scopes_needs_an_explicit_distinction_when_required",
+      "distinct_from": [
+        "empty_verifier"
+      ]
+    },
+    {
+      "id": "browser_bundle",
+      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "obligation": "bundle",
+      "scope": "portable_workspaces",
+      "property": "The fixture bundle projects schema-valid reports and the browser host resolves the real self workspace from WASI output.",
+      "method": "node_test",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "test": "released WASI compiler emits a strictly typed self workspace"
+    },
+    {
+      "id": "missing_scope_inventory",
+      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "obligation": "inventory_counts",
+      "scope": "pending_write_fixture",
+      "property": "Two unobserved scopes of one critical obligation stay separate and count as one critical gap.",
+      "method": "node_test",
+      "verifier": "file:scripts/assurance/inventory.mjs",
+      "test": "released WASI compiler accounts for missing evidence by obligation and scope",
+      "distinct_from": [
+        "browser_bundle"
+      ]
+    }
+  ]
+}

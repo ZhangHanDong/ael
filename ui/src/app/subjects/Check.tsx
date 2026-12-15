@@ -10,14 +10,20 @@ import { type ShellSearch, shellSearch } from '../../ael/search';
 import { CapsLabel, Mono } from '../../atoms';
 import { Choice } from '../../chrome/Choice';
 import { SWITCH } from '../../chrome/controls';
-import { ChangeEnvelope, CoverageMeter, DiagnosticList, StatusPlate } from '../../review';
+import {
+  AssurancePanel,
+  ChangeEnvelope,
+  CoverageMeter,
+  DiagnosticList,
+  StatusPlate,
+} from '../../review';
 import { Document, DocumentRow, SubjectHeader, useSetSearch } from '../document';
 import { ErrorMessage } from '../states';
 import { revisionItems, withCurrent } from './revisions';
 
 export function CheckSubject({ ws, search }: { ws: string; search: ShellSearch }) {
   const strict = search.strict ?? false;
-  const run = staticDemo ? {} : { strict, base: search.base };
+  const run = staticDemo ? {} : { strict, base: search.base, assurance: true };
   const revs = useQuery({ ...revisionsQuery(ws), enabled: !staticDemo }).data;
   const {
     data: check,
@@ -64,6 +70,13 @@ export function CheckSubject({ ws, search }: { ws: string; search: ShellSearch }
             ) : (
               <div className={`flex flex-col gap-6 ${isPlaceholderData ? 'opacity-60' : ''}`}>
                 <Verdict check={check} />
+                {check.status === 'evaluated' && check.assurance && (
+                  <AssurancePanel
+                    key={ws + check.assurance.revision}
+                    ws={ws}
+                    current={check.assurance}
+                  />
+                )}
                 <Findings ws={ws} check={check} rule={search.rule} />
                 {check.status === 'evaluated' && check.active_changes.length > 0 && (
                   <section className="flex flex-col gap-3">

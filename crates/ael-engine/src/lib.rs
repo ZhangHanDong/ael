@@ -63,8 +63,9 @@ pub use crate::scan::{
     scan_summary,
 };
 pub use crate::session::{
-    CheckOptions, CheckOutcome, CheckReport, Engine, EngineConfig, EvaluatedCheck, FindingId,
-    KnownFindings, LockReport, ShowEntityDetail, ShowQuery, ShowReport, SourceSlice,
+    AssuranceSources, CheckOptions, CheckOutcome, CheckReport, Engine, EngineConfig,
+    EvaluatedCheck, FindingId, KnownFindings, LockReport, ShowEntityDetail, ShowQuery, ShowReport,
+    SourceSlice,
 };
 pub use crate::spec_fs::{SpecDir, SpecPath};
 pub use ael_ast::{EXCLUDED_DIRS, IgnoreFilter, LanguageId, RepoPath};

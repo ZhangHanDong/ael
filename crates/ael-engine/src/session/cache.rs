@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ael_ast::{IgnoreFilter, SymbolIndex};
-use ael_model::Workspace;
+use ael_model::{SourceAnchor, Workspace};
 use anyhow::{Context, Result};
 use walkdir::WalkDir;
 
@@ -13,6 +13,7 @@ use crate::bound::{CleanSources, ComponentOwnership};
 use crate::drift::{LOCK_FILENAME, effective_ignore_filter};
 use crate::error::{EngineError, EngineResult};
 use crate::git::{GitRepo, GitRev};
+use crate::spec_fs::SpecDir;
 
 const MAX_CACHED_GIT_ENTRIES: usize = 32;
 
@@ -219,6 +220,74 @@ pub(crate) struct LiveCache {
 }
 
 impl LiveCache {
+    /// Hash the exact spec and source digests used by this evaluation, including ignored
+    /// test sources. File anchors can also point at data outside the language index.
+    pub(super) fn assurance_revision(&self, root: &Path, context: &str) -> EngineResult<String> {
+        let (hasher, digests) = self.assurance_parts(root, context)?;
+        Ok(Self::finish_revision(hasher, &digests))
+    }
+
+    fn finish_revision(
+        mut hasher: blake3::Hasher,
+        digests: &BTreeMap<String, blake3::Hash>,
+    ) -> String {
+        for (path, digest) in digests {
+            hasher.update(&(path.len() as u64).to_le_bytes());
+            hasher.update(path.as_bytes());
+            hasher.update(digest.as_bytes());
+        }
+        hasher.finalize().to_hex().to_string()
+    }
+
+    // A selective reuse decision must start with the very same checked input set.
+    // Keep the definition digest separate so a spec or lock change can never be
+    // attributed to an unrelated package.
+    pub(super) fn assurance_sources(&self, root: &Path) -> EngineResult<super::AssuranceSources> {
+        let (basis, digests) = self.assurance_parts(root, "")?;
+        Ok(super::AssuranceSources {
+            definition: basis.finalize().to_hex().to_string(),
+            revision: Self::finish_revision(basis, &digests),
+            files: digests
+                .into_iter()
+                .map(|(name, hash)| (name, hash.to_hex().to_string()))
+                .collect(),
+        })
+    }
+
+    fn assurance_parts(
+        &self,
+        root: &Path,
+        context: &str,
+    ) -> EngineResult<(blake3::Hasher, BTreeMap<String, blake3::Hash>)> {
+        let missing = || EngineError::InvalidInput("assurance requires a checked workspace".into());
+        let spec = self.workspace.as_ref().ok_or_else(missing)?;
+        let index = self.index.as_ref().ok_or_else(missing)?;
+        let dir = SpecDir::new(root);
+        let mut hasher = blake3::Hasher::new_derive_key("ael assurance revision v1");
+        hasher.update(spec.fingerprint.0.as_bytes());
+        hasher.update(blake3::hash(context.as_bytes()).as_bytes());
+        let lock = dir.read_raw(LOCK_FILENAME).map_err(EngineError::Io)?;
+        hasher.update(blake3::hash(lock.as_deref().unwrap_or_default().as_bytes()).as_bytes());
+
+        let mut digests = index.digests.clone();
+        for binding in spec.workspace.graph.impl_bindings.values() {
+            for anchor in binding.code.iter().chain(&binding.verified_by) {
+                if let SourceAnchor::File(file) = anchor
+                    && !digests.contains_key(&file.path)
+                {
+                    let path = dir
+                        .resolve_local_file(&file.path)
+                        .map_err(EngineError::InvalidInput)?;
+                    let bytes = fs::read(&path)
+                        .with_context(|| format!("fingerprinting {}", file.path))
+                        .map_err(EngineError::Io)?;
+                    digests.insert(file.path.clone(), blake3::hash(&bytes));
+                }
+            }
+        }
+        Ok((hasher, digests))
+    }
+
     pub(crate) fn workspace(&self) -> Option<&Workspace> {
         self.workspace.as_ref().map(|c| &c.workspace)
     }

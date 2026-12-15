@@ -227,6 +227,9 @@ pub struct EvaluatedCheck {
     pub total_verifiers: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depth: Option<Vec<DepthAdvisory>>,
+    /// Present only for an explicit assurance evaluation after structural checks pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assurance: Option<ael_model::assurance::AssuranceReport>,
 }
 
 /// Mutually exclusive outcome of [`crate::Engine::check`].
@@ -409,7 +412,9 @@ impl CheckReport {
                     .diagnostics
                     .iter()
                     .any(|d| d.severity == Severity::Error);
-                !has_errors && (!self.strict || eval.diagnostics.is_empty())
+                !has_errors
+                    && (!self.strict || eval.diagnostics.is_empty())
+                    && eval.assurance.as_ref().is_none_or(|report| report.passed)
             }
         }
     }

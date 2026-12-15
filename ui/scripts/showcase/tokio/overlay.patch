@@ -1,0 +1,186 @@
+diff --git a/.ael/ael.lock b/.ael/ael.lock
+index a282bb3..7a084c2 100644
+--- a/.ael/ael.lock
++++ b/.ael/ael.lock
+@@ -1354,6 +1354,16 @@
+           "file": "tokio/src/fs/file/tests.rs",
+           "signature_hash": "d8c972db753e70c4fb5c924acb249286fd272992fdd3278a8fca1b159bf39070",
+           "body_hash": "1af4be88da83a4e70287683dc5a0ddef958bc5e66d370df51dbbb6abadef6c15"
++        },
++        "tokio::tests::fs_write_cancel::cancel_pending_write": {
++          "file": "tokio/tests/fs_write_cancel.rs",
++          "signature_hash": "d667bb35850d673998c6c1e070cae075d25e8b8cba170d16ff61c904e4dc98a1",
++          "body_hash": "decbd4565da9d86dac074a0c6ef2251140e33fcade8fe83ffac81b78602f43a1"
++        },
++        "tokio::tests::fs_write_cancel::cancel_pending_write_all_keeps_accepted_prefix": {
++          "file": "tokio/tests/fs_write_cancel.rs",
++          "signature_hash": "9ff2db1f1fc6e395779e639c41a4fa19dd61a82f6c91c5e4fd03097c1a962115",
++          "body_hash": "3b6d942aeab54e9827c12f38049ae953a095a3eef4f153be042f2fba3d16a184"
+         }
+       }
+     },
+diff --git a/.ael/io/io.k b/.ael/io/io.k
+index e4d24b9..d3c3121 100644
+--- a/.ael/io/io.k
++++ b/.ael/io/io.k
+@@ -480,30 +480,74 @@ impl.Bind(ref.component("fs").state("buffered_operation")) {
+ ext.AsyncOp(ref.component("fs"), "file_write") {
+     title = "Buffered file write"
+     interface = ref.interface("async_io_traits")
+-    cancel_safe = "no"
+-    cancel_note = "Dropping a `write` future after it dispatches leaves the in-flight blocking task running in `File`'s busy slot; bytes may still reach the file."
++    cancel_safe = "yes"
++    cancel_note = "Dropping a pending single `AsyncWriteExt::write` on `File` accepts no bytes from that call. Earlier accepted writes may still finish. A cancelled `write_all` can leave an accepted prefix."
+     coop_budgeted = False
+     wakeup_guarantee = "single_waiter"
+-    statement = "`File::poll_write` copies up to 16 KiB into the internal buffer, dispatches the blocking write, and returns `Ready` before the OS write finishes."
++    statement = "`File::poll_write` accepts up to 16 KiB, queues the blocking write and returns `Ready(Ok(n))` in the same poll without waiting for the OS write to finish."
+     calls = [ref.component("blocking_shim").operation("spawn_blocking")]
+     writes = [ref.component("fs").state("buffered_operation")]
+     pre = ["Runtime supports `spawn_blocking` and no incompatible seek is pending."]
+     post = [
+-        "A write error surfaces on the next write or flush call (`last_write_err`), not on the call that queued it."
++        "While an earlier operation is still in flight, `Pending` leaves the current input unconsumed."
++        "A failed blocking write surfaces on a subsequent write or flush."
+         "Dropping a `File` with an in-flight operation closes the OS handle only after that operation finishes."
+     ]
+     errors = {
+-        PriorWriteFailed = "Surfaces a deferred `last_write_err` from the preceding write before accepting new bytes."
++        PriorWriteFailed = "Reports an earlier write failure before accepting new bytes."
+         SeekWhileBusy = "`start_seek` panics 'must wait for poll_complete before calling start_seek' if an operation is in flight."
+     }
+     preserves = [ref.invariant("file_write_completion_boundary")]
+ }
+
+ impl.Bind(ref.component("fs").operation("file_write")) {
+-    code = [impl.symbol("File::poll_write", purpose = "Compensates for unread buffered-read bytes, copies up to 16 KiB into the reusable buffer, and dispatches `std::fs::File::write` on the blocking pool.")]
+-    verified_by = [
+-        impl.symbol("tokio::src::fs::file::tests::write_write_err", purpose = "Verifies deferred `last_write_err` surfaces on the subsequent write.")
+-        impl.symbol("tokio::src::fs::file::tests::write_twice_before_dispatch", purpose = "Verifies back-to-back writes wait for the single in-flight operation.")
++    code = [impl.symbol("File::poll_write", purpose = "Waits for the busy slot before copying input and returns the accepted count in the poll that queues the write.")]
++    obligations = [
++        impl.Obligation("cancel_pending_write") {
++            property = "Dropping a pending single `write` preserves the earlier accepted write and adds no bytes from the cancelled call."
++            scopes = ["previous_write_in_flight"]
++            critical = True
++            requires = [
++                impl.Verify {
++                    verifier = impl.symbol("cancel_pending_write", file = "tokio/tests/fs_write_cancel.rs")
++                    method = "integration_test"
++                    argument = "Hold the only blocking worker, observe Ready for OLD and Pending for NEW, drop the second future, then release and flush. Compare the file with OLD before retry and OLDNEW after retry."
++                }
++            ]
++        }
++        impl.Obligation("accepted_prefix") {
++            property = "Cancelling a multi-call `write_all` can leave a prefix already accepted by `File::poll_write`."
++            scopes = ["write_all_16_kib_plus_one"]
++            requires = [
++                impl.Verify {
++                    verifier = impl.symbol("cancel_pending_write_all_keeps_accepted_prefix", file = "tokio/tests/fs_write_cancel.rs")
++                    method = "integration_test"
++                    argument = "Cancel a pending 16 KiB + 1 byte write_all with the blocking worker held. Flush and compare the file with the exact first 16 KiB."
++                }
++            ]
++        }
++        impl.Obligation("deferred_error") {
++            property = "The next write reports a failure of the preceding accepted write."
++            scopes = ["previous_write_failed"]
++            requires = [
++                impl.Verify {
++                    verifier = impl.symbol("write_write_err", file = "tokio/src/fs/file/tests.rs")
++                    method = "unit_test"
++                    argument = "The mock fails the queued write after its caller saw success. The next write must return an error."
++                }
++            ]
++        }
++        impl.Obligation("write_order") {
++            property = "A second write waits for the first and submits its bytes in order."
++            scopes = ["two_writes_without_cancellation"]
++            requires = [
++                impl.Verify {
++                    verifier = impl.symbol("write_twice_before_dispatch", file = "tokio/src/fs/file/tests.rs")
++                    method = "unit_test"
++                    argument = "Poll the second write to Pending, finish the first, then poll the second to success and check both ordered mock writes."
++                }
++            ]
++        }
+     ]
+ }
+
+diff --git a/tokio/tests/fs_write_cancel.rs b/tokio/tests/fs_write_cancel.rs
+new file mode 100644
+index 0000000..60aa3ed
+--- /dev/null
++++ b/tokio/tests/fs_write_cancel.rs
+@@ -0,0 +1,71 @@
++#![cfg(feature = "full")]
++
++use std::sync::mpsc;
++use tempfile::NamedTempFile;
++use tokio::fs::File;
++use tokio::io::AsyncWriteExt;
++use tokio::runtime::{Builder, Runtime};
++use tokio_test::{assert_pending, assert_ready_ok, task};
++
++// Hold the only blocking worker so file I/O cannot win a race with cancellation.
++// Dropping the sender also frees the worker if an assertion panics.
++fn blocked_runtime() -> (Runtime, mpsc::Sender<()>) {
++    let runtime = Builder::new_current_thread()
++        .max_blocking_threads(1)
++        .build()
++        .unwrap();
++    let (started, ready) = mpsc::channel();
++    let (release, wait) = mpsc::channel();
++    runtime.spawn_blocking(move || {
++        started.send(()).unwrap();
++        let _ = wait.recv();
++    });
++    ready.recv().unwrap();
++    (runtime, release)
++}
++
++#[test]
++fn cancel_pending_write() {
++    let temp = NamedTempFile::new().unwrap();
++    let mut file = File::from_std(temp.reopen().unwrap());
++    let (runtime, release) = blocked_runtime();
++    runtime.block_on(async move {
++        let mut first = task::spawn(file.write(b"OLD"));
++        assert_eq!(assert_ready_ok!(first.poll()), 3);
++        drop(first);
++        assert_eq!(temp.as_file().metadata().unwrap().len(), 0);
++
++        let mut second = task::spawn(file.write(b"NEW"));
++        assert_pending!(second.poll());
++        drop(second);
++
++        release.send(()).unwrap();
++        file.flush().await.unwrap();
++        assert_eq!(std::fs::read(temp.path()).unwrap(), b"OLD");
++
++        assert_eq!(file.write(b"NEW").await.unwrap(), 3);
++        file.flush().await.unwrap();
++        assert_eq!(std::fs::read(temp.path()).unwrap(), b"OLDNEW");
++    });
++}
++
++#[test]
++fn cancel_pending_write_all_keeps_accepted_prefix() {
++    // The pinned File accepts at most 16 KiB per poll_write. The next poll
++    // must wait, so a pending write_all can already own a successful prefix.
++    const CHUNK: usize = 16 * 1024;
++    let temp = NamedTempFile::new().unwrap();
++    let mut file = File::from_std(temp.reopen().unwrap());
++    let (runtime, release) = blocked_runtime();
++    runtime.block_on(async move {
++        let mut input = vec![b'x'; CHUNK];
++        input.push(b'!');
++        let mut write_all = task::spawn(file.write_all(&input));
++        assert_pending!(write_all.poll());
++        drop(write_all);
++
++        release.send(()).unwrap();
++        file.flush().await.unwrap();
++        assert_eq!(std::fs::read(temp.path()).unwrap(), &input[..CHUNK]);
++    });
++}

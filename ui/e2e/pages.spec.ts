@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { RepoScan } from '../src/ael/schema';
 
 /** A middle dot, which no chrome or copy uses. */
 const DOT = '\u00b7';
@@ -52,9 +53,19 @@ test('the Pages Workbench loads and switches workspaces without a daemon', async
   );
   await perspectives.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(doc.getByTestId('system-map')).toBeVisible();
+  const response = page.waitForResponse('**/demo-data/w/self/scan.json');
   await doc.getByText('Repository scan', { exact: true }).click();
-  await expect(doc.getByRole('heading', { name: 'Directory boundaries' })).toBeVisible();
-
+  const scan = RepoScan.parse(await (await response).json());
+  expect(scan.group_by).toBe('unit');
+  expect(scan.groups.items.some((group) => group.group === 'crates/ael-engine')).toBe(true);
+  const groups = doc.getByRole('heading', {
+    name: `Groups (${scan.groups.total}, ${scan.group_by})`,
+    exact: true,
+  });
+  await expect(groups).toBeVisible();
+  await expect(
+    groups.locator('..').getByRole('listitem').filter({ hasText: 'crates/ael-engine' }).first(),
+  ).toBeVisible();
   for (const [ws, count, component] of [
     ['self', undefined, 'component.ael_engine'],
     ['redis', 230, 'component.persistence'],
@@ -65,13 +76,23 @@ test('the Pages Workbench loads and switches workspaces without a daemon', async
     if (ws !== 'self') {
       await page.getByRole('combobox', { name: 'Workspace' }).click();
       await page.getByRole('option', { name: ws, exact: true }).click();
+      await expect(page.getByRole('combobox', { name: 'Workspace' })).toHaveText(ws);
     }
+    await perspectives.getByRole('link', { name: 'System map', exact: true }).click();
     await expect(map).toBeVisible();
     await expect(explorer).toBeVisible();
     if (count !== undefined) await expect.poll(() => graphs.get(ws)).toBe(count);
-    // The System Map: a node selected, its card the way to its page.
-    await perspectives.getByRole('link', { name: 'System map', exact: true }).click();
+    // The default dock hosts the selection. Closing it restores the floating card.
     await map.locator(`[data-atlas-key="${component}"]`).press('Enter');
+    await expect(page).toHaveURL((url) => url.searchParams.get('at') === component);
+    const dock = page.getByRole('complementary', { name: '.ael spec' });
+    if (ws === 'self') {
+      await expect(dock.getByRole('region', { name: 'Source of .ael/system.k' })).toContainText(
+        'AEL Engine',
+      );
+    }
+    await dock.getByRole('button', { name: 'Close .ael pane' }).click();
+    await expect(dock).toBeHidden();
     const card = map.locator(`[data-map-card="${component}"]`);
     await expect(card.getByRole('heading', { level: 2 })).toBeVisible();
     await expect(map).not.toContainText(DOT);
@@ -132,10 +153,22 @@ test('the File explorer is the workspace tree, skinned to the theme, opening a f
   const files = page.getByRole('navigation', { name: 'Files' });
   const host = files.locator('file-tree-container');
   await expect(files.getByRole('tree')).toBeVisible();
-  // Read inside the shadow root: the host's own background would pass on a broken skin.
+  // Check both the theme token inside the shadow root and the actual painted
+  // surface. A transparent virtual list inherits its visible background.
   const list = host.locator('[data-file-tree-virtualized-list="true"]');
-  const surface = () => list.evaluate((el) => getComputedStyle(el).backgroundColor);
-  await expect.poll(surface).toBe('rgb(222, 218, 215)');
+  const surface = () =>
+    list.evaluate((el) => {
+      const token = getComputedStyle(el).getPropertyValue('--trees-bg').trim();
+      let node: Element | null = el;
+      while (node) {
+        const color = getComputedStyle(node).backgroundColor;
+        if (color !== 'rgba(0, 0, 0, 0)') return { token, color };
+        const root = node.getRootNode();
+        node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+      }
+      return { token, color: null };
+    });
+  await expect.poll(surface).toEqual({ token: '#dedad7', color: 'rgb(222, 218, 215)' });
   const row = files.getByRole('treeitem', { name: 'pager.c', exact: true });
 
   // The filter hides what does not match; a file opens its page.
@@ -156,7 +189,7 @@ test('the File explorer is the workspace tree, skinned to the theme, opening a f
   // Dark follows the theme switch, not the OS.
   await page.goto('./w/sqlite/file/src/pager.c?order=file&theme=dark');
   await page.emulateMedia({ colorScheme: 'light' });
-  await expect.poll(surface).toBe('rgb(36, 33, 31)');
+  await expect.poll(surface).toEqual({ token: '#24211f', color: 'rgb(36, 33, 31)' });
   await expect(row).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('body')).not.toContainText(DOT);
 });
@@ -310,8 +343,14 @@ test('findings and label anchors sit on their lines; the tree marks the file and
 
   // The tree marks the file with the hazard; arrows move, Enter opens.
   const files = page.getByRole('navigation', { name: 'Files' });
-  const row = files.getByRole('treeitem', { name: 'pager.c', exact: true });
-  await expect(row.locator('[data-item-section="decoration"] svg')).toBeVisible();
+  const row = files.getByRole('treeitem', {
+    name: 'pager.c, 1 finding, Git status: modified',
+    exact: true,
+  });
+  await expect(row).toHaveAttribute('data-item-path', 'src/pager.c');
+  await expect(
+    row.locator('[data-item-section="decoration"] svg[data-icon-name="ael-hazard"]'),
+  ).toBeVisible();
   // Modified against HEAD (a dirty anchor): the git lane marks it, in the accent.
   await expect(row).toHaveAttribute('data-item-git-status', 'modified');
   await expect

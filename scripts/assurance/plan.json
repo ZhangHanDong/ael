@@ -1,0 +1,3416 @@
+{
+  "version": 1,
+  "inputs": [
+    "ui/scripts/engine.ts",
+    "ui/scripts/export-static-demo.mjs",
+    "npm/ael/bin/ael.js",
+    "crates/ael-ast/Cargo.toml",
+    "crates/ael-cli/Cargo.toml",
+    "crates/ael-engine/Cargo.toml",
+    "crates/ael-kcl/Cargo.toml",
+    "crates/ael-model/Cargo.toml",
+    "crates/ael-testkit/Cargo.toml",
+    "crates/ael-wasm/Cargo.toml",
+    "schema/ael/arch.k",
+    "schema/ael/base.k",
+    "schema/ael/behavior.k",
+    "schema/ael/change/change.k",
+    "schema/ael/impl/bind.k",
+    "schema/ael/intent.k",
+    "schema/ael/kcl.mod",
+    "schema/ael/reasoning.k",
+    "schema/ael/ref/ref.k",
+    "schema/packs/kcl.mod",
+    "schema/packs/security/bind.k",
+    "skills/ael-code/SKILL.md",
+    "skills/ael-edit/SKILL.md",
+    "skills/ael-init/SKILL.md",
+    "handbook/assurance.md",
+    "handbook/authoring.md",
+    "handbook/onboarding.md",
+    "handbook/overview.md",
+    "handbook/workflow.md",
+    "crates/ael-ast/queries/c/symbols.scm",
+    "crates/ael-ast/queries/go/symbols.scm",
+    "crates/ael-ast/queries/python/symbols.scm",
+    "crates/ael-ast/queries/rust/symbols.scm",
+    "crates/ael-ast/queries/typescript/symbols.scm",
+    "crates/ael-testkit/src/lib.rs",
+    "crates/ael-testkit/src/middleware.rs",
+    "crates/ael-model/src/assurance.rs",
+    "crates/ael-model/src/assurance/evaluate.rs",
+    "crates/ael-engine/src/session/cache.rs",
+    "crates/ael-engine/src/session/mod.rs",
+    "crates/ael-cli/src/assurance.rs",
+    "crates/ael-cli/src/evidence/adapter.rs",
+    "crates/ael-cli/src/evidence/advanced.rs",
+    "crates/ael-cli/src/evidence/audit.rs",
+    "crates/ael-cli/src/evidence/dependencies.rs",
+    "crates/ael-cli/src/evidence/history.rs",
+    "crates/ael-cli/src/evidence/incremental.rs",
+    "crates/ael-cli/src/evidence/mod.rs",
+    "crates/ael-cli/src/evidence/plan.rs",
+    "crates/ael-cli/src/evidence/trust.rs",
+    "crates/ael-cli/src/evidence/workspace.rs",
+    "scripts/assurance/expectations.json"
+  ],
+  "checks": [
+    {
+      "claim": "invariant.context_projection_preserves_roots_and_invariants",
+      "obligation": "roots",
+      "scope": "full_and_essential",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#context_projection_preserves_roots_and_invariants",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "context_history_scan::context_projection_preserves_roots_and_invariants"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.context_projection_preserves_roots_and_invariants",
+      "obligation": "roots",
+      "scope": "full_and_essential",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#hub_context_skips_uses_peer_internals_and_protects_root_owned_states",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "context_history_scan::hub_context_skips_uses_peer_internals_and_protects_root_owned_states"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.daemon_runtime_dir_isolation",
+      "obligation": "permissions",
+      "scope": "unix_tmp_fallback",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.hook_state_and_config_safety",
+      "obligation": "session",
+      "scope": "symlink_alias",
+      "verifier": "symbol:crates/ael-cli/src/hook.rs#hook_state_rejects_worktree_through_symlink",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "hook::tests::hook_state_rejects_worktree_through_symlink"
+      }
+    },
+    {
+      "claim": "invariant.hook_state_and_config_safety",
+      "obligation": "installation",
+      "scope": "shared_hooks_path",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#hooks_path_outside_the_repository_is_left_intact",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "hooks_path_outside_the_repository_is_left_intact"
+      }
+    },
+    {
+      "claim": "invariant.http_localhost_and_path_guard",
+      "obligation": "request",
+      "scope": "loopback_http",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#http_serve_rejects_untrusted_hosts",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "http_serve_rejects_untrusted_hosts"
+      }
+    },
+    {
+      "claim": "invariant.http_localhost_and_path_guard",
+      "obligation": "request",
+      "scope": "loopback_http",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries"
+      }
+    },
+    {
+      "claim": "invariant.http_localhost_and_path_guard",
+      "obligation": "paths",
+      "scope": "contract_and_static_files",
+      "verifier": "symbol:crates/ael-cli/src/daemon/router.rs#http_router_rejects_contract_paths_outside_the_workspace",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "daemon::router::tests::http_router_rejects_contract_paths_outside_the_workspace"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.http_localhost_and_path_guard",
+      "obligation": "paths",
+      "scope": "contract_and_static_files",
+      "verifier": "symbol:crates/ael-cli/src/daemon/router.rs#in_process_http_router_blocks_symlink_escape_under_ui_dir",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "daemon::router::tests::in_process_http_router_blocks_symlink_escape_under_ui_dir"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.import_resolution_confined_to_repo",
+      "obligation": "resolution",
+      "scope": "ts_c_python",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.import_resolution_confined_to_repo",
+      "obligation": "members",
+      "scope": "cargo_workspace",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#cargo_workspace_crate_imports_stay_isolated_per_member",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "cargo_workspace_crate_imports_stay_isolated_per_member"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+      "obligation": "inputs",
+      "scope": "unix_symlinks",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#symlinked_gen_dir_and_gen_subdirs_are_rejected_without_writing_outside",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::symlinked_gen_dir_and_gen_subdirs_are_rejected_without_writing_outside"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+      "obligation": "inputs",
+      "scope": "unix_symlinks",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#symlinked_kcl_file_inside_ael_dir_is_rejected",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::symlinked_kcl_file_inside_ael_dir_is_rejected"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+      "obligation": "inputs",
+      "scope": "unix_symlinks",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#warm_engine_spec_cache_invalidates_when_symlink_planted_in_ael",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::warm_engine_spec_cache_invalidates_when_symlink_planted_in_ael"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+      "obligation": "pruning",
+      "scope": "generated_package",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#planted_files_in_gen_dir_are_pruned_and_never_compiled",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::planted_files_in_gen_dir_are_pruned_and_never_compiled"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+      "obligation": "cache",
+      "scope": "local_dependency",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compile_cache.rs#cache_invalidates_on_sources_manifests_and_local_dependencies",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compile_cache::cache_invalidates_on_sources_manifests_and_local_dependencies"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_import_isolation",
+      "obligation": "rejections",
+      "scope": "root_sibling_change_parent",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#multilevel_extension_inheritance_and_root_import_isolation",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::multilevel_extension_inheritance_and_root_import_isolation"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_import_isolation",
+      "obligation": "rejections",
+      "scope": "root_sibling_change_parent",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#compiler_diagnostics_and_rejections",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::compiler_diagnostics_and_rejections"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_import_isolation",
+      "obligation": "rejections",
+      "scope": "root_sibling_change_parent",
+      "verifier": "symbol:crates/ael-kcl/src/isolation.rs#resolve_internal_rejects_out_of_bounds_relative_imports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "lib",
+        "test": "isolation::tests::resolve_internal_rejects_out_of_bounds_relative_imports"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_import_isolation",
+      "obligation": "allowlist",
+      "scope": "extensions_and_math",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#ext_and_stdlib_imports_are_permitted",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::ext_and_stdlib_imports_are_permitted"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_plugins_disabled_in_wasm",
+      "obligation": "refusal",
+      "scope": "wasip1_release",
+      "verifier": "file:scripts/assurance/wasm-plugin.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/wasm-plugin.mjs",
+        "test": "WASI plugin hook rejects both empty and populated requests"
+      },
+      "inputs": [
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.non_waivable_trust_rules",
+      "obligation": "waivers",
+      "scope": "lock_drift",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.non_waivable_trust_rules",
+      "obligation": "waivers",
+      "scope": "lock_drift",
+      "verifier": "symbol:crates/ael-cli/src/render/tests/diff.rs#non_waivable_lock_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "render::tests::diff::non_waivable_lock_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both"
+      }
+    },
+    {
+      "claim": "invariant.non_waivable_trust_rules",
+      "obligation": "waivers",
+      "scope": "lock_drift",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#waiver_rule_is_strict_explicit_slug_only",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::waiver_rule_is_strict_explicit_slug_only"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.npm_wrapper_signal_and_exit_fidelity",
+      "obligation": "process",
+      "scope": "native_child",
+      "verifier": "file:scripts/assurance/npm-signals.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/npm-signals.mjs",
+        "test": "npm wrapper preserves exit codes and forwards termination signals"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.readonly_spec_fail_closed",
+      "obligation": "baseline",
+      "scope": "tracked_and_untracked",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#a_spec_change_that_cannot_load_blocks_the_check_until_accepted",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::a_spec_change_that_cannot_load_blocks_the_check_until_accepted"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.readonly_spec_fail_closed",
+      "obligation": "baseline",
+      "scope": "tracked_and_untracked",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.readonly_spec_fail_closed",
+      "obligation": "baseline",
+      "scope": "tracked_and_untracked",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_changes_against_a_base_with_ael_need_acceptance",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::spec_changes_against_a_base_with_ael_need_acceptance"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.readonly_spec_fail_closed",
+      "obligation": "isolation",
+      "scope": "other_errors",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#accepting_a_spec_change_downgrades_nothing_else",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::accepting_a_spec_change_downgrades_nothing_else"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.semantic_diff_separates_breaking_from_prose",
+      "obligation": "classification",
+      "scope": "prose_and_structure",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#diff_renames_deprecations_and_security_axis_breaking_cases",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::diff_renames_deprecations_and_security_axis_breaking_cases"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.semantic_diff_separates_breaking_from_prose",
+      "obligation": "classification",
+      "scope": "prose_and_structure",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.spec_fs_symlink_containment",
+      "obligation": "containment",
+      "scope": "unix_filesystem",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#read_lock_rejects_symlinked_ael_dir_and_lockfile",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::read_lock_rejects_symlinked_ael_dir_and_lockfile"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.spec_fs_symlink_containment",
+      "obligation": "containment",
+      "scope": "unix_filesystem",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_dir_rejects_symlinked_ael_dir_and_fifo_target",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::spec_dir_rejects_symlinked_ael_dir_and_fifo_target"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.spec_fs_symlink_containment",
+      "obligation": "containment",
+      "scope": "unix_filesystem",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_fs_containment_and_spec_mutations",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::spec_fs_containment_and_spec_mutations"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.staged_index_hook_enforcement",
+      "obligation": "index",
+      "scope": "divergent_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#checkout_filters_cannot_hide_a_staged_violation",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "checkout_filters_cannot_hide_a_staged_violation"
+      }
+    },
+    {
+      "claim": "invariant.staged_index_hook_enforcement",
+      "obligation": "index",
+      "scope": "divergent_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#commit_accepts_clean_index_with_unstaged_violation",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "commit_accepts_clean_index_with_unstaged_violation"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.staged_index_hook_enforcement",
+      "obligation": "index",
+      "scope": "divergent_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#commit_rejects_staged_violation_with_clean_worktree",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "commit_rejects_staged_violation_with_clean_worktree"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.staged_index_hook_enforcement",
+      "obligation": "edges",
+      "scope": "initial_and_spec_commit",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#accepting_a_spec_commit_still_blocks_other_errors",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "accepting_a_spec_commit_still_blocks_other_errors"
+      }
+    },
+    {
+      "claim": "invariant.staged_index_hook_enforcement",
+      "obligation": "edges",
+      "scope": "initial_and_spec_commit",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#first_commit_checks_staged_sources_and_cleans_up_an_empty_index",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "first_commit_checks_staged_sources_and_cleans_up_an_empty_index"
+      }
+    },
+    {
+      "claim": "invariant.static_demo_host_path_redaction",
+      "obligation": "redaction",
+      "scope": "public_snapshot",
+      "verifier": "file:scripts/assurance/page-paths.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/page-paths.mjs",
+        "test": "Pages export preserves repository links and redacts host paths"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+      "obligation": "hashes",
+      "scope": "symbols_and_labels",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_labels_across_languages_and_ignores_strings",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "extracts_labels_across_languages_and_ignores_strings"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+      "obligation": "hashes",
+      "scope": "symbols_and_labels",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.cli_exit_code_table_parity",
+      "obligation": "legend",
+      "scope": "clap_help",
+      "verifier": "symbol:crates/ael-cli/src/main.rs#clap_definition_passes_debug_assert",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "tests::clap_definition_passes_debug_assert"
+      }
+    },
+    {
+      "claim": "invariant.cli_exit_code_table_parity",
+      "obligation": "legend",
+      "scope": "clap_help",
+      "verifier": "symbol:crates/ael-cli/src/main.rs#exit_code_table_is_the_help_text",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "tests::exit_code_table_is_the_help_text"
+      }
+    },
+    {
+      "claim": "invariant.cli_exit_code_table_parity",
+      "obligation": "dispatch",
+      "scope": "process_status",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#check_spec_change_exit_codes_and_acceptance",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "check_spec_change_exit_codes_and_acceptance"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.cli_exit_code_table_parity",
+      "obligation": "dispatch",
+      "scope": "process_status",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#doc_check_is_an_unknown_topic",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "doc_check_is_an_unknown_topic"
+      }
+    },
+    {
+      "claim": "invariant.cli_exit_code_table_parity",
+      "obligation": "dispatch",
+      "scope": "process_status",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#contract_batch_stderr_names_first_three_failures",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "contract_batch_stderr_names_first_three_failures"
+      }
+    },
+    {
+      "claim": "invariant.cli_exit_code_table_parity",
+      "obligation": "dispatch",
+      "scope": "process_status",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#check_internal_error_uses_software_exit_code",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "check_internal_error_uses_software_exit_code"
+      }
+    },
+    {
+      "claim": "invariant.closed_derived_wire_schemas",
+      "obligation": "registry",
+      "scope": "workspace_rust",
+      "verifier": "symbol:crates/ael-engine/src/schema.rs#registry_exposes_all_registered_schemas_as_closed_objects",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "schema::tests::registry_exposes_all_registered_schemas_as_closed_objects"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.closed_derived_wire_schemas",
+      "obligation": "registry",
+      "scope": "workspace_rust",
+      "verifier": "symbol:crates/ael-engine/src/schema.rs#workspace_sources_contain_no_hand_written_schema_impls",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "schema::tests::workspace_sources_contain_no_hand_written_schema_impls"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.deterministic_model_evaluation",
+      "obligation": "order",
+      "scope": "taint_and_diff",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#diff_self_is_empty_and_taint_is_insertion_order_independent",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::diff_self_is_empty_and_taint_is_insertion_order_independent"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.deterministic_model_evaluation",
+      "obligation": "diamonds",
+      "scope": "acyclic_and_cyclic",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#flow_taint_memoization_bounds_for_acyclic_and_cyclic_diamonds",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::flow_taint_memoization_bounds_for_acyclic_and_cyclic_diamonds"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.deterministic_model_evaluation",
+      "obligation": "diamonds",
+      "scope": "acyclic_and_cyclic",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#transitive_closure_handles_diamonds_and_cycles",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::transitive_closure_handles_diamonds_and_cycles"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.deterministic_parallel_ast_indexing",
+      "obligation": "merge",
+      "scope": "one_two_four_threads",
+      "verifier": "symbol:crates/ael-ast/tests/assurance.rs#parallel_index_preserves_order_labels_hashes_and_test_postings",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:assurance",
+        "test": "parallel_index_preserves_order_labels_hashes_and_test_postings"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_bounded_eval_timeout",
+      "obligation": "deadline",
+      "scope": "native_queued_and_running",
+      "verifier": "symbol:crates/ael-kcl/tests/assurance.rs#eight_active_compilers_block_a_ninth_until_release",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:assurance",
+        "test": "eight_active_compilers_block_a_ninth_until_release"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.kcl_bounded_eval_timeout",
+      "obligation": "deadline",
+      "scope": "native_queued_and_running",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#slow_kcl_evaluation_returns_a_compile_timeout",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::slow_kcl_evaluation_returns_a_compile_timeout"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.layer_firewall_and_sync_core",
+      "obligation": "direct_edges",
+      "scope": "production_manifests",
+      "verifier": "file:scripts/assurance/platform.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/platform.mjs",
+        "test": "production manifests respect layer direction and library ownership"
+      }
+    },
+    {
+      "claim": "invariant.lazy_wasm_worker_loading",
+      "obligation": "lazy",
+      "scope": "chromium_live_static_github",
+      "verifier": "file:scripts/assurance/workbench.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/workbench.mjs",
+        "test": "local and static maps stay lazy until Chromium compiles a pinned GitHub workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "ui/index.html",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "ui/src/styles.css",
+        "ui/src/theme/fonts.css",
+        "ui/src/theme/index.css",
+        "ui/src/theme/tokens.css",
+        "ui/src/theme/trees.css",
+        "ui/src/theme/type.css"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.ontology_rust_parity",
+      "obligation": "definitions",
+      "scope": "built_in_ontology",
+      "verifier": "symbol:crates/ael-kcl/tests/it/ontology_parity.rs#embedded_ontology_and_pack_files_match_disk",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "ontology_parity::embedded_ontology_and_pack_files_match_disk"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.ontology_rust_parity",
+      "obligation": "definitions",
+      "scope": "built_in_ontology",
+      "verifier": "symbol:crates/ael-kcl/tests/it/ontology_parity.rs#all_13_entity_schemas_overlays_and_helpers_match_ael_model",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "ontology_parity::all_13_entity_schemas_overlays_and_helpers_match_ael_model"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.ontology_rust_parity",
+      "obligation": "definitions",
+      "scope": "built_in_ontology",
+      "verifier": "symbol:crates/ael-kcl/tests/it/ontology_parity.rs#all_ontology_string_unions_match_ael_model_enums",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "ontology_parity::all_ontology_string_unions_match_ael_model_enums"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.ontology_rust_parity",
+      "obligation": "definitions",
+      "scope": "built_in_ontology",
+      "verifier": "symbol:crates/ael-kcl/tests/it/schema_doc.rs#extracts_all_modules_schemas_fields_checks_and_type_aliases_with_non_empty_docs",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "schema_doc::extracts_all_modules_schemas_fields_checks_and_type_aliases_with_non_empty_docs"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.split_cache_staleness_isolation",
+      "obligation": "layers",
+      "scope": "warm_session",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#split_invalidation_reloads_only_stale_layers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::split_invalidation_reloads_only_stale_layers"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.split_cache_staleness_isolation",
+      "obligation": "layers",
+      "scope": "warm_session",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#warm_engine_spec_cache_invalidates_when_symlink_planted_in_ael",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::warm_engine_spec_cache_invalidates_when_symlink_planted_in_ael"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.split_cache_staleness_isolation",
+      "obligation": "layers",
+      "scope": "warm_session",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#manifest_only_esm_change_invalidates_warm_engine_and_fails_revision_diff",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::manifest_only_esm_change_invalidates_warm_engine_and_fails_revision_diff"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.split_cache_staleness_isolation",
+      "obligation": "refs",
+      "scope": "branches_and_tags",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#git_rev_cache_retargets_moved_non_head_branch_and_tags",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::git_rev_cache_retargets_moved_non_head_branch_and_tags"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.strict_zod_schema_parity",
+      "obligation": "codegen",
+      "scope": "live_ui_fixtures",
+      "verifier": "file:scripts/assurance/schema.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/schema.mjs",
+        "test": "live reports match the strict generated schema and rule registry"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/scripts/gen-schema.ts",
+        "ui/src/ael/schema.test.ts",
+        "ui/src/ael/schemas.generated.json",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.wasm_bundle_schema_parity",
+      "obligation": "reports",
+      "scope": "native_fixture_and_wasi_self",
+      "verifier": "symbol:crates/ael-wasm/src/snapshot.rs#wasm_bundle_matches_every_registered_workbench_schema",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-wasm",
+        "target": "lib",
+        "test": "snapshot::tests::wasm_bundle_matches_every_registered_workbench_schema"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.wasm_bundle_schema_parity",
+      "obligation": "reports",
+      "scope": "native_fixture_and_wasi_self",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compiler.mjs",
+        "test": "released WASI compiler emits a strictly typed self workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "measure.kcl_compiler_concurrency_cap",
+      "obligation": "capacity",
+      "scope": "eight_busy_readers",
+      "verifier": "symbol:crates/ael-kcl/tests/assurance.rs#eight_active_compilers_block_a_ninth_until_release",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:assurance",
+        "test": "eight_active_compilers_block_a_ninth_until_release"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "interface.kcl_ontology_schema",
+      "obligation": "source",
+      "scope": "shipped_modules",
+      "verifier": "symbol:crates/ael-kcl/tests/it/ontology_parity.rs#embedded_ontology_and_pack_files_match_disk",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "ontology_parity::embedded_ontology_and_pack_files_match_disk"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "interface.kcl_ontology_schema",
+      "obligation": "source",
+      "scope": "shipped_modules",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#ontology_kcl_checks_reject_invalid_declarations",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::ontology_kcl_checks_reject_invalid_declarations"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "interface.lockfile_format",
+      "obligation": "wire",
+      "scope": "signature_and_verifier_hashes",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#ael_lock_json_round_trip",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::ael_lock_json_round_trip"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "interface.lockfile_format",
+      "obligation": "wire",
+      "scope": "signature_and_verifier_hashes",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#grounding_lock_end_to_end_drift_and_readonly_lockfile",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::grounding_lock_end_to_end_drift_and_readonly_lockfile"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "interface.workbench_json_schema_registry",
+      "obligation": "wire",
+      "scope": "registered_reports",
+      "verifier": "symbol:crates/ael-engine/src/schema.rs#registry_exposes_all_registered_schemas_as_closed_objects",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "schema::tests::registry_exposes_all_registered_schemas_as_closed_objects"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "interface.workbench_json_schema_registry",
+      "obligation": "wire",
+      "scope": "registered_reports",
+      "verifier": "symbol:crates/ael-engine/src/schema.rs#schemas_match_live_workbench_reports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "schema::tests::schemas_match_live_workbench_reports"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "interface.workbench_wasm_bundle",
+      "obligation": "wire",
+      "scope": "browser_wasi_self",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compiler.mjs",
+        "test": "released WASI compiler emits a strictly typed self workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "state.ael_kcl::portable_compile_cache",
+      "obligation": "reuse",
+      "scope": "warm_cold_and_relocated",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compile_cache.rs#cache_preserves_clean_workspace_and_changes_with_waivers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compile_cache::cache_preserves_clean_workspace_and_changes_with_waivers"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "state.ael_kcl::portable_compile_cache",
+      "obligation": "reuse",
+      "scope": "warm_cold_and_relocated",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compile_cache.rs#cache_reuses_relative_workspaces_across_directories",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compile_cache::cache_reuses_relative_workspaces_across_directories"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "state.ael_kcl::portable_compile_cache",
+      "obligation": "miss",
+      "scope": "edited_inputs_and_corruption",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compile_cache.rs#cache_invalidates_on_sources_manifests_and_local_dependencies",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compile_cache::cache_invalidates_on_sources_manifests_and_local_dependencies"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "state.ael_kcl::portable_compile_cache",
+      "obligation": "miss",
+      "scope": "edited_inputs_and_corruption",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compile_cache.rs#cache_recovers_from_corruption_and_unwritable_paths",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compile_cache::cache_recovers_from_corruption_and_unwritable_paths"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_and_index",
+      "obligation": "languages",
+      "scope": "c_typescript_go_python",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_c_modules_functions_types_values_and_includes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "extracts_c_modules_functions_types_values_and_includes"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_and_index",
+      "obligation": "languages",
+      "scope": "c_typescript_go_python",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_typescript_go_and_python_enriched_kinds",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "extracts_typescript_go_and_python_enriched_kinds"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_and_index",
+      "obligation": "partition",
+      "scope": "production_and_tests",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#verification_index_and_scoped_labels_work_across_ignored_paths",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "verification_index_and_scoped_labels_work_across_ignored_paths"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_and_index",
+      "obligation": "partition",
+      "scope": "production_and_tests",
+      "verifier": "symbol:crates/ael-ast/tests/assurance.rs#parallel_index_preserves_order_labels_hashes_and_test_postings",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:assurance",
+        "test": "parallel_index_preserves_order_labels_hashes_and_test_postings"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_labels_and_symbols",
+      "obligation": "token_hash",
+      "scope": "labels_and_rust_signatures",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_labels_across_languages_and_ignores_strings",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "extracts_labels_across_languages_and_ignores_strings"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_labels_and_symbols",
+      "obligation": "token_hash",
+      "scope": "labels_and_rust_signatures",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#rust_signature_strips_by_value_mut_bindings_but_preserves_ref_and_pointer_mut",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "rust_signature_strips_by_value_mut_bindings_but_preserves_ref_and_pointer_mut"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_labels_and_symbols",
+      "obligation": "token_hash",
+      "scope": "labels_and_rust_signatures",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#cargo_workspace_crate_imports_stay_isolated_per_member",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "cargo_workspace_crate_imports_stay_isolated_per_member"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#handles_barrel_reexports_go_blocks_py_relative_and_rust_inline_mod_imports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "handles_barrel_reexports_go_blocks_py_relative_and_rust_inline_mod_imports"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-ast",
+        "target": "test:ast_suite",
+        "test": "rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_cli::dispatch_cli",
+      "obligation": "routing",
+      "scope": "local_and_daemon",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#cli_and_daemon_verdict_parity_with_and_without_acceptance",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "cli_and_daemon_verdict_parity_with_and_without_acceptance"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::dispatch_cli",
+      "obligation": "routing",
+      "scope": "local_and_daemon",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#check_spec_change_exit_codes_and_acceptance",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "check_spec_change_exit_codes_and_acceptance"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_cli::enforce_agent_and_git_hooks",
+      "obligation": "agent",
+      "scope": "claude_session_and_edit",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#installed_claude_hook_commands_deliver_map_and_block_forbidden_import",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "installed_claude_hook_commands_deliver_map_and_block_forbidden_import"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_cli::enforce_agent_and_git_hooks",
+      "obligation": "agent",
+      "scope": "claude_session_and_edit",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#claude_hook_ignores_preexisting_head_errors_on_unrelated_edit",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "claude_hook_ignores_preexisting_head_errors_on_unrelated_edit"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::enforce_agent_and_git_hooks",
+      "obligation": "commit",
+      "scope": "staged_snapshot",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#commit_rejects_staged_violation_with_clean_worktree",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "commit_rejects_staged_violation_with_clean_worktree"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_cli::enforce_agent_and_git_hooks",
+      "obligation": "commit",
+      "scope": "staged_snapshot",
+      "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#commit_accepts_clean_index_with_unstaged_violation",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:hook_safety",
+        "test": "commit_accepts_clean_index_with_unstaged_violation"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_cli::run_interactive_setup",
+      "obligation": "preview",
+      "scope": "decline_and_rollback",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#setup_previews_integrations_and_declining_apply_writes_nothing",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "setup_previews_integrations_and_declining_apply_writes_nothing"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::run_interactive_setup",
+      "obligation": "preview",
+      "scope": "decline_and_rollback",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#setup_rolls_back_a_failed_check_and_can_be_retried",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "setup_rolls_back_a_failed_check_and_can_be_retried"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::serve_uds_daemon",
+      "obligation": "socket",
+      "scope": "native_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#per_worktree_daemon_auto_starts_serves_cli_and_stops_cleanly",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "per_worktree_daemon_auto_starts_serves_cli_and_stops_cleanly"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_cli::serve_uds_daemon",
+      "obligation": "socket",
+      "scope": "native_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#uds_accepts_json_bodies_above_the_default_axum_limit",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "uds_accepts_json_bodies_above_the_default_axum_limit"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::serve_workbench_http",
+      "obligation": "api",
+      "scope": "contracts_and_ui_files",
+      "verifier": "symbol:crates/ael-cli/src/daemon/router.rs#http_router_serves_existing_and_prospective_edit_contracts",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "daemon::router::tests::http_router_serves_existing_and_prospective_edit_contracts"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::serve_workbench_http",
+      "obligation": "api",
+      "scope": "contracts_and_ui_files",
+      "verifier": "symbol:crates/ael-cli/src/daemon/router.rs#http_router_rejects_contract_paths_outside_the_workspace",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "daemon::router::tests::http_router_rejects_contract_paths_outside_the_workspace"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_cli::serve_workbench_http",
+      "obligation": "api",
+      "scope": "contracts_and_ui_files",
+      "verifier": "symbol:crates/ael-cli/src/daemon/router.rs#in_process_http_router_blocks_symlink_escape_under_ui_dir",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "daemon::router::tests::in_process_http_router_blocks_symlink_escape_under_ui_dir"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_engine::build_context_envelope",
+      "obligation": "content",
+      "scope": "full_and_essential",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#context_projection_preserves_roots_and_invariants",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "context_history_scan::context_projection_preserves_roots_and_invariants"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::build_context_envelope",
+      "obligation": "content",
+      "scope": "full_and_essential",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#context_builds_transitive_footprints_snippets",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "context_history_scan::context_builds_transitive_footprints_snippets"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::compute_diff",
+      "obligation": "revisions",
+      "scope": "aliases_and_drift",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#diff_handles_aliases_layer3_extra_fields_granularity_and_git_revisions",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::diff_handles_aliases_layer3_extra_fields_granularity_and_git_revisions"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::compute_diff",
+      "obligation": "revisions",
+      "scope": "aliases_and_drift",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#label_partial_and_complete_deletion_drift_and_flow_scoping",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::label_partial_and_complete_deletion_drift_and_flow_scoping"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::project_edit_contracts",
+      "obligation": "projection",
+      "scope": "owned_and_prospective_paths",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#glob_ownership_resolves_prospective_ignored_and_directory_paths",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::glob_ownership_resolves_prospective_ignored_and_directory_paths"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::project_edit_contracts",
+      "obligation": "projection",
+      "scope": "owned_and_prospective_paths",
+      "verifier": "symbol:crates/ael-engine/src/contract/tests.rs#contract_keeps_only_file_local_operations_and_verifiers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "contract::tests::contract_keeps_only_file_local_operations_and_verifiers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::project_edit_contracts",
+      "obligation": "projection",
+      "scope": "owned_and_prospective_paths",
+      "verifier": "symbol:crates/ael-engine/src/contract/tests.rs#contract_forbid_reports_the_declared_subtree_once",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "contract::tests::contract_forbid_reports_the_declared_subtree_once"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::reconcile_workspace",
+      "obligation": "edges",
+      "scope": "c_umbrella_and_draft",
+      "verifier": "symbol:crates/ael-engine/src/reconcile.rs#reconcile_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "reconcile::tests::reconcile_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::reconcile_workspace",
+      "obligation": "edges",
+      "scope": "c_umbrella_and_draft",
+      "verifier": "symbol:crates/ael-engine/src/reconcile.rs#reconcile_supports_partial_draft_component_focus_and_section_paging",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "reconcile::tests::reconcile_supports_partial_draft_component_focus_and_section_paging"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::reconcile_workspace",
+      "obligation": "waivers",
+      "scope": "active_change",
+      "verifier": "symbol:crates/ael-engine/src/reconcile.rs#reconcile_honors_active_change_waivers_on_failing_forbids",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "reconcile::tests::reconcile_honors_active_change_waivers_on_failing_forbids"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::run_check",
+      "obligation": "protection",
+      "scope": "base_and_drift",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::run_check",
+      "obligation": "protection",
+      "scope": "base_and_drift",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#guard_critical_section_drift_blocks_bypass_and_ignores_unrelated_edits",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::guard_critical_section_drift_blocks_bypass_and_ignores_unrelated_edits"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::run_check",
+      "obligation": "source",
+      "scope": "rust_crate_edges",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#cross_crate_rust_workspace_imports_trigger_arch_forbidden_dep_with_forbid_detail",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::cross_crate_rust_workspace_imports_trigger_arch_forbidden_dep_with_forbid_detail"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::write_lockfile",
+      "obligation": "persistence",
+      "scope": "locked_symbols_and_labels",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#grounding_lock_end_to_end_drift_and_readonly_lockfile",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::grounding_lock_end_to_end_drift_and_readonly_lockfile"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::write_lockfile",
+      "obligation": "persistence",
+      "scope": "locked_symbols_and_labels",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#lock_is_current_tracks_missing_current_and_stale_lockfile_without_writing",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::lock_is_current_tracks_missing_current_and_stale_lockfile_without_writing"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::check_import_isolation",
+      "obligation": "imports",
+      "scope": "extensions_and_standard_library",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#multilevel_extension_inheritance_and_root_import_isolation",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::multilevel_extension_inheritance_and_root_import_isolation"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::check_import_isolation",
+      "obligation": "imports",
+      "scope": "extensions_and_standard_library",
+      "verifier": "symbol:crates/ael-kcl/src/isolation.rs#resolve_internal_rejects_out_of_bounds_relative_imports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "lib",
+        "test": "isolation::tests::resolve_internal_rejects_out_of_bounds_relative_imports"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::check_import_isolation",
+      "obligation": "imports",
+      "scope": "extensions_and_standard_library",
+      "verifier": "symbol:crates/ael-kcl/src/isolation.rs#stdlib_allowlist_only_permits_pure_deterministic_packages",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "lib",
+        "test": "isolation::tests::stdlib_allowlist_only_permits_pure_deterministic_packages"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::extract_ontology_reference",
+      "obligation": "reference",
+      "scope": "shipped_kcl_modules",
+      "verifier": "symbol:crates/ael-kcl/tests/it/schema_doc.rs#extracts_all_modules_schemas_fields_checks_and_type_aliases_with_non_empty_docs",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "schema_doc::extracts_all_modules_schemas_fields_checks_and_type_aliases_with_non_empty_docs"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::extract_ontology_reference",
+      "obligation": "reference",
+      "scope": "shipped_kcl_modules",
+      "verifier": "symbol:crates/ael-kcl/tests/it/schema_doc.rs#render_markdown_is_deterministic_and_free_of_broken_placeholders",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "schema_doc::render_markdown_is_deterministic_and_free_of_broken_placeholders"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::load_workspace",
+      "obligation": "passes",
+      "scope": "live_extensions_and_changes",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#three_pass_compiler_isolates_changes_ext_dir_and_manifest_ignores",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::three_pass_compiler_isolates_changes_ext_dir_and_manifest_ignores"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::load_workspace",
+      "obligation": "passes",
+      "scope": "live_extensions_and_changes",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#kcl_schema_error_isolates_directory_preserves_spans_and_suppresses_cascade",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::kcl_schema_error_isolates_directory_preserves_spans_and_suppresses_cascade"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::materialize_embedded_ontology",
+      "obligation": "gen",
+      "scope": "shared_directory_and_symlinks",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#concurrent_compiles_of_same_ael_dir_do_not_collide_in_gen",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::concurrent_compiles_of_same_ael_dir_do_not_collide_in_gen"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::materialize_embedded_ontology",
+      "obligation": "gen",
+      "scope": "shared_directory_and_symlinks",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#planted_files_in_gen_dir_are_pruned_and_never_compiled",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::planted_files_in_gen_dir_are_pruned_and_never_compiled"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_kcl::materialize_embedded_ontology",
+      "obligation": "gen",
+      "scope": "shared_directory_and_symlinks",
+      "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#symlinked_gen_dir_and_gen_subdirs_are_rejected_without_writing_outside",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-kcl",
+        "target": "test:it",
+        "test": "compiler_pipeline::symlinked_gen_dir_and_gen_subdirs_are_rejected_without_writing_outside"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::apply_change_waivers",
+      "obligation": "scope",
+      "scope": "explicit_rules",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#waiver_rule_is_strict_explicit_slug_only",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::waiver_rule_is_strict_explicit_slug_only"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::apply_change_waivers",
+      "obligation": "scope",
+      "scope": "explicit_rules",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#challenged_assumptions_and_apply_waivers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::challenged_assumptions_and_apply_waivers"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::apply_change_waivers",
+      "obligation": "scope",
+      "scope": "explicit_rules",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::build_and_check_graph",
+      "obligation": "static_rules",
+      "scope": "architecture_and_security",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#arch_forbids_effects_and_invariant_coverage_cases",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::arch_forbids_effects_and_invariant_coverage_cases"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::build_and_check_graph",
+      "obligation": "static_rules",
+      "scope": "architecture_and_security",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#security_taint_cases",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::security_taint_cases"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::build_and_check_graph",
+      "obligation": "static_rules",
+      "scope": "architecture_and_security",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#visibility_propagation_cases",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::visibility_propagation_cases"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::diff_graphs",
+      "obligation": "semantics",
+      "scope": "text_bounds_and_aliases",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::diff_graphs",
+      "obligation": "semantics",
+      "scope": "text_bounds_and_aliases",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#diff_bounds_loosening_and_tightening",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::diff_bounds_loosening_and_tightening"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::diff_graphs",
+      "obligation": "semantics",
+      "scope": "text_bounds_and_aliases",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#diff_renames_deprecations_and_security_axis_breaking_cases",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::diff_renames_deprecations_and_security_axis_breaking_cases"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "scope": "isolated_self_spec",
+      "obligation": "spec_inventory",
+      "verifier": "symbol:crates/ael-wasm/src/snapshot.rs#wasm_bundle_compiles_repo_self_model_cleanly",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-wasm",
+        "target": "lib",
+        "test": "snapshot::tests::wasm_bundle_compiles_repo_self_model_cleanly"
+      }
+    },
+    {
+      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "obligation": "spec_inventory",
+      "scope": "isolated_self_spec",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compiler.mjs",
+        "test": "released WASI compiler emits a strictly typed self workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "obligation": "bundle",
+      "scope": "portable_workspaces",
+      "verifier": "symbol:crates/ael-wasm/src/snapshot.rs#wasm_bundle_matches_every_registered_workbench_schema",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-wasm",
+        "target": "lib",
+        "test": "snapshot::tests::wasm_bundle_matches_every_registered_workbench_schema"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "obligation": "bundle",
+      "scope": "portable_workspaces",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compiler.mjs",
+        "test": "released WASI compiler emits a strictly typed self workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_wasm::reject_kcl_wasm_plugin",
+      "obligation": "ffi",
+      "scope": "empty_and_nonempty_calls",
+      "verifier": "file:scripts/assurance/wasm-plugin.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/wasm-plugin.mjs",
+        "test": "WASI plugin hook rejects both empty and populated requests"
+      },
+      "inputs": [
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.npm_distribution::launch_platform_binary",
+      "obligation": "dispatch",
+      "scope": "current_npm_host",
+      "verifier": "file:scripts/assurance/npm-packages.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/npm-packages.mjs",
+        "test": "four npm packages stage and the host wrapper runs the selected executable"
+      },
+      "inputs": [
+        "npm/scripts/npm-wrapper.test.mjs",
+        "npm/scripts/stage-packages.mjs",
+        "npm/ael/package.json",
+        "README.md",
+        "LICENSE"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.npm_distribution::launch_platform_binary",
+      "obligation": "dispatch",
+      "scope": "current_npm_host",
+      "verifier": "file:scripts/assurance/npm-signals.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/npm-signals.mjs",
+        "test": "npm wrapper preserves exit codes and forwards termination signals"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.npm_distribution::stage_npm_release_packages",
+      "obligation": "staging",
+      "scope": "four_platform_fixtures",
+      "verifier": "file:scripts/assurance/npm-packages.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/npm-packages.mjs",
+        "test": "four npm packages stage and the host wrapper runs the selected executable"
+      },
+      "inputs": [
+        "npm/scripts/npm-wrapper.test.mjs",
+        "npm/scripts/stage-packages.mjs",
+        "npm/ael/package.json",
+        "README.md",
+        "LICENSE"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.workbench_tooling::export_static_demo",
+      "obligation": "snapshot",
+      "scope": "disposable_repo",
+      "verifier": "file:scripts/assurance/page-paths.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/page-paths.mjs",
+        "test": "Pages export preserves repository links and redacts host paths"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.workbench_tooling::export_static_demo",
+      "obligation": "snapshot",
+      "scope": "disposable_repo",
+      "verifier": "file:scripts/assurance/workbench.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/workbench.mjs",
+        "test": "local and static maps stay lazy until Chromium compiles a pinned GitHub workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "ui/index.html",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "ui/src/styles.css",
+        "ui/src/theme/fonts.css",
+        "ui/src/theme/index.css",
+        "ui/src/theme/tokens.css",
+        "ui/src/theme/trees.css",
+        "ui/src/theme/type.css"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.workbench_tooling::generate_zod_schemas",
+      "obligation": "generation",
+      "scope": "live_native_cli",
+      "verifier": "file:scripts/assurance/schema.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/schema.mjs",
+        "test": "live reports match the strict generated schema and rule registry"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/scripts/gen-schema.ts",
+        "ui/src/ael/schema.test.ts",
+        "ui/src/ael/schemas.generated.json",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.workbench_ui::fetch_workbench_query",
+      "obligation": "transport",
+      "scope": "live_export_and_github",
+      "verifier": "file:scripts/assurance/workbench.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/workbench.mjs",
+        "test": "local and static maps stay lazy until Chromium compiles a pinned GitHub workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "ui/index.html",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "ui/src/styles.css",
+        "ui/src/theme/fonts.css",
+        "ui/src/theme/index.css",
+        "ui/src/theme/tokens.css",
+        "ui/src/theme/trees.css",
+        "ui/src/theme/type.css"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "operation.workbench_ui::layout_system_map",
+      "obligation": "layout",
+      "scope": "self_and_atlas_fixtures",
+      "verifier": "file:scripts/assurance/atlas.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/atlas.mjs",
+        "test": "projection and ELK preserve entities and route the system map"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/atlas/projection.test.ts",
+        "ui/src/atlas/elk.test.ts",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ]
+    },
+    {
+      "claim": "operation.workbench_ui::load_github_wasm_bundle",
+      "obligation": "download",
+      "scope": "pinned_tree",
+      "verifier": "file:scripts/assurance/workbench.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/workbench.mjs",
+        "test": "local and static maps stay lazy until Chromium compiles a pinned GitHub workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "ui/index.html",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "ui/src/styles.css",
+        "ui/src/theme/fonts.css",
+        "ui/src/theme/index.css",
+        "ui/src/theme/tokens.css",
+        "ui/src/theme/trees.css",
+        "ui/src/theme/type.css"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.agent_hook_and_cli_distribution",
+      "obligation": "installation",
+      "scope": "existing_skills_and_hooks",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#setup_preserves_an_edited_universal_skill",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "setup_preserves_an_edited_universal_skill"
+      }
+    },
+    {
+      "claim": "requirement.agent_hook_and_cli_distribution",
+      "obligation": "installation",
+      "scope": "existing_skills_and_hooks",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#setup_preserves_configured_agent_integrations",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "setup_preserves_configured_agent_integrations"
+      }
+    },
+    {
+      "claim": "requirement.agent_hook_and_cli_distribution",
+      "obligation": "installation",
+      "scope": "existing_skills_and_hooks",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#installed_claude_hook_commands_deliver_map_and_block_forbidden_import",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "installed_claude_hook_commands_deliver_map_and_block_forbidden_import"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.agent_hook_and_cli_distribution",
+      "obligation": "installation",
+      "scope": "existing_skills_and_hooks",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#setup_hook_checks_staged_architecture_and_allows_it_to_be_unstaged",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "setup_hook_checks_staged_architecture_and_allows_it_to_be_unstaged"
+      }
+    },
+    {
+      "claim": "requirement.agent_hook_and_cli_distribution",
+      "obligation": "distribution",
+      "scope": "local_staging",
+      "verifier": "file:scripts/assurance/npm-packages.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/npm-packages.mjs",
+        "test": "four npm packages stage and the host wrapper runs the selected executable"
+      },
+      "inputs": [
+        "npm/scripts/npm-wrapper.test.mjs",
+        "npm/scripts/stage-packages.mjs",
+        "npm/ael/package.json",
+        "README.md",
+        "LICENSE"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.deterministic_verification",
+      "obligation": "diagnostics",
+      "scope": "architecture_and_locks",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#cross_crate_rust_workspace_imports_trigger_arch_forbidden_dep_with_forbid_detail",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::cross_crate_rust_workspace_imports_trigger_arch_forbidden_dep_with_forbid_detail"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.deterministic_verification",
+      "obligation": "diagnostics",
+      "scope": "architecture_and_locks",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#grounding_lock_end_to_end_drift_and_readonly_lockfile",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::grounding_lock_end_to_end_drift_and_readonly_lockfile"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.deterministic_verification",
+      "obligation": "diagnostics",
+      "scope": "architecture_and_locks",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.deterministic_verification",
+      "obligation": "semantic_scope",
+      "scope": "claim_method_and_revision",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#resolving_an_anchor_does_not_cover_a_claim_or_expand_the_plan",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "resolving_an_anchor_does_not_cover_a_claim_or_expand_the_plan"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.deterministic_verification",
+      "obligation": "semantic_scope",
+      "scope": "claim_method_and_revision",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#distinct_artifacts_for_one_scope_never_cover_the_rest",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "distinct_artifacts_for_one_scope_never_cover_the_rest"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.deterministic_verification",
+      "obligation": "semantic_scope",
+      "scope": "claim_method_and_revision",
+      "verifier": "symbol:crates/ael-cli/tests/assurance.rs#binding_is_structural_and_support_expires_on_context_or_body_changes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance",
+        "test": "binding_is_structural_and_support_expires_on_context_or_body_changes"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.live_and_browser_workbench",
+      "obligation": "transport",
+      "scope": "local_static_and_pinned_remote",
+      "verifier": "file:scripts/assurance/workbench.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/workbench.mjs",
+        "test": "local and static maps stay lazy until Chromium compiles a pinned GitHub workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "ui/index.html",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "ui/src/styles.css",
+        "ui/src/theme/fonts.css",
+        "ui/src/theme/index.css",
+        "ui/src/theme/tokens.css",
+        "ui/src/theme/trees.css",
+        "ui/src/theme/type.css"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.live_and_browser_workbench",
+      "obligation": "reports",
+      "scope": "workbench_schemas",
+      "verifier": "file:scripts/assurance/schema.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/schema.mjs",
+        "test": "live reports match the strict generated schema and rule registry"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/scripts/gen-schema.ts",
+        "ui/src/ael/schema.test.ts",
+        "ui/src/ael/schemas.generated.json",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.live_and_browser_workbench",
+      "obligation": "reports",
+      "scope": "workbench_schemas",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compiler.mjs",
+        "test": "released WASI compiler emits a strictly typed self workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.meet_in_the_middle_onboarding",
+      "obligation": "scan",
+      "scope": "source_and_history",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#scan_escapes_globs_and_emits_file_anchors",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "context_history_scan::scan_escapes_globs_and_emits_file_anchors"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.meet_in_the_middle_onboarding",
+      "obligation": "scan",
+      "scope": "source_and_history",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#scan_makes_each_nested_go_module_and_named_python_project_a_build_unit",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "context_history_scan::scan_makes_each_nested_go_module_and_named_python_project_a_build_unit"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.meet_in_the_middle_onboarding",
+      "obligation": "scan",
+      "scope": "source_and_history",
+      "verifier": "symbol:crates/ael-engine/src/git.rs#analyze_behavior_handles_non_git_bulk_skip_cochange_and_shallow_clone",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "git::tests::analyze_behavior_handles_non_git_bulk_skip_cochange_and_shallow_clone"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.meet_in_the_middle_onboarding",
+      "obligation": "reconciliation",
+      "scope": "unmatched_edges",
+      "verifier": "symbol:crates/ael-engine/src/reconcile.rs#reconcile_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "reconcile::tests::reconcile_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.meet_in_the_middle_onboarding",
+      "obligation": "reconciliation",
+      "scope": "unmatched_edges",
+      "verifier": "symbol:crates/ael-engine/src/reconcile.rs#reconcile_flags_sibling_catchall_overlap_and_uses_per_edge_precision",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "reconcile::tests::reconcile_flags_sibling_catchall_overlap_and_uses_per_edge_precision"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.per_file_edit_contracts",
+      "obligation": "file",
+      "scope": "existing_and_prospective",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#glob_ownership_resolves_prospective_ignored_and_directory_paths",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::glob_ownership_resolves_prospective_ignored_and_directory_paths"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.per_file_edit_contracts",
+      "obligation": "file",
+      "scope": "existing_and_prospective",
+      "verifier": "symbol:crates/ael-engine/src/contract/tests.rs#contract_keeps_only_file_local_operations_and_verifiers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "contract::tests::contract_keeps_only_file_local_operations_and_verifiers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.per_file_edit_contracts",
+      "obligation": "file",
+      "scope": "existing_and_prospective",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#bind_anchor_purpose_surfaces_in_edit_contract_and_context",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "bind_anchor_purpose_surfaces_in_edit_contract_and_context"
+      }
+    },
+    {
+      "claim": "requirement.per_file_edit_contracts",
+      "obligation": "governance",
+      "scope": "root_context",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#context_projection_preserves_roots_and_invariants",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "context_history_scan::context_projection_preserves_roots_and_invariants"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.read_only_spec_trust_model",
+      "obligation": "base",
+      "scope": "committed_spec_and_tests",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#check_spec_change_exit_codes_and_acceptance",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "check_spec_change_exit_codes_and_acceptance"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "requirement.read_only_spec_trust_model",
+      "obligation": "base",
+      "scope": "committed_spec_and_tests",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "requirement.read_only_spec_trust_model",
+      "obligation": "base",
+      "scope": "committed_spec_and_tests",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "constraint.rust_ui_schema_lockstep",
+      "obligation": "parity",
+      "scope": "native_and_wasi",
+      "verifier": "file:scripts/assurance/schema.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/schema.mjs",
+        "test": "live reports match the strict generated schema and rule registry"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/scripts/gen-schema.ts",
+        "ui/src/ael/schema.test.ts",
+        "ui/src/ael/schemas.generated.json",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "constraint.rust_ui_schema_lockstep",
+      "obligation": "parity",
+      "scope": "native_and_wasi",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compiler.mjs",
+        "test": "released WASI compiler emits a strictly typed self workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "constraint.rust_ui_schema_lockstep",
+      "obligation": "parity",
+      "scope": "native_and_wasi",
+      "verifier": "symbol:crates/ael-engine/src/schema.rs#registry_exposes_all_registered_schemas_as_closed_objects",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "schema::tests::registry_exposes_all_registered_schemas_as_closed_objects"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "constraint.unix_only_native_workspace",
+      "obligation": "native",
+      "scope": "current_unix_host",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "constraint.unix_only_native_workspace",
+      "obligation": "native",
+      "scope": "current_unix_host",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_dir_rejects_symlinked_ael_dir_and_fifo_target",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::spec_dir_rejects_symlinked_ael_dir_and_fifo_target"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "constraint.unix_only_native_workspace",
+      "obligation": "native",
+      "scope": "current_unix_host",
+      "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#per_worktree_daemon_auto_starts_serves_cli_and_stops_cleanly",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:cli_e2e",
+        "test": "per_worktree_daemon_auto_starts_serves_cli_and_stops_cleanly"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "constraint.wasi_pure_rust_boundary",
+      "obligation": "dependencies",
+      "scope": "wasm32_wasip1_normal_edges",
+      "verifier": "file:scripts/assurance/wasm-boundary.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/wasm-boundary.mjs",
+        "test": "WASI release excludes native dependency families and socket imports"
+      },
+      "inputs": [
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm"
+      ]
+    },
+    {
+      "claim": "flow.check_pipeline",
+      "obligation": "pipeline",
+      "scope": "fixture_checks",
+      "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#cross_crate_rust_workspace_imports_trigger_arch_forbidden_dep_with_forbid_detail",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "session_and_security::cross_crate_rust_workspace_imports_trigger_arch_forbidden_dep_with_forbid_detail"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "flow.check_pipeline",
+      "obligation": "pipeline",
+      "scope": "fixture_checks",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#grounding_lock_end_to_end_drift_and_readonly_lockfile",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::grounding_lock_end_to_end_drift_and_readonly_lockfile"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "flow.check_pipeline",
+      "obligation": "pipeline",
+      "scope": "fixture_checks",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "flow.spec_lock_and_diff_flow",
+      "obligation": "relock",
+      "scope": "signature_review",
+      "verifier": "symbol:crates/ael-cli/tests/doc_examples.rs#changed_signature_of_an_anchored_symbol_fails_until_it_is_locked",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:doc_examples",
+        "test": "changed_signature_of_an_anchored_symbol_fails_until_it_is_locked"
+      }
+    },
+    {
+      "claim": "flow.spec_lock_and_diff_flow",
+      "obligation": "relock",
+      "scope": "signature_review",
+      "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#diff_lists_a_relocked_signature_as_review_required_and_an_unlocked_one_as_a_blocker",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:it",
+        "test": "drift_change_diff::diff_lists_a_relocked_signature_as_review_required_and_an_unlocked_one_as_a_blocker"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "flow.spec_lock_and_diff_flow",
+      "obligation": "classification",
+      "scope": "prose_and_structure",
+      "verifier": "symbol:crates/ael-model/src/tests.rs#statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "lib",
+        "test": "tests::statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "flow.workbench_browser_compile_flow",
+      "obligation": "end_to_end",
+      "scope": "offline_github_protocol",
+      "verifier": "file:scripts/assurance/workbench.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/workbench.mjs",
+        "test": "local and static maps stay lazy until Chromium compiles a pinned GitHub workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "ui/index.html",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "ui/src/styles.css",
+        "ui/src/theme/fonts.css",
+        "ui/src/theme/index.css",
+        "ui/src/theme/tokens.css",
+        "ui/src/theme/trees.css",
+        "ui/src/theme/type.css"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "flow.workbench_browser_compile_flow",
+      "obligation": "end_to_end",
+      "scope": "offline_github_protocol",
+      "verifier": "file:scripts/assurance/compiler.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compiler.mjs",
+        "test": "released WASI compiler emits a strictly typed self workspace"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ],
+      "share_execution": true
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "admission",
+      "scope": "critical_and_full_coverage",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#a_single_critical_gap_blocks_delivery_despite_many_supported_cases",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "a_single_critical_gap_blocks_delivery_despite_many_supported_cases"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "admission",
+      "scope": "critical_and_full_coverage",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#a_missing_plan_is_counted_separately_and_safety_always_blocks",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "a_missing_plan_is_counted_separately_and_safety_always_blocks"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "contradictions",
+      "scope": "current_and_historical_records",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#refutation_conflict_and_freshness_are_separate",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "refutation_conflict_and_freshness_are_separate"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "contradictions",
+      "scope": "current_and_historical_records",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#challenged_assumptions_prevent_support_without_erasing_counterevidence",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "challenged_assumptions_prevent_support_without_erasing_counterevidence"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::assess_claims",
+      "obligation": "join",
+      "scope": "required_methods_and_scopes",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#distinct_scopes_and_required_methods_are_conjunctive_and_order_independent",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "distinct_scopes_and_required_methods_are_conjunctive_and_order_independent"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::assess_claims",
+      "obligation": "join",
+      "scope": "required_methods_and_scopes",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#shared_verifiers_resolve_once_but_support_each_property_separately",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "shared_verifiers_resolve_once_but_support_each_property_separately"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_model::assess_claims",
+      "obligation": "review",
+      "scope": "independence_and_mutations",
+      "verifier": "symbol:crates/ael-model/tests/assurance.rs#a_surviving_mutant_or_self_review_cannot_establish_support",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:assurance",
+        "test": "a_surviving_mutant_or_self_review_cannot_establish_support"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_engine::assess_workspace",
+      "obligation": "structure",
+      "scope": "unresolved_and_protected_inputs",
+      "verifier": "symbol:crates/ael-cli/tests/assurance.rs#an_invalid_plan_or_missing_verifier_stops_before_assessment",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance",
+        "test": "an_invalid_plan_or_missing_verifier_stops_before_assessment"
+      }
+    },
+    {
+      "claim": "operation.ael_engine::assess_workspace",
+      "obligation": "structure",
+      "scope": "unresolved_and_protected_inputs",
+      "verifier": "symbol:crates/ael-cli/tests/assurance.rs#stdin_and_multiple_files_respect_conflicts_input_errors_and_readonly_checks",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance",
+        "test": "stdin_and_multiple_files_respect_conflicts_input_errors_and_readonly_checks"
+      }
+    },
+    {
+      "claim": "operation.ael_engine::assess_workspace",
+      "obligation": "freshness",
+      "scope": "body_and_build_context",
+      "verifier": "symbol:crates/ael-cli/tests/assurance.rs#binding_is_structural_and_support_expires_on_context_or_body_changes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance",
+        "test": "binding_is_structural_and_support_expires_on_context_or_body_changes"
+      },
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "runner",
+      "scope": "exact_test_identity",
+      "verifier": "symbol:crates/ael-cli/tests/evidence.rs#a_passing_namesake_in_a_different_target_cannot_support_the_bound_test",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:evidence",
+        "test": "a_passing_namesake_in_a_different_target_cannot_support_the_bound_test"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "runner",
+      "scope": "exact_test_identity",
+      "verifier": "symbol:crates/ael-cli/tests/evidence.rs#ignored_failed_and_zero_matching_tests_never_supply_positive_evidence",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:evidence",
+        "test": "ignored_failed_and_zero_matching_tests_never_supply_positive_evidence"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "provenance",
+      "scope": "collection_reuse_and_replay",
+      "verifier": "symbol:crates/ael-cli/tests/evidence.rs#collects_real_cargo_and_clippy_results_and_replays_content_addressed_logs",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:evidence",
+        "test": "collects_real_cargo_and_clippy_results_and_replays_content_addressed_logs"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "provenance",
+      "scope": "collection_reuse_and_replay",
+      "verifier": "symbol:crates/ael-cli/tests/evidence.rs#sharing_preserves_each_case_and_rejects_forged_execution_origins",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:evidence",
+        "test": "sharing_preserves_each_case_and_rejects_forged_execution_origins"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "provenance",
+      "scope": "collection_reuse_and_replay",
+      "verifier": "symbol:crates/ael-cli/tests/evidence.rs#reuse_matches_dependencies_and_replays_only_supported_observations",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:evidence",
+        "test": "reuse_matches_dependencies_and_replays_only_supported_observations"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "authenticity",
+      "scope": "ephemeral_signing_keys",
+      "verifier": "symbol:crates/ael-cli/tests/evidence.rs#trusted_replay_binds_two_distinct_keys_to_roles_cases_and_execution_origins",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:evidence",
+        "test": "trusted_replay_binds_two_distinct_keys_to_roles_cases_and_execution_origins"
+      }
+    },
+    {
+      "claim": "operation.workbench_ui::inspect_assurance_snapshot",
+      "obligation": "snapshot",
+      "scope": "local_json",
+      "verifier": "file:scripts/assurance/review.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/review.mjs",
+        "test": "the Workbench rejects inconsistent assurance snapshots"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/review/assurance.test.ts",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ]
+    },
+    {
+      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "obligation": "inventory_counts",
+      "scope": "pending_write_fixture",
+      "verifier": "file:scripts/assurance/inventory.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/inventory.mjs",
+        "test": "released WASI compiler accounts for missing evidence by obligation and scope"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "scripts/assurance/suites.mjs",
+        "ui/src/testing/globalSetup.ts",
+        "ui/scripts/scenarios.ts",
+        "ui/src/ael/assurance-wasm.test.ts",
+        "target/wasm32-wasip1/wasm-release/ael-wasm.wasm",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/ext/k8s.k",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/kubernetes/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/arch.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/behavior.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/ext/redis.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/intent.k",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/redis/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/ext/sqlite.k",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/sqlite/.ael/system.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/ext/stripe.k",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/kcl.mod.lock",
+        "crates/ael-testkit/fixtures/specs/stripe/.ael/system.k"
+      ]
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "independent_delivery",
+      "scope": "signed_run",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#independent_gate_binds_reviewed_selection_and_detached_signers",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "independent_gate_binds_reviewed_selection_and_detached_signers"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "independent_delivery",
+      "scope": "signed_run",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#signed_partial_selection_cannot_clear_the_complete_gate",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "signed_partial_selection_cannot_clear_the_complete_gate"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "selective_revalidation",
+      "scope": "cargo_members",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "selective_revalidation",
+      "scope": "cargo_members",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#bound_code_and_unscoped_checks_remain_conservative",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "bound_code_and_unscoped_checks_remain_conservative"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_catches_removed_intent_even_if_all_remaining_tests_pass",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "audit_catches_removed_intent_even_if_all_remaining_tests_pass"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_distinguishes_a_missing_selection_from_an_incompatible_verifier_without_running_code",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "audit_distinguishes_a_missing_selection_from_an_incompatible_verifier_without_running_code"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_reports_empty_obligations_and_downgraded_acceptance_conditions",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "audit_reports_empty_obligations_and_downgraded_acceptance_conditions"
+      }
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "intent_audit",
+      "scope": "reviewed_checklist",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#one_test_repeated_across_scopes_needs_an_explicit_distinction_when_required",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "one_test_repeated_across_scopes_needs_an_explicit_distinction_when_required"
+      }
+    }
+  ]
+}

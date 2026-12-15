@@ -94,6 +94,8 @@ pub struct CheckReport {
     coverage_label: String,
     resolved_verifiers: usize,
     total_verifiers: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assurance: Option<ael_model::assurance::AssuranceReport>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -322,6 +324,14 @@ fn build_check_report(root: &Path, ws: &Workspace) -> CheckReport {
         coverage_label: String::new(),
         resolved_verifiers: 0,
         total_verifiers,
+        // This compiler sees only the spec. Expose gaps, never a source-bound verdict.
+        assurance: if ws.compile_errors().is_empty() && raw.is_empty() {
+            ws.graph
+                .assess("spec-only", "wasip1", Vec::new(), false)
+                .ok()
+        } else {
+            None
+        },
     }
 }
 
@@ -971,11 +981,32 @@ impl.Bind(ref.component("core")) {
             .parent()
             .and_then(Path::parent)
             .expect("workspace root");
-        let bundle = crate::build_workbench_bundle(workspace, GitMetadata::default())
+        // Never materialize packages in the checked-in spec. Only the authored
+        // inputs travel to the browser, so source-bound checks stay unresolved.
+        let repo = TestRepo::non_git();
+        for entry in WalkDir::new(workspace.join(".ael"))
+            .into_iter()
+            .filter_entry(|entry| entry.file_name() != ".gen")
+        {
+            let entry = entry.expect("walk self spec");
+            if entry.file_type().is_file() {
+                let relative = entry.path().strip_prefix(workspace).unwrap();
+                repo.write_bytes(relative.to_str().unwrap(), &fs::read(entry.path()).unwrap());
+            }
+        }
+        let bundle = crate::build_workbench_bundle(repo.root(), GitMetadata::default())
             .expect("compile AEL self-model");
         assert!(bundle.graph.matches.len() >= 40);
         assert_matches_registered_schema("ShowReport", &bundle.graph);
         assert_matches_registered_schema("MapReport", &bundle.map);
         assert_matches_registered_schema("CheckReport", &bundle.check);
+        let inventory = bundle.check.assurance.as_ref().expect("spec inventory");
+        assert_eq!(inventory.revision, "spec-only");
+        assert!(!inventory.passed);
+        assert!(inventory.observations.is_empty());
+        assert!(inventory.coverage.scopes > 0);
+        assert!(inventory.coverage.critical_gaps > 0);
+        assert_eq!(inventory.coverage.supported_scopes, 0);
+        assert_eq!(bundle.check.resolved_verifiers, 0);
     }
 }

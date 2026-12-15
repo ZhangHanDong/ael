@@ -6,6 +6,7 @@ use ael_engine::{
     CheckOutcome, CheckReport,
     session::{binding_guidance, split_reexport_location},
 };
+use ael_model::assurance::{AssuranceReport, VerificationAssessment};
 use ael_model::{AgentDiagnostic, EntityKey, Rule, Severity, UnusedWaiver, WaivedDiagnostic};
 use askama::Template;
 use itertools::Itertools as _;
@@ -68,11 +69,118 @@ pub fn check(report: &CheckReport) -> String {
             let _ = writeln!(rendered, "  [advisory] {advisory}");
         }
     }
+    if let Some(assurance) = report.evaluated().and_then(|eval| eval.assurance.as_ref()) {
+        write_assurance(&mut rendered, assurance);
+    }
     if !report.passed() && report.shown_passed() {
         rendered
             .push_str("note: the full workspace check failed. Only new diagnostics are shown.\n");
     }
     rendered
+}
+
+fn write_assurance(out: &mut String, report: &AssuranceReport) {
+    let coverage = &report.coverage;
+    let gate = if report.passed { "pass" } else { "blocked" };
+    let policy = if report.require_complete {
+        "complete"
+    } else {
+        "critical"
+    };
+    let _ = writeln!(
+        out,
+        "\nAssurance gate {gate}  |  policy {policy}  |  revision {}",
+        report.revision
+    );
+    let _ = writeln!(
+        out,
+        "Obligations {}  |  scopes evaluated {}/{}  |  supported {}  |  refuted {}  |  conflicting {}",
+        coverage.obligations,
+        coverage.evaluated_scopes,
+        coverage.scopes,
+        coverage.supported_scopes,
+        coverage.refuted_scopes,
+        coverage.conflicting_scopes
+    );
+    let _ = writeln!(
+        out,
+        "Critical gaps {}  |  claims without obligations {}  |  stale records {}",
+        coverage.critical_gaps, coverage.undeclared_claims, coverage.stale_records
+    );
+    if coverage.scopes == 0 {
+        out.push_str("No cases declared. Add impl.Obligation entries to impl.Bind.\n");
+    }
+    for claim in &report.claims {
+        let _ = writeln!(
+            out,
+            "\n{}  {}  {}",
+            claim.claim, claim.status, claim.statement
+        );
+        if claim.obligations.is_empty() {
+            let kind = if claim.critical { "critical " } else { "" };
+            let _ = writeln!(out, "  {kind}claim without obligations");
+        }
+        for assumption in &claim.challenged_assumptions {
+            let _ = writeln!(out, "  challenged assumption {assumption}");
+        }
+        for obligation in &claim.obligations {
+            let kind = if obligation.critical {
+                " [critical]"
+            } else {
+                ""
+            };
+            let _ = writeln!(
+                out,
+                "  {}{kind}  {}  {}",
+                obligation.id, obligation.status, obligation.property
+            );
+            for scope in &obligation.scopes {
+                let _ = writeln!(out, "    {}  {}", scope.scope, scope.status);
+                if scope.checks.is_empty() {
+                    out.push_str("      No verifier assigned\n");
+                }
+                for check in &scope.checks {
+                    write_verification(out, report, check);
+                }
+            }
+        }
+    }
+}
+
+fn write_verification(out: &mut String, report: &AssuranceReport, check: &VerificationAssessment) {
+    let _ = write!(
+        out,
+        "      {}  {}  {}",
+        check.verifier, check.method, check.status
+    );
+    for gap in &check.gaps {
+        let _ = write!(out, "  [{gap}]");
+    }
+    let _ = writeln!(out, "\n        {}", check.argument);
+    if check.independent_review {
+        out.push_str("        Requires independent review\n");
+    }
+    if !check.mutations.is_empty() {
+        let _ = writeln!(out, "        Must detect {}", check.mutations.join(", "));
+    }
+    for &index in &check.observations {
+        let Some(observation) = report.observations.get(index) else {
+            continue;
+        };
+        let record = &observation.record;
+        let _ = write!(
+            out,
+            "        {} {}  {:?} by {:?}",
+            observation.validity, record.result, record.artifact, record.producer
+        );
+        if let Some(reviewer) = &record.reviewer {
+            let _ = write!(out, "  reviewer {reviewer:?}");
+        }
+        for (mutation, result) in &record.mutations {
+            let _ = write!(out, "  {mutation}={result}");
+        }
+        out.push('\n');
+    }
 }
 
 #[derive(Template)]

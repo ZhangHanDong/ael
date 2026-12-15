@@ -41,7 +41,7 @@
     </td>
     <td align="center" width="25%">
       <h3><a href="https://ael.sh/w/tokio">Tokio ↗</a></h3>
-      <a href="https://github.com/0xff-ai/ael-examples/tree/main/tokio/.ael">spec</a><br><br>
+      <a href="https://github.com/0xff-ai/ael-examples/tree/main/tokio/.ael">spec</a> · <a href="ui/scripts/showcase/tokio/README.md">verify locally</a><br><br>
     </td>
     <td align="center" width="25%">
       <h3><a href="https://ael.sh/w/preact">Preact ↗</a></h3>
@@ -57,8 +57,11 @@ AEL is versioned alongside the code itself, living under `.ael/`. You can think 
 
 - **Clear system understanding:** Inspect how a codebase is put together—its system map, forbidden boundaries, health checks, and `.ael/` specs—side by side in a live, source-bound Workbench (`ael serve`), or read decision history (`ael history`) and structured contract diffs (`ael diff`).
 - **Automatic drift checks:** `ael check` verifies the spec directly against syntax trees with zero LLM calls. Whenever an edit breaks a boundary, changes a locked signature, drops an anchor, or touches a bound test, the check fails and tells you what broke and why—without letting an agent quietly edit `.ael/` to make the error go away.
+- **Evidence and coverage.** Declare the properties and scenarios each verifier must check. `ael check assurance --evidence run.json` reports supported cases, gaps, counterexamples and stale results against the current source tree. [Declare obligations](handbook/authoring.md#evidence-and-coverage) and [collect or replay evidence](handbook/assurance.md).
 - **Per-file rules for coding agents:** Before editing, `ael contract <file>` prints the rules and prior decisions for that file, addressing the core problem with prose Markdown docs: drift, verbosity, and the fact that prose cannot fail a build.
 - **Drafted with your agent, not by hand:** `ael setup` installs three skills that guide your coding agent through drafting a specification, revising it, and working within its boundaries.
+
+Run `mise run assurance` on a reviewed checkout to audit AEL's own plan against its [intent checklist](scripts/assurance/expectations.json), collect evidence including browser checks and replay every declared scope. For independent delivery approval, `mise run assurance-gate` requires two external signatures. [How the self-check works](scripts/assurance/README.md).
 
 <p>
   <a href="https://ael.sh/w/self">
@@ -263,13 +266,13 @@ Local acceptance is self-declared—an agent with shell access can pass `--yes`.
 
 ## Scope and limits
 
-AEL checks only what is declared, bound, and statically observable:
+`ael check` covers what is declared, bound and statically observable. `ael assurance` adds an opt-in gate for results supplied by trusted producers.
 
-- **Does not run tests.** AEL resolves and hashes bound verifiers; your test runner still executes them.
+- **Execution is opt-in.** `ael check` resolves and hashes bound verifiers. `ael assurance audit` finds missing selections and mismatches with reviewed intent. `ael assurance collect` executes a reviewed local plan. `ael assurance verify` replays saved results. `ael assurance gate` requires complete coverage, an approved plan and two signatures.
 - **Does not prove prose.** `statement`, `pre`, and `post` are reviewed by people and agents, not formally proved.
 - **Locks signatures, not bodies.** Editing a locked function's body passes unless covered by `@ael-label` or a bound test.
 - **Static imports only.** Dependencies passed dynamically at runtime are not seen.
-- **Anything unbound is unchecked.** An invariant with no `verified_by` binding is a sentence.
+- **Evidence has a scope.** A resolved verifier alone earns no behavioral coverage. AEL checks imported records against reviewed obligations and the current revision. Your CI must authenticate the producers, reviewers and artifacts.
 
 ## Language support
 

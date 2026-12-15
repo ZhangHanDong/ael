@@ -129,6 +129,7 @@ mod tests {
                 packages: None,
                 code: vec![],
                 verified_by: vec![],
+                obligations: vec![],
                 loc: None,
             });
             entities.push(component);

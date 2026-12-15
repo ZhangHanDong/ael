@@ -482,12 +482,14 @@ export function Shell({ ws, search }: { ws: string; search: ShellSearch }) {
                   <Allotment.Pane priority={LayoutPriority.High} minSize={320}>
                     <div className="flex h-full">{workspace}</div>
                   </Allotment.Pane>
-                  {specOpen && (
-                    <Allotment.Pane
-                      minSize={SPEC_PANE.min}
-                      maxSize={SPEC_PANE.max}
-                      preferredSize={specWidth}
-                    >
+                  {/* Keep pane indices stable across workspace switches and suspended renders. */}
+                  <Allotment.Pane
+                    visible={specOpen}
+                    minSize={SPEC_PANE.min}
+                    maxSize={SPEC_PANE.max}
+                    preferredSize={specWidth}
+                  >
+                    {specOpen && (
                       <div className="flex h-full border-resting border-l">
                         <SpecPane
                           ws={ws}
@@ -498,8 +500,8 @@ export function Shell({ ws, search }: { ws: string; search: ShellSearch }) {
                           onClose={closeSpec}
                         />
                       </div>
-                    </Allotment.Pane>
-                  )}
+                    )}
+                  </Allotment.Pane>
                 </Allotment>
               )}
             </div>

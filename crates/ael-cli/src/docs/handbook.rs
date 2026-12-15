@@ -35,6 +35,11 @@ const CHAPTERS: &[Chapter] = &[
         markdown: include_str!("../../../../handbook/authoring.md"),
     },
     Chapter {
+        slug: "assurance",
+        summary: "Collect, replay and authenticate scoped verification results",
+        markdown: include_str!("../../../../handbook/assurance.md"),
+    },
+    Chapter {
         slug: "workflow",
         summary: "Review changes, update the lock, set up CI, and plan migrations",
         markdown: include_str!("../../../../handbook/workflow.md"),

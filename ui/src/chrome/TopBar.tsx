@@ -101,9 +101,11 @@ export function TopBar({
       </div>
     );
   }
+  // CSS sees a narrower viewport before the resize subscription switches to
+  // the compact bar. Keep the wide row fluid during that layout pass.
   return (
     <div
-      className={`grid h-10 grid-cols-[minmax(0,1fr)_400px_minmax(max-content,1fr)] items-center gap-6 bg-bar px-4 text-ink ${ON_BAR}`}
+      className={`grid h-10 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 bg-bar px-2 text-ink xl:grid-cols-[minmax(0,1fr)_400px_minmax(max-content,1fr)] xl:gap-6 xl:px-4 ${ON_BAR}`}
     >
       <div className="flex min-w-0 items-center gap-3">
         <span className="t-strong tracking-[0.04em]">AEL</span>
@@ -119,18 +121,22 @@ export function TopBar({
       >
         <MagnifyingGlassIcon size={14} aria-hidden className="shrink-0" />
         {/* The label says "Jump"; the field-like text only adds the ellipsis, so it is not read twice. */}
-        <span aria-hidden className="t-label">
+        <span aria-hidden className="t-label max-xl:hidden">
           {JUMP_PLACEHOLDER}
         </span>
         <kbd
           aria-hidden
-          className="ml-auto border border-on-bar-secondary px-1 font-sans text-[11px] leading-4 text-secondary"
+          className="ml-auto border border-on-bar-secondary px-1 font-sans text-[11px] leading-4 text-secondary max-xl:hidden"
         >
           ⌘K
         </kbd>
       </button>
-      <div className="flex items-center justify-end gap-5 whitespace-nowrap">
-        {marks !== undefined && <MarksSwitch marks={marks} onBar />}
+      <div className="flex items-center justify-end gap-2 whitespace-nowrap xl:gap-5">
+        {marks !== undefined && (
+          <div className="hidden xl:contents">
+            <MarksSwitch marks={marks} onBar />
+          </div>
+        )}
         <ThemeToggle />
         {plate}
       </div>

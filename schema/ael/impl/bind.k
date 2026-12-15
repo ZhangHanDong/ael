@@ -87,12 +87,41 @@ label = lambda tag: str, purpose: str = "" -> Label {
     }
 }
 
+schema Verify:
+    """One required verification method for every scope of an obligation.
+
+    The verifier joins the target's ordinary `verified_by` anchors for resolution and locking.
+    """
+    verifier: Symbol | File | Label # Test, proof, review record, or other verification source.
+    method: str # Exact method identifier shared with the producer, e.g. "loom" or "integration_test".
+    argument: str # Explain what the verifier observes and why a violation would be detected.
+    independent_review: bool = False # Supporting evidence needs a reviewer distinct from its producer.
+    mutations?: [str] # Named faults that must also be detected by this verifier in each scope.
+
+    check:
+        len(method) > 0, "Verify.method must be non-empty"
+        len(argument) > 0, "Verify.argument must be non-empty"
+
+schema Obligation[slug: str]:
+    """A separately testable property of the target, with explicit cases to cover."""
+    id: str = slug # Stable identifier unique within this entity.
+    property: str # One observable acceptance condition.
+    scopes: [str] # Required cases or configurations. Use a separate name for each combination.
+    critical: bool = False # Missing support blocks assurance. Safety and security invariants always block.
+    requires?: [Verify] # All listed checks must support each scope. An empty list records a gap.
+
+    check:
+        len(id) > 0, "Obligation id must be non-empty"
+        len(property) > 0, "Obligation.property must be non-empty"
+        len(scopes) > 0, "Obligation.scopes must have at least one case"
+
 schema Bind[ref: ael.Ref]:
     """Attaches file ownership, external packages, code anchors, or verifiers to an entity.
 
     Multiple `impl.Bind` blocks on the same `ref` merge deterministically; `ael check` resolves the anchors and `ael lock` records them.
 
-    When several blocks target one entity, their lists are joined and duplicates are dropped.
+    When several blocks declare ownership, packages, code or verifiers for one entity, their lists are joined and duplicates are dropped.
+    Obligation IDs must be unique across all blocks for that entity.
 
     Examples
     --------
@@ -106,8 +135,9 @@ schema Bind[ref: ael.Ref]:
     packages?: [str] # Import specifiers for an external `Component`, in addition to its ID.
     code?: [Symbol | File | Label] # Live code anchors (valid on `Component`, `Interface`, `State`, `Operation`, `Flow`, `Config`). A symbol or label is looked up in the files owned by this entity's component, or by its nearest ancestor with `owns`. With none, as for an interface or a flow, every file that is not ignored is searched. A file anchor may name any file in the repository.
     verified_by?: [Symbol | File | Label] # Verifiers: tests, property tests, benchmarks, or proofs that verify this entity. A symbol resolves in any indexed file, ignored test files included, and a file anchor may name any file in the repository. A label is looked up only in files that are not ignored, and only in those owned by the components tied to this entity when there are any.
+    obligations?: [Obligation] # Properties and required evidence for `ael assurance`. A bare verifier never satisfies an obligation.
 
     check:
-        (owns and len(owns) > 0) or (packages and len(packages) > 0) or (code and len(code) > 0) or (verified_by and len(verified_by) > 0), "impl.Bind must declare at least one non-empty binding field"
+        (owns and len(owns) > 0) or (packages and len(packages) > 0) or (code and len(code) > 0) or (verified_by and len(verified_by) > 0) or (obligations and len(obligations) > 0), "impl.Bind must declare at least one non-empty binding field"
         target.kind == "component" if (owns and len(owns) > 0), "impl.Bind.owns is only valid on component targets"
         target.kind in ["component", "interface", "state", "operation", "flow", "config"] if (code and len(code) > 0), "impl.Bind.code is only valid on architecture or behavior targets"

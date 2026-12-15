@@ -206,17 +206,26 @@ export const mapQuery = (ws: string) =>
 
 /** How a check runs: `ael check [--strict] [--base <rev>]`. */
 interface CheckRun {
+  assurance?: boolean;
   strict?: boolean;
   base?: string;
 }
 
 export const checkQuery = (ws: string, run: CheckRun = {}) =>
   queryOptions({
-    queryKey: ['ael', ws, 'check', run.strict ?? false, run.base ?? ''],
+    queryKey: [
+      'ael',
+      ws,
+      'check',
+      run.strict ?? false,
+      run.base ?? '',
+      ...(run.assurance ? ['assurance'] : []),
+    ],
     queryFn: () =>
       get(
         `${w(ws)}/check${query({
           strict: run.strict === true ? 'true' : undefined,
+          assurance: run.assurance ? 'true' : undefined,
           base: run.base,
         })}`,
         CheckReport,

@@ -433,6 +433,7 @@ mod tests {
                 resolved_verifiers: 0,
                 total_verifiers: 0,
                 depth: None,
+                assurance: None,
             })),
             known: None,
         }

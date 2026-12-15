@@ -161,8 +161,8 @@ define_rules! {
     ModelInvalidBind => {
         slug: "model/invalid-bind",
         category: Model,
-        statement: "Fires when a binding does not fit its target: `owns` on an external component, `packages` on an internal one, `sanitizes` on an invariant that is not `security` or `safety`, or two `security.Bind`s giving one entity different `privilege`, `integrity` or `confidentiality`.",
-        fix: "Use `owns` on internal components and `packages` on external components. Use `sanitizes` with security or safety invariants and resolve conflicting scalar security bindings.",
+        statement: "Fires for invalid ownership or package targets, malformed or duplicate obligations, invalid sanitizer targets, or conflicting security bindings.",
+        fix: "Use `owns` on internal components and `packages` on external components. Give obligations unique IDs, scopes, verifier-method pairs and mutation names. Use `sanitizes` with security or safety invariants and resolve conflicting scalar security bindings.",
         escalate: "Escalate if the target entity's external status, invariant category, or security privilege/classification needs an architectural decision.",
     },
     ModelInvalidWaiver => {

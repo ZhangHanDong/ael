@@ -55,7 +55,7 @@ Three rules follow for binding.
 
 - Anchor each guard, state mutation or synchronization point that an entity names. There is no quota.
 - In `verified_by`, bind the smallest existing test that would fail if the claim broke. Do not bind a whole test directory when one test or one `@ael-label` section does the work.
-- When a guarantee has no test yet, make it an `Assumption`, or state the gap in its `description`.
+- For a known verification gap, declare the property and scopes in an `impl.Obligation` and leave `requires` empty. Use an `Assumption` for a premise the guarantee relies on.
 
 ## A worked slice
 
@@ -205,9 +205,76 @@ impl.Bind(ref.component("accounts").operation("read_balance")) {
 }
 
 impl.Bind(ref.invariant("balanced_double_entry")) {
-    verified_by = [impl.symbol("settlement::rejects_unbalanced_entry")]
+    obligations = [
+        impl.Obligation("reject_imbalance") {
+            property = "An unbalanced posting is rejected before any balance changes."
+            scopes = ["two_legs", "many_legs"]
+            requires = [
+                impl.Verify {
+                    verifier = impl.symbol("settlement::rejects_unbalanced_entry")
+                    method = "integration_test"
+                    argument = "Compare balances before and after rejection to catch partial updates."
+                    independent_review = True
+                    mutations = ["apply_before_reject"]
+                }
+            ]
+        }
+    ]
 }
 ```
+
+## Evidence and coverage
+
+Run `ael check assurance` to evaluate verification results. The examples use its shorthand `ael assurance`.
+
+The ledger example separates the claim (`invariant.balanced_double_entry`) from an observable property (`reject_imbalance`). A test that only checks the return code can miss a partial update. The argument explains which observation matters. The mutation asks whether the same check would catch a deliberately early update. Review both against the original intent.
+
+Declare one scope for each required combination of inputs, states or configurations. Every check in `requires` must support every named scope. Split the obligation if different cases need different methods. Each verifier participates in ordinary anchor resolution, locking and drift checks. A standalone `verified_by` still works for those checks and contributes no assurance by itself. `ael diff` treats removal of a property, scope, check, required review or mutation, and lowering criticality, as breaking.
+
+1. Run `ael assurance --json` in a clean, reviewed checkout. It runs the normal structural and read-only checks first. The initial gate exits 1 without evidence. Read `.assurance.revision` and the exact check keys from `.assurance.claims`. If `.assurance` is absent, resolve the structural failure first.
+2. Run the declared checks against that snapshot. Have the producer record only cases it actually exercised. A runner failure, a skipped test, or an inconclusive observation cannot establish support. Attach an immutable artifact reference. Keep evidence outside `.ael/` and outside indexed inputs.
+3. Import one or more bundles with `ael assurance --evidence two.json --evidence many.json --json`. Use `--evidence -` once for stdin. Pass the same `--context DIGEST` in both invocations to include build flags, dependency versions or other external inputs in the revision.
+
+Run `ael assurance --evidence-schema` to get the input JSON Schema without a checkout. For the first ledger scope, a producer might emit the following bundle. Replace the placeholder with the revision captured **before** the run. Never relabel an old run with a new revision.
+
+```json
+{
+  "version": 1,
+  "revision": "<captured revision>",
+  "records": [
+    {
+      "claim": "invariant.balanced_double_entry",
+      "obligation": "reject_imbalance",
+      "scope": "two_legs",
+      "verifier": "symbol:settlement::rejects_unbalanced_entry",
+      "method": "integration_test",
+      "result": "supports",
+      "artifact": "ci/42/settlement/two_legs",
+      "producer": "ci/ledger",
+      "reviewer": "review/finance",
+      "mutations": { "apply_before_reject": "killed" }
+    }
+  ]
+}
+```
+
+This covers **one of two** cases. Repeating the record leaves `many_legs` open. The safety invariant blocks delivery until both cases have support. A successful gate applies only to the declared cases and assumptions.
+
+| Report field | How to read it |
+| --- | --- |
+| `coverage.scopes` | Distinct claim, obligation and scope combinations. Claims with no plan appear separately in `undeclared_claims`. |
+| `coverage.evaluated_scopes` | Cases with support, a counterexample or a conflict. Only `supported_scopes` count toward acceptance. |
+| `claims[].status` | `unverified`, `inconclusive`, `partially_verified`, `verified_within_scope`, `refuted` or `conflicting_evidence`. Drill down to the scope and check to see gaps. |
+| `claims[].critical` | The claim is a safety or security invariant, or it contains at least one critical obligation. Check each obligation's `critical` flag to see which gaps block delivery. |
+| `observations` | Sorted, deduplicated records. Each check references zero-based indices. Stale records remain visible even if the plan changed. |
+
+The revision covers the spec, lock, indexed inputs (including test sources), bound files and optional context. A body-only change invalidates prior evidence even if a signature still matches. The revision covers the workspace as a whole, so unrelated indexed edits also expire evidence.
+
+Use `supports` for positive observations, `refutes` for counterexamples and `inconclusive` when the check cannot decide. Current positive and negative observations for the same check conflict. A challenged direct assumption prevents support. When required, a reviewer distinct from the producer and all mutation outcomes of `killed` must appear on one supporting record. A `survived` mutation exposes a gap in the verifier. A missing or `inconclusive` mutation cannot satisfy the requirement.
+
+The default gate needs at least one supported case, no current refutations or conflicts, and full support for every critical obligation. Safety and security invariants are always critical, including those with no plan. Use `critical = True` to protect any other obligation. `--require-complete` also requires every case and a plan for each requirement, constraint, invariant, measure, operation, flow and any other entity with verifiers. Exit codes are 0 for pass, 1 for a failed gate or check, 2 for invalid input and 3 for read-only violations.
+
+**Trust boundary.** The raw bundle importer accepts producer declarations. See `ael doc assurance` for explicit execution, replay of local artifacts and optional OpenSSH signature verification. Retain the complete results, including failures. Review the scope list, argument and fault model separately. A passing report cannot discover an omitted business requirement.
 
 ## Repo-local extensions
 

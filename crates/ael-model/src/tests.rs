@@ -96,6 +96,7 @@ fn ibind(
         packages: None,
         code,
         verified_by,
+        obligations: Vec::new(),
         loc: None,
     }
 }

@@ -656,6 +656,7 @@ pub fn context(env: &ContextEnvelope) -> String {
         must_not_violate_effects,
         invariants,
         verifiers,
+        obligations: collect_obligations(env),
         has_anchors_or_behavior,
         related_anchors,
         unresolved_anchors: &env.unresolved_anchors,
@@ -667,6 +668,52 @@ pub fn context(env: &ContextEnvelope) -> String {
         remaining_gates,
     };
     super::render_with_newline(tpl)
+}
+
+// Keep the plan distinct from the resolved anchor list. A verifier can have a different
+// argument in each obligation, and an obligation can be missing a verifier entirely.
+fn collect_obligations(env: &ContextEnvelope) -> Vec<EntitySectionItem> {
+    let mut items = Vec::new();
+    for entity in &env.entities {
+        let Some(binding) = env.impl_bindings.get(&entity.key) else {
+            continue;
+        };
+        for obligation in &binding.obligations {
+            let critical = if obligation.critical || entity.is_critical_claim() {
+                " [critical]"
+            } else {
+                ""
+            };
+            let mut details = vec![format!(
+                "Required scopes  {}",
+                code_list(&obligation.scopes)
+            )];
+            if obligation.requires.is_empty() {
+                details.push("No verifier assigned".to_owned());
+            }
+            for check in &obligation.requires {
+                let mut line = format!(
+                    "`{}` (`{}`) — {}",
+                    check.verifier, check.method, check.argument
+                );
+                if check.independent_review {
+                    line.push_str(" [independent review required]");
+                }
+                if !check.mutations.is_empty() {
+                    line.push_str(&format!(" [must detect {}]", code_list(&check.mutations)));
+                }
+                details.push(line);
+            }
+            items.push(EntitySectionItem {
+                headline: format!(
+                    "`{}` / `{}`{critical} — {}",
+                    entity.key, obligation.id, obligation.property
+                ),
+                details,
+            });
+        }
+    }
+    items
 }
 
 fn collect_verifiers(env: &ContextEnvelope) -> Vec<VerifierView> {
@@ -821,6 +868,7 @@ struct InspectTemplate<'a> {
     must_not_violate_effects: Vec<String>,
     invariants: Vec<InvariantRowView<'a>>,
     verifiers: Vec<VerifierView>,
+    obligations: Vec<EntitySectionItem>,
     has_anchors_or_behavior: bool,
     related_anchors: Vec<&'a ResolvedAnchor>,
     unresolved_anchors: &'a [UnresolvedAnchor],

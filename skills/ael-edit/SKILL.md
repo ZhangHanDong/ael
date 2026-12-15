@@ -5,7 +5,7 @@ description: Review an existing AEL model, propose corrections, or make an autho
 
 # Revise the AEL model
 
-AEL models a system and the engineering work around it in `.ael/` (written in KCL). It checks declared relationships and bindings to source code and tests deterministically with zero LLM calls. It neither runs tests nor proves prose.
+AEL models a system and the engineering work around it in `.ael/` (written in KCL). It checks declared relationships and bindings to source code and tests deterministically with zero LLM calls. An ordinary `ael check` verifies structure. Only explicit evidence collection executes project checks. Prose still needs review.
 
 Work from the repository root. If only `.ael/kcl.mod` or starter files exist, follow `ael skill show init`. During routine coding, committed `.ael/` and bound verifiers are read-only. Never change the model or tests to silence failures.
 
@@ -23,6 +23,8 @@ Focus on the relationship or guarantee whose meaning changed. Update only affect
 
 For a migration across pull requests, use a temporary `Change` in `.ael/changes/<slug>.k` (still a model edit requiring human review). Limit any `Waiver` to a waivable rule (see `ael doc rules`), its `scope`, and `reason`, and document in the `Change` when to delete the file. Remove the file when migration ends.
 
+When a promise changes, trace it to the original intent. Keep stable `impl.Obligation` IDs, write the observable `property`, and enumerate each required `scope` in `scopes`. Split checks with different boundaries. For each `impl.Verify` state the exact verifier, method, and the fault its assertions detect in `argument`. Leave missing verification visible. Treat dropping a scope, changing the property or removing an independent review or mutation requirement as a contract change.
+
 ## 3. Verify and report
 
 Compare ownership and dependencies against code with `ael reconcile` (read-only). Resolve targets with `ael scan --path <file> --anchors`. Run `ael check --strict --depth` (`--strict` fails on warnings; `--depth` reports non-blocking `depth/*` modeling advisories). For new bindings or intentional changes to locked signatures, `@ael-label` sections, or verifiers, run `ael lock` only with authorization to update hashes in `.ael/ael.lock`. Review every delta and recheck. Run relevant tests separately.
@@ -30,5 +32,7 @@ Compare ownership and dependencies against code with `ael reconcile` (read-only)
 Exit 3 means `.ael/` differs from the protected base without human acceptance (via `ael check --yes` or its `[y/N]` prompt). Report the check as blocked pending human review. Never pass `--yes` or approve the prompt.
 
 Run `ael diff` for working tree changes or `ael diff --base <merge-base> HEAD` for a pull request. Reread affected contracts. Highlight weakened guarantees, lost evidence, and outstanding review.
+
+Compare `ael assurance --json` with the intended claims. Inspect critical gaps before aggregate coverage. With a reviewed plan in a trusted checkout, collect a new run and replay it with `ael assurance verify <run>`. Describe stale inputs, unresolved assumptions and unsupported scopes explicitly.
 
 Use `ael doc` for the Handbook (`authoring`, `workflow`) and Reference (`schema`, `rules`, `commands`). If the installed CLI differs from this file, follow `ael skill show edit` from the running CLI.

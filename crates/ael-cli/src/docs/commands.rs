@@ -5,13 +5,13 @@ use clap::{Arg, Command, CommandFactory as _};
 
 use crate::{Cli, EXIT_CODES};
 
-/// Render every subcommand, in the order `ael --help` lists them, as Markdown.
+/// Render the workflow commands and the shorthand forms accepted by the CLI.
 pub(super) fn render_commands_markdown() -> String {
     let mut root = Cli::command();
     root.build();
     let mut out = String::from("# Commands\n\n");
     out.push_str(
-        "Every `ael` command, in the order `ael --help` lists them. `ael <command> --help` prints the same text.\n",
+        "Commands follow the order in `ael --help`. Shorthands link to the full command.\n",
     );
     out.push_str("\n## Global options\n\nEvery command accepts these.\n\n");
     let globals: Vec<&Arg> = root
@@ -22,6 +22,9 @@ pub(super) fn render_commands_markdown() -> String {
     for sub in root.get_subcommands() {
         push_command(&mut out, sub, "ael");
     }
+    out.push_str(
+        "\n## `ael assurance`\n\nShorthand for [`ael check assurance`](#ael-check-assurance). Both forms accept the same options and return the same exit codes.\n",
+    );
     out.push_str("\n## Exit codes\n\n| Code | Meaning |\n| --- | --- |\n");
     for (code, meaning) in EXIT_CODES {
         let _ = writeln!(out, "| `{code}` | {} |", md_cell(meaning));
@@ -46,7 +49,10 @@ fn push_command(out: &mut String, cmd: &Command, parent: &str) {
     }
     let usage = cmd.clone().render_usage().to_string();
     let usage = usage.strip_prefix("Usage: ").unwrap_or(&usage);
-    let _ = writeln!(out, "```text\n{usage}\n```");
+    // Clap prints one invocation per line when a command accepts either flags or a subcommand.
+    for invocation in usage.lines() {
+        let _ = writeln!(out, "```text\n{}\n```", invocation.trim());
+    }
     let args: Vec<&Arg> = cmd
         .get_arguments()
         .filter(|arg| !arg.is_global_set() && is_listed(arg))

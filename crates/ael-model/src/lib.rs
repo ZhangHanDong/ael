@@ -1,5 +1,6 @@
 //! KCL-agnostic domain model, typed entities, semantic graph, and static rules for AEL.
 
+pub mod assurance;
 pub mod change;
 pub mod diagnostics;
 pub mod diff;

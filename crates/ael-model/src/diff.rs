@@ -179,6 +179,8 @@ pub enum FieldCondition {
     ItemsRemoved,
     /// A `Bound` present before has no equally tight or tighter bound after.
     BoundsLoosened,
+    /// An obligation, required scope, method, review or mutation check was withdrawn.
+    ObligationsWeakened,
     /// Visibility after is narrower than before (unset counts as public).
     VisibilityNarrowed,
     /// An `impl.owns` glob present before is dropped or narrowed.
@@ -195,6 +197,7 @@ impl FieldCondition {
             Self::AnyChange => "any change",
             Self::ItemsRemoved => "an item is removed",
             Self::BoundsLoosened => "a bound is loosened or dropped",
+            Self::ObligationsWeakened => "a verification obligation is weakened or dropped",
             Self::VisibilityNarrowed => "visibility narrows",
             Self::OwnsNarrowed => "an ownership glob is dropped or narrowed",
             Self::LevelChanged(SecurityAxis::Integrity) => "integrity level changes",
@@ -208,6 +211,7 @@ impl FieldCondition {
             Self::AnyChange => true,
             Self::ItemsRemoved => GraphDiffer::array_items_removed(before, after),
             Self::BoundsLoosened => GraphDiffer::bounds_loosened(before, after),
+            Self::ObligationsWeakened => GraphDiffer::obligations_weakened(before, after),
             Self::VisibilityNarrowed => GraphDiffer::visibility_narrowed(
                 before.and_then(Value::as_str),
                 after.and_then(Value::as_str),
@@ -342,6 +346,15 @@ pub static CHANGE_RULES: &[ChangeRule] = &[
         tier: DiffTier::Breaking,
         matches: ChangeMatch::EntityRemoved,
         statement: "Removing an entity of any kind is breaking; a rename declared through `aliases` is not a removal.",
+    },
+    ChangeRule {
+        tier: DiffTier::Breaking,
+        matches: ChangeMatch::Field {
+            kinds: &EntityKind::ALL,
+            fields: &["impl.obligations"],
+            when: FieldCondition::ObligationsWeakened,
+        },
+        statement: "Removing or replacing a property, dropping a scope, check, review or required mutation, or lowering criticality weakens acceptance.",
     },
     ChangeRule {
         tier: DiffTier::Breaking,
@@ -1037,6 +1050,12 @@ impl<'a> GraphDiffer<'a> {
             {
                 out.insert("impl.verified_by".to_string(), val);
             }
+            if !bind.obligations.is_empty() {
+                out.insert(
+                    "impl.obligations".into(),
+                    serde_json::json!(bind.obligations),
+                );
+            }
         }
         if let Some(sec) = graph.security_bindings.get(key) {
             if let Some(privilege) = sec.privilege
@@ -1226,6 +1245,21 @@ impl<'a> GraphDiffer<'a> {
             };
             !after_globs.iter().any(|next| glob_covers_glob(next, prev))
         })
+    }
+
+    fn obligations_weakened(before: Option<&Value>, after: Option<&Value>) -> bool {
+        let Some(before) = before else {
+            return false;
+        };
+        let decode = |value: &Value| {
+            serde_json::from_value::<Vec<crate::assurance::Obligation>>(value.clone()).ok()
+        };
+        let (Some(previous), Some(next)) = (decode(before), after.and_then(decode)) else {
+            return true;
+        };
+        previous
+            .iter()
+            .any(|old| !next.iter().any(|new| new.retains(old)))
     }
 
     fn bounds_loosened(before: Option<&Value>, after: Option<&Value>) -> bool {

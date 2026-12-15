@@ -417,7 +417,7 @@ async fn api_scan(
     Ok(relativized_json_response(&scan, &root))
 }
 
-/// `GET /api/w/{ws}/check[?strict=true][&base=<rev>]`, with the same semantics as
+/// `GET /api/w/{ws}/check[?strict=true][&base=<rev>][&assurance=true]`, with the same semantics as
 /// `ael check`: `.ael/` is read-only against `base` (default `HEAD`) when the base contains it.
 async fn api_check(
     State(state): State<Arc<DaemonState>>,
@@ -426,8 +426,16 @@ async fn api_check(
 ) -> Result<Response, ApiRejection> {
     let strict = parse_flag(params.get("strict").map(String::as_str), false, "strict")?;
     let base = parse_revision(params.get("base").map(String::as_str))?;
+    let inventory = parse_flag(
+        params.get("assurance").map(String::as_str),
+        false,
+        "assurance",
+    )?;
     let (root, report) = state
         .run_check(&ws, move |engine| {
+            if inventory {
+                return engine.assurance_inventory(strict, base);
+            }
             engine.check(&CheckOptions {
                 strict,
                 base,

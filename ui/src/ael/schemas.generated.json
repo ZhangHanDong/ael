@@ -240,6 +240,138 @@
         ],
         "type": "object"
       },
+      "AssuranceCoverage": {
+        "additionalProperties": false,
+        "description": "Scope counts are per distinct (claim, obligation, scope), never per test run.",
+        "properties": {
+          "claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicting_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "critical_gaps": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "evaluated_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "obligations": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refuted_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stale_records": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "supported_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "undeclared_claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "claims",
+          "undeclared_claims",
+          "obligations",
+          "scopes",
+          "evaluated_scopes",
+          "supported_scopes",
+          "refuted_scopes",
+          "conflicting_scopes",
+          "critical_gaps",
+          "stale_records"
+        ],
+        "type": "object"
+      },
+      "AssuranceReport": {
+        "additionalProperties": false,
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/$defs/ClaimAssessment"
+            },
+            "type": "array"
+          },
+          "context": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/$defs/AssuranceCoverage"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/$defs/Observation"
+            },
+            "type": "array"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "require_complete": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "context",
+          "require_complete",
+          "passed",
+          "coverage",
+          "claims",
+          "observations"
+        ],
+        "type": "object"
+      },
+      "AssuranceStatus": {
+        "enum": [
+          "unverified",
+          "inconclusive",
+          "partially_verified",
+          "verified_within_scope",
+          "refuted",
+          "conflicting_evidence"
+        ],
+        "type": "string"
+      },
       "Change": {
         "additionalProperties": false,
         "description": "Active multi-PR migration envelope loaded from `.ael/changes/<slug>.k`.",
@@ -296,6 +428,51 @@
           "motivated_by",
           "deprecates",
           "waivers"
+        ],
+        "type": "object"
+      },
+      "ClaimAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "challenged_assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "obligations": {
+            "items": {
+              "$ref": "#/$defs/ObligationAssessment"
+            },
+            "type": "array"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          }
+        },
+        "required": [
+          "claim",
+          "statement",
+          "critical",
+          "assumptions",
+          "challenged_assumptions",
+          "status",
+          "obligations"
         ],
         "type": "object"
       },
@@ -445,6 +622,74 @@
         ],
         "type": "string"
       },
+      "EvidenceGap": {
+        "description": "A failed check of the verifier is a gap in support, not a counterexample to the product.",
+        "enum": [
+          "missing_evidence",
+          "independent_review_required",
+          "mutation_not_killed",
+          "mutation_survived",
+          "challenged_assumption"
+        ],
+        "type": "string"
+      },
+      "EvidenceRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mutations": {
+            "additionalProperties": {
+              "$ref": "#/$defs/MutationResult"
+            },
+            "type": "object"
+          },
+          "obligation": {
+            "type": "string"
+          },
+          "producer": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/$defs/EvidenceResult"
+          },
+          "reviewer": {
+            "type": ["string", "null"]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim",
+          "obligation",
+          "scope",
+          "verifier",
+          "method",
+          "result",
+          "artifact",
+          "producer"
+        ],
+        "type": "object"
+      },
+      "EvidenceResult": {
+        "enum": ["supports", "refutes", "inconclusive"],
+        "type": "string"
+      },
+      "EvidenceValidity": {
+        "enum": ["current", "stale"],
+        "type": "string"
+      },
       "GoverningDecision": {
         "additionalProperties": false,
         "description": "Summary of an active `Decision` governing an entity or its owning component hierarchy.",
@@ -498,6 +743,51 @@
         "required": ["errors", "warnings", "spec_errors"],
         "type": "object"
       },
+      "MutationResult": {
+        "enum": ["killed", "survived", "inconclusive"],
+        "type": "string"
+      },
+      "ObligationAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "critical": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/$defs/ScopeAssessment"
+            },
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          }
+        },
+        "required": ["id", "property", "critical", "status", "scopes"],
+        "type": "object"
+      },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "record": {
+            "$ref": "#/$defs/EvidenceRecord"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "validity": {
+            "$ref": "#/$defs/EvidenceValidity"
+          }
+        },
+        "required": ["revision", "validity", "record"],
+        "type": "object"
+      },
       "Rule": {
         "description": "Typed identifier for every AEL model, architecture, security, bind, drift, and lint rule.",
         "enum": [
@@ -533,6 +823,25 @@
           "lint/external-aliases-without-packages"
         ],
         "type": "string"
+      },
+      "ScopeAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/$defs/VerificationAssessment"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          }
+        },
+        "required": ["scope", "status", "checks"],
+        "type": "object"
       },
       "Severity": {
         "description": "Two-tier diagnostic severity classification (`error`, `warning`).",
@@ -577,6 +886,59 @@
           }
         },
         "required": ["change_id", "rule", "scope", "reason"],
+        "type": "object"
+      },
+      "VerificationAssessment": {
+        "additionalProperties": false,
+        "description": "The indices are zero-based positions in the report's sorted, deduplicated observations.",
+        "properties": {
+          "argument": {
+            "type": "string"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/$defs/EvidenceGap"
+            },
+            "type": "array"
+          },
+          "independent_review": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mutations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "observations": {
+            "items": {
+              "format": "uint",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "verifier",
+          "method",
+          "argument",
+          "independent_review",
+          "mutations",
+          "status",
+          "gaps",
+          "observations"
+        ],
         "type": "object"
       },
       "WaivedDiagnostic": {
@@ -651,6 +1013,17 @@
               "$ref": "#/$defs/Change"
             },
             "type": "array"
+          },
+          "assurance": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AssuranceReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present only for an explicit assurance evaluation after structural checks pass."
           },
           "coverage": {
             "$ref": "#/$defs/CoverageSummary"
@@ -1741,6 +2114,12 @@
             },
             "type": "array"
           },
+          "obligations": {
+            "items": {
+              "$ref": "#/$defs/Obligation"
+            },
+            "type": "array"
+          },
           "own_purposes": {
             "additionalProperties": {
               "type": "string"
@@ -1794,6 +2173,36 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "Obligation": {
+        "additionalProperties": false,
+        "description": "One separately falsifiable property, identified within the bound entity.",
+        "properties": {
+          "critical": {
+            "default": false,
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string"
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/$defs/Verification"
+            },
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["id", "property", "scopes", "critical"],
         "type": "object"
       },
       "OperationFootprint": {
@@ -2438,6 +2847,33 @@
           }
         ],
         "description": "Concrete target-owned entity referenced by [`ComponentUse::parts`]\n(`OperationRef | StateRef | ConfigRef`, matching `schema/ael/arch.k`)."
+      },
+      "Verification": {
+        "additionalProperties": false,
+        "description": "The reviewed reason that a particular check can support the property.",
+        "properties": {
+          "argument": {
+            "type": "string"
+          },
+          "independent_review": {
+            "default": false,
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mutations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "verifier": {
+            "$ref": "#/$defs/SourceAnchor"
+          }
+        },
+        "required": ["verifier", "method", "argument", "independent_review"],
+        "type": "object"
       },
       "Visibility": {
         "description": "Component encapsulation visibility matching `schema/ael/arch.k`.",
@@ -7006,6 +7442,12 @@
             },
             "type": "array"
           },
+          "obligations": {
+            "items": {
+              "$ref": "#/$defs/Obligation"
+            },
+            "type": "array"
+          },
           "own_purposes": {
             "additionalProperties": {
               "type": "string"
@@ -7059,6 +7501,36 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "Obligation": {
+        "additionalProperties": false,
+        "description": "One separately falsifiable property, identified within the bound entity.",
+        "properties": {
+          "critical": {
+            "default": false,
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string"
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/$defs/Verification"
+            },
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["id", "property", "scopes", "critical"],
         "type": "object"
       },
       "OperationFootprint": {
@@ -7703,6 +8175,33 @@
           }
         ],
         "description": "Concrete target-owned entity referenced by [`ComponentUse::parts`]\n(`OperationRef | StateRef | ConfigRef`, matching `schema/ael/arch.k`)."
+      },
+      "Verification": {
+        "additionalProperties": false,
+        "description": "The reviewed reason that a particular check can support the property.",
+        "properties": {
+          "argument": {
+            "type": "string"
+          },
+          "independent_review": {
+            "default": false,
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mutations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "verifier": {
+            "$ref": "#/$defs/SourceAnchor"
+          }
+        },
+        "required": ["verifier", "method", "argument", "independent_review"],
+        "type": "object"
       },
       "Visibility": {
         "description": "Component encapsulation visibility matching `schema/ael/arch.k`.",
@@ -10119,6 +10618,36 @@
         "enum": ["api", "wire", "format", "plugin", "stream"],
         "type": "string"
       },
+      "Obligation": {
+        "additionalProperties": false,
+        "description": "One separately falsifiable property, identified within the bound entity.",
+        "properties": {
+          "critical": {
+            "default": false,
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string"
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/$defs/Verification"
+            },
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["id", "property", "scopes", "critical"],
+        "type": "object"
+      },
       "OperationRef": {
         "additionalProperties": false,
         "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
@@ -10337,6 +10866,12 @@
               "code": {
                 "items": {
                   "$ref": "#/$defs/SourceAnchor"
+                },
+                "type": "array"
+              },
+              "obligations": {
+                "items": {
+                  "$ref": "#/$defs/Obligation"
                 },
                 "type": "array"
               },
@@ -10731,6 +11266,33 @@
           }
         ],
         "description": "Concrete target-owned entity referenced by [`ComponentUse::parts`]\n(`OperationRef | StateRef | ConfigRef`, matching `schema/ael/arch.k`)."
+      },
+      "Verification": {
+        "additionalProperties": false,
+        "description": "The reviewed reason that a particular check can support the property.",
+        "properties": {
+          "argument": {
+            "type": "string"
+          },
+          "independent_review": {
+            "default": false,
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mutations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "verifier": {
+            "$ref": "#/$defs/SourceAnchor"
+          }
+        },
+        "required": ["verifier", "method", "argument", "independent_review"],
+        "type": "object"
       },
       "Visibility": {
         "description": "Component encapsulation visibility matching `schema/ael/arch.k`.",

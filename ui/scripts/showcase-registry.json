@@ -8,7 +8,12 @@
     },
     "tokio-rs/tokio": {
       "upstreamSha": "553cc3b194df875cac8736473e1f01cf3e40a660",
-      "overlay": { "owner": "0xff-ai", "repo": "ael-examples", "subdirectory": "tokio/.ael" },
+      "overlay": {
+        "owner": "0xff-ai",
+        "repo": "ael-examples",
+        "subdirectory": "tokio/.ael",
+        "patch": "showcase/tokio/overlay.patch"
+      },
       "showcaseId": "tokio"
     },
     "redis/redis": {

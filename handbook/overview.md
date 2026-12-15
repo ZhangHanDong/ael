@@ -20,7 +20,7 @@ An entity on its own is a claim. `impl.Bind` attaches it to code, and each kind 
 
 - **Ownership.** `owns` assigns files to a component, and every source file needs an owner. An import from one owned file to another is then a dependency between two components, and the check tests it against `forbids`.
 - **Code anchors.** `code` names the symbols that implement an entity. The check fails when an anchor no longer resolves.
-- **Verifiers.** `verified_by` names the tests or proofs that verify an entity. The check fails when one is missing. AEL never runs them.
+- **Verifiers.** `verified_by` names the tests or proofs that verify an entity. The structural check fails when one is missing. Executing a runner plan is a separate step.
 
 `ael lock` then records what must not change without review: the signature of each anchored symbol, each verifier, and each `@ael-label` section. `ael doc impl.Bind` describes the fields.
 
@@ -51,7 +51,7 @@ A passing check is worth as much as the protection around the spec and the lock.
 
 ## What AEL does not prove
 
-- **That the tests pass.** AEL resolves and hashes verifiers. It does not run them. A verifier that matches its lock can still fail, or assert nothing. Run your test suite.
+- **That the tests pass.** `ael check` resolves and hashes verifiers. A matching test can still fail or assert nothing. Run the suite or use `ael assurance collect` for a reviewed selection. See `ael doc assurance`.
 - **That the code does what a statement says.** `statement`, `pre` and `post` are prose that people review. `ael doc rules` lists everything that is checked mechanically.
 - **That a function body is unchanged.** The lock holds signatures, not bodies. Editing the body of a locked function passes.
 - **Dependencies that are not imports.** Boundaries are checked on imports and on the edges the spec declares. A dependency passed in as a value is not seen.

@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ael_ast::{IgnoreFilter, SymbolIndex};
+use ael_model::assurance::EvidenceBundle;
 use ael_model::{AgentDiagnostic, Diagnostic, EntityKey, Lockfile, Rule, Severity, Workspace};
 use anyhow::{Context as _, anyhow, ensure};
 use gix::objs::tree::EntryKind;
@@ -84,6 +85,17 @@ struct GitBehaviorCache {
     window: usize,
     files_hash: [u8; 32],
     report: GitBehaviorReport,
+}
+
+/// Source inputs for the checked workspace before an execution context is added.
+/// A consumer must match the complete revision before partitioning these inputs.
+#[derive(Debug, Clone)]
+pub struct AssuranceSources {
+    pub revision: String,
+    /// All spec inputs and the lock. This digest is common to every partition.
+    pub definition: String,
+    /// Workspace-relative paths and BLAKE3 digests, including test sources and file anchors.
+    pub files: BTreeMap<String, String>,
 }
 
 /// Stateful, synchronous, in-process AEL session engine.
@@ -217,6 +229,75 @@ impl Engine {
         if opts.only_new {
             let baseline = self.check_baseline(opts, pinned_base.as_ref(), &report)?;
             report.retain_new_diagnostics(&baseline);
+        }
+        Ok(report)
+    }
+
+    /// Run the ordinary structural and read-only gates before considering any evidence.
+    /// Producer-supplied records never choose the current revision or grant spec acceptance.
+    ///
+    /// # Errors
+    /// Fails on check errors, unreadable inputs or malformed evidence.
+    pub fn assurance(
+        &mut self,
+        context: &str,
+        evidence: Vec<EvidenceBundle>,
+        require_complete: bool,
+    ) -> EngineResult<CheckReport> {
+        let report = self.check(&CheckOptions::default())?;
+        self.assess_report(report, context, evidence, require_complete)
+    }
+
+    /// Projection of the cached inputs of the last assessment, without refreshing the source index.
+    ///
+    /// # Errors
+    /// Returns an error before a check or when the lock or file anchors are unreadable.
+    pub fn assurance_sources(&self) -> EngineResult<AssuranceSources> {
+        self.live.assurance_sources(self.repo_root())
+    }
+
+    /// Produce the verification inventory for a read-only Workbench check.
+    /// No caller-controlled evidence files, acceptance switches or commands are accepted.
+    ///
+    /// # Errors
+    /// Propagates structural and revision fingerprint errors.
+    pub fn assurance_inventory(
+        &mut self,
+        strict: bool,
+        base: Option<GitRev>,
+    ) -> EngineResult<CheckReport> {
+        let report = self.check(&CheckOptions {
+            strict,
+            base,
+            ..CheckOptions::default()
+        })?;
+        self.assess_report(report, "", Vec::new(), false)
+    }
+
+    fn assess_report(
+        &self,
+        mut report: CheckReport,
+        context: &str,
+        evidence: Vec<EvidenceBundle>,
+        require_complete: bool,
+    ) -> EngineResult<CheckReport> {
+        if !report.passed() {
+            return Ok(report);
+        }
+        if let CheckOutcome::Evaluated(eval) = &mut report.outcome {
+            // A waiver can suppress a diagnostic. It cannot make a missing verifier observable.
+            if eval.resolved_verifiers != eval.total_verifiers {
+                return Err(EngineError::InvalidInput(
+                    "assurance requires all declared verifiers to resolve".into(),
+                ));
+            }
+            let revision = self.live.assurance_revision(self.repo_root(), context)?;
+            let workspace = self.live.workspace().expect("evaluated workspace");
+            let assessment = workspace
+                .graph
+                .assess(&revision, context, evidence, require_complete)
+                .map_err(EngineError::InvalidInput)?;
+            eval.assurance = Some(assessment);
         }
         Ok(report)
     }
@@ -490,6 +571,7 @@ impl Engine {
                 resolved_verifiers,
                 total_verifiers,
                 depth: None,
+                assurance: None,
             })),
             known: None,
         })

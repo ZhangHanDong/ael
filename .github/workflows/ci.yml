@@ -123,7 +123,40 @@ jobs:
             bun run --cwd ui playwright install --only-shell chromium
           fi
 
+      # The earlier gate compares against AEL_BASE. Collect from the reviewed
+      # checkout, rejecting any further spec or verifier edits made during CI.
+      - name: Audit the selection, collect and replay every declared claim
+        env:
+          AEL_NO_DAEMON: "1"
+        run: |
+          out="$RUNNER_TEMP/ael-assurance"
+          cargo build --locked --bin ael
+          target/debug/ael assurance audit --base HEAD --require-complete --plan scripts/assurance/plan.json --expect scripts/assurance/expectations.json --json > "$RUNNER_TEMP/ael-audit.json"
+          cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+          target/debug/ael assurance collect --base HEAD --require-complete --plan scripts/assurance/plan.json --out "$out"
+          target/debug/ael assurance verify --base HEAD --require-complete "$out"
+
+      - name: Retain the static assurance audit
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ael-audit
+          path: ${{ runner.temp }}/ael-audit.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Retain the assurance report and verifier logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ael-assurance
+          path: ${{ runner.temp }}/ael-assurance/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Run browser tests
+        env:
+          AEL_ASSURANCE_REPORT: ${{ runner.temp }}/ael-assurance/report.json
         run: bun run --cwd ui e2e
 
       - name: Publish AEL Semantic Diff

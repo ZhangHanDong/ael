@@ -370,6 +370,7 @@ impl Graph {
                 || packages.as_ref().is_some_and(|p| !p.is_empty())
                 || apply_code
                 || apply_verifiers
+                || !bind.obligations.is_empty()
             {
                 let merged = impl_bindings.entry(bind.target).or_default();
                 if apply_owns {
@@ -390,9 +391,11 @@ impl Graph {
                 if apply_verifiers {
                     merged.verified_by.extend(bind.verified_by);
                 }
+                merged.obligations.extend(bind.obligations);
             }
         }
-        for merged in impl_bindings.values_mut() {
+        for (key, merged) in &mut impl_bindings {
+            crate::assurance::bind_obligations(&entity_map[key], merged, &mut diagnostics);
             merged.owns.sort();
             merged.owns.dedup();
             merged.packages.sort();

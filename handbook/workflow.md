@@ -26,6 +26,12 @@ delta:     1 changed (review each one)
 
 Each line is a protection you are replacing, so read them as a reviewer would. Then accept and commit `.ael/ael.lock` as you would any spec change. `ael diff` lists every re-locked item as review required, so the reviewer of the pull request sees it too.
 
+## Scoped evidence
+
+For behavior with declared verification obligations, use `ael assurance --json` to find each required check and its scope. Compare the selection with the original commitments using `ael assurance audit --plan plan.json --expect expectations.json --require-complete`. Run a reviewed plan with `ael assurance collect --plan plan.json --out <new-run>`, then `ael assurance verify <new-run>`. Keep these reports separate from the structural result. `ael doc assurance` describes dependency tracking, replay and the independently signed `ael assurance gate`.
+
+This repository uses `mise run assurance` on a reviewed checkout. Both collection and replay require a plan for every claim and support for every declared scope. The GitHub workflow runs this step after the base comparison and browser installation. The Workbench browser test then opens the collected report and checks the response to a substituted result. To require delivery approval, supply an operator policy and both signatures to `mise run assurance-gate`.
+
 ## The CI gate
 
 Run this on every pull request:

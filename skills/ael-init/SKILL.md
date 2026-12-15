@@ -5,7 +5,7 @@ description: Create or propose the first AEL model for a new or existing system.
 
 # Create the first AEL model
 
-AEL models a system and the engineering work around it in `.ael/` (written in KCL). It checks declared relationships and bindings to source code and tests deterministically with zero LLM calls. It neither runs tests nor proves prose.
+AEL models a system and the engineering work around it in `.ael/` (written in KCL). It checks declared relationships and bindings to source code and tests deterministically with zero LLM calls. An ordinary `ael check` verifies structure. Only explicit evidence collection executes project checks. Prose still needs review.
 
 Work from the repository root. If the repository already has a model beyond starter files, follow `ael skill show edit`. Write `.ael/` only when asked to create the model. For a proposal, return the design, evidence, and open questions after step 2 without writing files.
 
@@ -23,5 +23,7 @@ Work from the repository root. If the repository already has a model beyond star
 7. Run `ael check --strict --depth` (`--strict` fails on warnings; `--depth` reports non-blocking `depth/*` modeling advisories). Inspect `ael contract <file>` on risky paths. Fix defects, run `ael lock` to record hashes of bound signatures, `@ael-label` sections, and verifiers in `.ael/ael.lock`, review every entry, and recheck. Run relevant tests separately.
 
 Once `.ael/` is committed to a protected base, `.ael/` and bound verifiers are read-only during routine edits. Never change the model or tests to silence failures. When the base contains `.ael/`, unaccepted `.ael/` changes make `ael check` exit 3 until a human accepts them (via `ael check --yes` or its `[y/N]` prompt). Stop for human review; never pass `--yes` or approve the prompt.
+
+Start the evidence plan with safety and security invariants. For each, write `impl.Obligation` with an observable property and explicit scopes. List only `impl.Verify` checks whose assertions distinguish success from a concrete violation. Leave `requires` empty when no verifier exists. Use `ael assurance --json` to identify unplanned claims and critical gaps. For a reviewed runner plan on a trusted checkout, `ael assurance collect --plan <plan.json> --out <new-run>` records what actually ran.
 
 Use `ael doc` for the Handbook (`onboarding`, `authoring`) and Reference (`schema`, `impl.Bind`, `languages`, `kcl.mod`). If the installed CLI differs from this file, follow `ael skill show init` from the running CLI.
