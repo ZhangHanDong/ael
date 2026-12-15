@@ -30,7 +30,9 @@ Each line is a protection you are replacing, so read them as a reviewer would. T
 
 For behavior with declared verification obligations, use `ael assurance --json` to find each required check and its scope. Compare the selection with the original commitments using `ael assurance audit --plan plan.json --expect expectations.json --require-complete`. Run a reviewed plan with `ael assurance collect --plan plan.json --out <new-run>`, then `ael assurance verify <new-run>`. Keep these reports separate from the structural result. `ael doc assurance` describes dependency tracking, replay and the independently signed `ael assurance gate`.
 
-This repository uses `mise run assurance` on a reviewed checkout. Both collection and replay require a plan for every claim and support for every declared scope. The GitHub workflow runs this step after the base comparison and browser installation. The Workbench browser test then opens the collected report and checks the response to a substituted result. To require delivery approval, supply an operator policy and both signatures to `mise run assurance-gate`.
+Before reading the implementation, extract commitments from the request. For each one, record a source, revision, assumptions and an observable failure. Compare this list with the model, including requirements with no claim yet. Use `ael assurance intent --plan plan.json --intents intents.json --baseline reviewed.json --require-complete` to check the proposed register against a separately maintained copy. A passing comparison cannot discover an omission shared by both lists.
+
+This repository uses `mise run assurance` on a reviewed checkout. Both collection and replay require a plan for every claim and support for every declared scope. CI compares the register with the previous revision, checks a fixed set of outcomes against an older AEL build and opens the collected report in a browser test. For versioned releases, a separately pinned verifier checks two signatures over the evidence and reviewed register. Run `ael doc assurance` for the approval procedure.
 
 ## The CI gate
 

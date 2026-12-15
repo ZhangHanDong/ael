@@ -5,6 +5,7 @@ import type { AssuranceReport, ClaimAssessment, VerificationAssessment } from '.
 import { carried, shellSearch } from '../ael/search';
 import { CapsLabel, Path } from '../atoms';
 import { SWITCH } from '../chrome/controls';
+import { AssuranceInsights } from './AssuranceInsights';
 import {
   criticalGap,
   type Filter,
@@ -402,6 +403,7 @@ export function AssurancePanel({
         </div>
         {c.scopes > 0 && <MeterBar fraction={c.supported_scopes / c.scopes} />}
       </div>
+      <AssuranceInsights ws={ws} current={current} report={report} standalone={standalone} />
       <Matrix
         ws={ws}
         key={report.revision + String(Boolean(snapshot))}

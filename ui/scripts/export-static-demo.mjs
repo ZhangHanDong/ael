@@ -1,12 +1,21 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { aelBin, repoRoot } from './engine.ts';
+import { aelBin, privateRuntimeDir, repoRoot } from './engine.ts';
 
 // Keep workspace paths usable as links. Redact other machine paths embedded in prose,
 // diagnostics, Git history or source, including temporary revision exports.
@@ -120,6 +129,14 @@ async function exportWorkspace(base, id, root) {
     );
   }
   await save('graph', graph);
+  // Only this fork's published register. Never discover or publish local evidence
+  // or read an intent file from an arbitrary imported workspace.
+  if (id === 'self' && root === (await realpath(repo))) {
+    await save(
+      'intents',
+      JSON.parse(await readFile(join(repo, 'scripts/assurance/intents.json'), 'utf8')),
+    );
+  }
   for (const endpoint of ['map', 'check', 'scan', 'revisions', 'git']) {
     await save(endpoint, await read(endpoint === 'check' ? 'check?assurance=true' : endpoint));
   }
@@ -191,7 +208,7 @@ async function exportWorkspace(base, id, root) {
 await mkdir(dirname(out), { recursive: true });
 const stagingParent = dirname(out) === publicDir ? dirname(publicDir) : dirname(out);
 const staging = await mkdtemp(join(stagingParent, '.demo-data-'));
-const runtime = await mkdtemp(join(tmpdir(), 'ael-pages-'));
+const runtime = privateRuntimeDir('ael-pages-');
 try {
   for (const [id, root] of workspaces) {
     const server = startServer(root, runtime);

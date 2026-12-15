@@ -42,6 +42,18 @@ to `poll_write`. See Tokio's pinned contracts for
 [`write`](https://github.com/tokio-rs/tokio/blob/553cc3b194df875cac8736473e1f01cf3e40a660/tokio/src/io/util/async_write_ext.rs#L101-L106)
 and [`write_all`](https://github.com/tokio-rs/tokio/blob/553cc3b194df875cac8736473e1f01cf3e40a660/tokio/src/io/util/async_write_ext.rs#L336-L342).
 
+## Challenge the two tests
+
+After the commands above, run the following with the locked dependencies already cached.
+
+```sh
+node ui/scripts/showcase/tokio/challenge.mjs "$demo/tokio" "$demo/challenges"
+```
+
+The script archives the pinned commit in a temporary directory and applies only the two unchanged cancellation tests. It runs both on the clean source, then changes the implementation one fault at a time. A pending call writes bytes, a previously accepted write is lost, a retry duplicates data, or the accepted prefix disappears. Each mutation must reach the intended file-content assertion. A build failure, timeout, unrelated panic or passing mutant fails the experiment. Both tests must pass again after restoration.
+
+Read `challenges.json` beside the six logs. It records the source, test and log digests, test names, assertion lines and results. These four controls apply to this pinned example only.
+
 The runner checks this operation only. The full Tokio showcase still has
 critical invariants without evidence, so the following project-wide check
 returns exit code 1. Its JSON keeps the local result and the remaining gaps

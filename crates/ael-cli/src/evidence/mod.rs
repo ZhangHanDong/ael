@@ -6,6 +6,7 @@ mod audit;
 mod dependencies;
 mod history;
 mod incremental;
+mod intent;
 mod plan;
 mod trust;
 mod workspace;
@@ -25,6 +26,20 @@ use plan::Plan;
 
 #[derive(Subcommand)]
 pub(crate) enum Action {
+    /// Trace critical checks to source commitments and flag changes from a reviewed baseline.
+    Intent {
+        /// Selection of runners to check. No runner is executed.
+        #[arg(long)]
+        plan: PathBuf,
+        /// Version 1 register of source commitments, forbidden outcomes and expectations.
+        #[arg(long)]
+        intents: PathBuf,
+        /// Compare against a separately held register. Removed or changed commitments block.
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        #[command(flatten)]
+        options: Options,
+    },
     /// Find uncovered obligations, repeated selectors and missing intent before executing tests.
     Audit {
         /// Runner selection to compare with the current declarations.
@@ -93,6 +108,9 @@ pub(crate) enum Action {
         /// Signatures are not interchangeable across roles.
         #[arg(long)]
         role: trust::Role,
+        /// Produce a version 2 statement binding this exact intent register.
+        #[arg(long)]
+        intents: Option<PathBuf>,
     },
     /// Verify stored artifact hashes and replay a run against this checkout.
     Verify {
@@ -120,6 +138,9 @@ pub(crate) enum Action {
         /// Also require the approved intent checklist to match the signed selection.
         #[arg(long)]
         expect: Option<PathBuf>,
+        /// Require version 2 signatures over an external register and an external plan.
+        #[arg(long)]
+        intents: Option<PathBuf>,
         /// External policy with distinct Ed25519 producer and reviewer keys.
         #[arg(long)]
         trust: PathBuf,
@@ -224,15 +245,25 @@ fn collect(
 
 pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Result<ExitCode> {
     let root = root.canonicalize()?;
-    let authority;
+    let mut authority;
+    let mut intent_file = None;
     let mut approved_plan = None;
     let mut expectations = None;
     let independent = |policy, signatures| trust::Authority {
         policy,
         signatures,
         independent: true,
+        intents: None,
     };
     let (options, plan_file, out, previous) = match action {
+        Action::Intent {
+            plan,
+            intents,
+            baseline,
+            options,
+        } => {
+            return intent::run(&root, &plan, &intents, baseline.as_deref(), options, stdout);
+        }
         Action::Audit {
             plan,
             expect,
@@ -248,9 +279,14 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
                 stdout,
             );
         }
-        Action::Statement { run, role } => {
+        Action::Statement { run, role, intents } => {
             let prior = history::open(&run).map_err(invalid)?;
-            stdout.write_all(&trust::statement(&prior, role)?)?;
+            let register = intents
+                .as_deref()
+                .map(intent::Register::load)
+                .transpose()
+                .map_err(invalid)?;
+            stdout.write_all(&trust::statement(&prior, role, register.as_ref())?)?;
             return Ok(ExitCode::SUCCESS);
         }
         Action::History { directory, output } => {
@@ -287,6 +323,7 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
                 policy,
                 signatures,
                 independent: false,
+                intents: None,
             });
             (options, None, None, Some(run))
         }
@@ -294,6 +331,7 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
             run,
             plan,
             expect,
+            intents,
             trust,
             signatures,
             base,
@@ -301,6 +339,7 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
         } => {
             authority = Some(independent(trust, signatures));
             approved_plan = Some(plan);
+            intent_file = intents;
             expectations = expect;
             (
                 Options {
@@ -336,6 +375,15 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
                     !approved.starts_with(&run),
                     "supply the approved plan separately from the run"
                 );
+                if let Some(file) = &intent_file {
+                    let register = file.canonicalize().with_context(|| format!("cannot locate intent register at {}",file.display()))?;
+                    anyhow::ensure!(
+                        !approved.starts_with(&root) && !register.starts_with(&root) && !register.starts_with(&run),
+                        "version 2 requires the plan and intent register outside the checkout and the run"
+                    );
+                    // Hold a single parsed register for both signature checks and the audit.
+                    authority.as_mut().context("missing authority")?.intents = Some(intent::Register::load(file)?);
+                }
                 let reviewed: Plan = history::load(expected)?;
                 anyhow::ensure!(
                     serde_json::to_vec(&reviewed)? == serde_json::to_vec(&saved.plan)?,
@@ -371,6 +419,12 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
         .or_else(|| previous.as_ref().map(|run| &run.plan))
         .context("missing collection plan")?;
     plan.validate(&root, declared).map_err(invalid)?;
+    if let Some(register) = authority.as_ref().and_then(|a| a.intents.as_ref()) {
+        let trace = intent::inspect(&engine, declared, plan, register, None).map_err(invalid)?;
+        if !trace.passed {
+            return trace.emit(&options.output, stdout);
+        }
+    }
     if let Some(path) = expectations.as_deref() {
         let audit = audit::inspect(&engine, declared, plan, Some(path), None).map_err(invalid)?;
         if !audit.passed {

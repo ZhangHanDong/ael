@@ -11,6 +11,8 @@ Work from the repository root. If only `.ael/kcl.mod` or starter files exist, fo
 
 ## 1. Trace the discrepancy
 
+Before inspecting the current model or tests, extract commitments from the original request, contract or decision. Preserve a source reference, revision, excerpt, assumptions and a concrete forbidden outcome for each. Keep uncertain interpretations and missing source material visible. When independent review is required, have another reviewer compare this inventory with the source material separately.
+
 Run `ael map` and `ael check` before editing. Read `ael contract <file>` for affected paths. Follow IDs with `ael inspect <id>` and `ael history <id>`. Trace callers, state owners, and tests across the boundary. Read each verifier's assertions and identify what remains untested.
 
 Is a description stale, has a design decision changed, or does the implementation break a promise? Compare intent with evidence. If the implementation breaks a promise, leave the model untouched and follow `ael skill show code`. A proposal or work item can explain a direction without changing today's contract.
@@ -34,5 +36,7 @@ Exit 3 means `.ael/` differs from the protected base without human acceptance (v
 Run `ael diff` for working tree changes or `ael diff --base <merge-base> HEAD` for a pull request. Reread affected contracts. Highlight weakened guarantees, lost evidence, and outstanding review.
 
 Compare `ael assurance --json` with the intended claims. Inspect critical gaps before aggregate coverage. With a reviewed plan in a trusted checkout, collect a new run and replay it with `ael assurance verify <run>`. Describe stale inputs, unresolved assumptions and unsupported scopes explicitly.
+
+For a source register, trace each commitment to its exact scope, verifier and test. Run `ael assurance intent --plan <plan.json> --intents <intents.json> --baseline <reviewed.json> --require-complete`. Review additions as well as removals or rewrites. If no independent baseline exists, omit that option and report the limitation. Preserve the reviewed copy. Ask its owner to decide on proposed changes. Keep execution results, successful fault detection and independent approval separate.
 
 Use `ael doc` for the Handbook (`authoring`, `workflow`) and Reference (`schema`, `rules`, `commands`). If the installed CLI differs from this file, follow `ael skill show edit` from the running CLI.

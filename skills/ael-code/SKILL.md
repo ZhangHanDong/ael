@@ -18,6 +18,8 @@ Work from the repository root. If you find only `.ael/kcl.mod` or starter files,
 
 For a behavioral change, read `ael assurance --json`. Match each affected claim to a property, its required scopes and a specific assertion. Look for one failure the existing verifier would miss. A resolved test name alone supplies no behavioral evidence.
 
+Start with the user's request. Write down a concrete forbidden outcome before reading the solution. If a source register exists, run `ael assurance intent --plan <plan.json> --intents <intents.json> --require-complete` and add `--baseline <reviewed.json>` when an independent copy is available. Report omissions in either direction, including requests absent from the register. In an isolated fixture, try a change that produces the forbidden outcome. Confirm the intended assertion fails, then check the unchanged implementation. A setup failure or a timeout leaves detection unresolved.
+
 ## Implement and verify
 
 5. Reproduce the bug or pin the expected behavior with a focused test before changing the implementation. You may add a new unbound test. Committed `.ael/` and existing bound verifiers are read-only during routine coding. Never change the model or tests to silence failures. Do not run `ael lock` (which updates recorded hashes in `.ael/ael.lock`).

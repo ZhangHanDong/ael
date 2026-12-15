@@ -28,23 +28,23 @@ struct Checklist {
 
 /// Each condition names a case independently of what the current graph contains.
 /// Optional restrictions only strengthen the required case.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Expectation {
-    id: String,
-    claim: String,
-    obligation: String,
-    scope: String,
+pub(super) struct Expectation {
+    pub id: String,
+    pub claim: String,
+    pub obligation: String,
+    pub scope: String,
     property: String,
-    method: String,
-    verifier: String,
-    test: Option<String>,
+    pub method: String,
+    pub verifier: String,
+    pub test: Option<String>,
     #[serde(default)]
-    critical: bool,
+    pub critical: bool,
     #[serde(default)]
-    independent_review: bool,
+    pub independent_review: bool,
     #[serde(default)]
-    mutations: BTreeSet<String>,
+    pub mutations: BTreeSet<String>,
     #[serde(default)]
     extra: BTreeMap<String, Value>,
     #[serde(default)]
@@ -54,48 +54,54 @@ struct Expectation {
 impl Checklist {
     fn load(path: &Path, claim: Option<&str>) -> Result<Self> {
         let list: Self = history::load(path)?;
-        ensure!(
-            list.version == 1 && !list.expectations.is_empty(),
-            "expected a nonempty version 1 intent checklist"
-        );
-        let mut ids = BTreeSet::new();
-        for e in &list.expectations {
-            ensure!(
-                [
-                    &e.id,
-                    &e.claim,
-                    &e.scope,
-                    &e.obligation,
-                    &e.method,
-                    &e.verifier,
-                    &e.property
-                ]
-                .iter()
-                .all(|s| !s.trim().is_empty() && s.trim() == s.as_str())
-                    && e.test
-                        .as_ref()
-                        .is_none_or(|s| !s.trim().is_empty() && s.trim() == s)
-                    && ids.insert(&e.id),
-                "invalid or duplicate expectation {}",
-                e.id
-            );
-            ensure!(
-                claim.is_none_or(|c| c == e.claim),
-                "claim filter would hide expectation {}",
-                e.id
-            );
-        }
-        for e in &list.expectations {
-            ensure!(
-                e.distinct_from
-                    .iter()
-                    .all(|id| id != &e.id && ids.contains(id)),
-                "unknown or self-referential distinct_from for {}",
-                e.id
-            );
-        }
+        ensure!(list.version == 1, "expected a version 1 intent checklist");
+        validate(&list.expectations, claim)?;
         Ok(list)
     }
+}
+
+pub(super) fn validate(expectations: &[Expectation], claim: Option<&str>) -> Result<()> {
+    ensure!(
+        !expectations.is_empty(),
+        "expected a nonempty intent checklist"
+    );
+    let mut ids = BTreeSet::new();
+    for e in expectations {
+        ensure!(
+            [
+                &e.id,
+                &e.claim,
+                &e.scope,
+                &e.obligation,
+                &e.method,
+                &e.verifier,
+                &e.property
+            ]
+            .iter()
+            .all(|s| !s.trim().is_empty() && s.trim() == s.as_str())
+                && e.test
+                    .as_ref()
+                    .is_none_or(|s| !s.trim().is_empty() && s.trim() == s)
+                && ids.insert(&e.id),
+            "invalid or duplicate expectation {}",
+            e.id
+        );
+        ensure!(
+            claim.is_none_or(|c| c == e.claim),
+            "claim filter would hide expectation {}",
+            e.id
+        );
+    }
+    for e in expectations {
+        ensure!(
+            e.distinct_from
+                .iter()
+                .all(|id| id != &e.id && ids.contains(id)),
+            "unknown or self-referential distinct_from for {}",
+            e.id
+        );
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -147,6 +153,13 @@ pub(super) struct Report {
 }
 
 impl Report {
+    pub(super) fn failed_expectations(&self) -> BTreeSet<&str> {
+        self.findings
+            .iter()
+            .filter_map(|f| f.expectation.as_deref())
+            .collect()
+    }
+
     fn note(
         &mut self,
         error: bool,
@@ -322,12 +335,22 @@ pub(super) fn inspect(
     checklist: Option<&Path>,
     focus: Option<&str>,
 ) -> Result<Report> {
-    plan.validate_shape(engine.repo_root())?;
     let expected = checklist
         .map(|path| Checklist::load(path, focus))
         .transpose()?
         .map(|c| c.expectations)
         .unwrap_or_default();
+    inspect_expectations(engine, inventory, plan, &expected, focus)
+}
+
+pub(super) fn inspect_expectations(
+    engine: &Engine,
+    inventory: &AssuranceReport,
+    plan: &Plan,
+    expected: &[Expectation],
+    focus: Option<&str>,
+) -> Result<Report> {
+    plan.validate_shape(engine.repo_root())?;
     let claims: BTreeMap<_, _> = inventory
         .claims
         .iter()
@@ -455,7 +478,7 @@ pub(super) fn inspect(
         .iter()
         .map(|e| (&e.id, selected.get(&e.case()).copied()))
         .collect();
-    for item in &expected {
+    for item in expected {
         let task = choices[&item.id];
         let mut detail = format!(
             "{} / {} / {} / {}",

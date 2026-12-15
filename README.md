@@ -63,7 +63,9 @@ AEL is versioned alongside the code itself, living under `.ael/`. You can think 
 - **Per-file rules for coding agents:** Before editing, `ael contract <file>` prints the rules and prior decisions for that file, addressing the core problem with prose Markdown docs: drift, verbosity, and the fact that prose cannot fail a build.
 - **Drafted with your agent, not by hand:** `ael setup` installs three skills that guide your coding agent through drafting a specification, revising it, and working within its boundaries.
 
-Run `mise run assurance` on a reviewed checkout to audit AEL's own plan against its [intent checklist](scripts/assurance/expectations.json), collect evidence including browser checks and replay every declared scope. For independent delivery approval, `mise run assurance-gate` requires two external signatures. [How the self-check works](scripts/assurance/README.md).
+Run `mise run assurance` on a reviewed checkout to compare AEL's plan with the [checklist](scripts/assurance/expectations.json) and [source commitments](scripts/assurance/intents.json), collect evidence and replay the declared scopes. Open **Intent coverage** in the Workbench to see the 29 critical obligations and their 54 required checks. **Verification quality** and **Independent approval** show what a report establishes and what still needs review.
+
+Use `ael assurance intent --plan scripts/assurance/plan.json --intents scripts/assurance/intents.json --require-complete` for a read-only comparison. Add `--baseline <reviewed-register>` to detect removed or rewritten commitments. The fork's release process requires a separately pinned verifier and two external signatures. [How to review and approve a run](scripts/assurance/README.md#release-with-a-separately-controlled-verifier).
 
 <p>
   <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self">

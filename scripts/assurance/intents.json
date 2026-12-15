@@ -1,0 +1,1016 @@
+{
+  "version": 1,
+  "commitments": [
+    {
+      "id": "roots",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.context_projection_preserves_roots_and_invariants",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Full and essential context include every requested root and its direct governing invariants and constraints.",
+        "claim": "invariant.context_projection_preserves_roots_and_invariants"
+      },
+      "forbidden_outcome": "Essential mode drops a constraint on a requested root.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "roots_1",
+          "claim": "invariant.context_projection_preserves_roots_and_invariants",
+          "obligation": "roots",
+          "scope": "full_and_essential",
+          "property": "Requested roots, constraints and invariants survive projection.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#context_projection_preserves_roots_and_invariants",
+          "test": "context_history_scan::context_projection_preserves_roots_and_invariants"
+        },
+        {
+          "id": "roots_2",
+          "claim": "invariant.context_projection_preserves_roots_and_invariants",
+          "obligation": "roots",
+          "scope": "full_and_essential",
+          "property": "Requested roots, constraints and invariants survive projection.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#hub_context_skips_uses_peer_internals_and_protects_root_owned_states",
+          "test": "context_history_scan::hub_context_skips_uses_peer_internals_and_protects_root_owned_states"
+        }
+      ]
+    },
+    {
+      "id": "permissions",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.daemon_runtime_dir_isolation",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Per-worktree UDS socket, lock, and metadata live in a UID-scoped `0o700` runtime directory outside `.ael/` and never accept cross-UID access.",
+        "claim": "invariant.daemon_runtime_dir_isolation"
+      },
+      "forbidden_outcome": "A user-specific socket path is created inside a directory readable by another user.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "daemon_permissions",
+          "claim": "invariant.daemon_runtime_dir_isolation",
+          "obligation": "permissions",
+          "scope": "unix_tmp_fallback",
+          "property": "Without XDG_RUNTIME_DIR the socket lives under a UID-named parent and a private worktree directory.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions",
+          "test": "runtime_dir_uses_uid_scoped_tmp_fallback_with_0700_permissions"
+        }
+      ]
+    },
+    {
+      "id": "installation",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.hook_state_and_config_safety",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Hook session state rejects paths inside the worktree (even through symlinks), and hook installation writes `.claude/` and `.git/hooks/` using directory-fd `O_NOFOLLOW` + atomic `renameat`.",
+        "claim": "invariant.hook_state_and_config_safety"
+      },
+      "forbidden_outcome": "Installing the hooks overwrites files used by another repository.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "installation_1",
+          "claim": "invariant.hook_state_and_config_safety",
+          "obligation": "installation",
+          "scope": "shared_hooks_path",
+          "property": "Installation leaves an external Git hooks directory intact.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#hooks_path_outside_the_repository_is_left_intact",
+          "test": "hooks_path_outside_the_repository_is_left_intact"
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.hook_state_and_config_safety",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Hook session state rejects paths inside the worktree (even through symlinks), and hook installation writes `.claude/` and `.git/hooks/` using directory-fd `O_NOFOLLOW` + atomic `renameat`.",
+        "claim": "invariant.hook_state_and_config_safety"
+      },
+      "forbidden_outcome": "The hook persists session data in the worktree via a path alias.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "session_1",
+          "claim": "invariant.hook_state_and_config_safety",
+          "obligation": "session",
+          "scope": "symlink_alias",
+          "property": "A worktree alias cannot become the persistent session directory.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/src/hook.rs#hook_state_rejects_worktree_through_symlink",
+          "test": "hook::tests::hook_state_rejects_worktree_through_symlink"
+        }
+      ]
+    },
+    {
+      "id": "paths",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.http_localhost_and_path_guard",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "HTTP `/api/*` routes accept GET only, enforce localhost/`127.0.0.1`/`[::1]` Host headers (DNS-rebinding defense), reject contract/source paths escaping the workspace, and block symlink escapes under `--ui-dir`.",
+        "claim": "invariant.http_localhost_and_path_guard"
+      },
+      "forbidden_outcome": "A request returns a file from beyond its permitted root.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "paths_1",
+          "claim": "invariant.http_localhost_and_path_guard",
+          "obligation": "paths",
+          "scope": "contract_and_static_files",
+          "property": "Contract and UI reads cannot follow paths outside their respective roots.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/src/daemon/router.rs#http_router_rejects_contract_paths_outside_the_workspace",
+          "test": "daemon::router::tests::http_router_rejects_contract_paths_outside_the_workspace"
+        },
+        {
+          "id": "paths_2",
+          "claim": "invariant.http_localhost_and_path_guard",
+          "obligation": "paths",
+          "scope": "contract_and_static_files",
+          "property": "Contract and UI reads cannot follow paths outside their respective roots.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/src/daemon/router.rs#in_process_http_router_blocks_symlink_escape_under_ui_dir",
+          "test": "daemon::router::tests::in_process_http_router_blocks_symlink_escape_under_ui_dir"
+        }
+      ]
+    },
+    {
+      "id": "request",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.http_localhost_and_path_guard",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "HTTP `/api/*` routes accept GET only, enforce localhost/`127.0.0.1`/`[::1]` Host headers (DNS-rebinding defense), reject contract/source paths escaping the workspace, and block symlink escapes under `--ui-dir`.",
+        "claim": "invariant.http_localhost_and_path_guard"
+      },
+      "forbidden_outcome": "The local API accepts a request with a foreign Host or a disallowed method.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "request_1",
+          "claim": "invariant.http_localhost_and_path_guard",
+          "obligation": "request",
+          "scope": "loopback_http",
+          "property": "The local API rejects untrusted Host headers and POST requests.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries",
+          "test": "ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries"
+        },
+        {
+          "id": "request_2",
+          "claim": "invariant.http_localhost_and_path_guard",
+          "obligation": "request",
+          "scope": "loopback_http",
+          "property": "The local API rejects untrusted Host headers and POST requests.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#http_serve_rejects_untrusted_hosts",
+          "test": "http_serve_rejects_untrusted_hosts"
+        }
+      ]
+    },
+    {
+      "id": "members",
+      "source": {
+        "reference": ".ael/ast/ast.k#invariant.import_resolution_confined_to_repo",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Language import resolvers normalize paths lexically and reject relative imports walking above repository root while keeping Cargo workspace crates isolated per member.",
+        "claim": "invariant.import_resolution_confined_to_repo"
+      },
+      "forbidden_outcome": "The resolver links a crate-relative import to a same-named module in another workspace member.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "members_1",
+          "claim": "invariant.import_resolution_confined_to_repo",
+          "obligation": "members",
+          "scope": "cargo_workspace",
+          "property": "Rust crate-relative imports stay in the requesting package.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#cargo_workspace_crate_imports_stay_isolated_per_member",
+          "test": "cargo_workspace_crate_imports_stay_isolated_per_member"
+        }
+      ]
+    },
+    {
+      "id": "resolution",
+      "source": {
+        "reference": ".ael/ast/ast.k#invariant.import_resolution_confined_to_repo",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Language import resolvers normalize paths lexically and reject relative imports walking above repository root while keeping Cargo workspace crates isolated per member.",
+        "claim": "invariant.import_resolution_confined_to_repo"
+      },
+      "forbidden_outcome": "An import above the project root resolves, or an import exactly at the root stops resolving.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "resolution_1",
+          "claim": "invariant.import_resolution_confined_to_repo",
+          "obligation": "resolution",
+          "scope": "ts_c_python",
+          "property": "Parent imports resolve up to the repository root and stop above it.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index",
+          "test": "rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index"
+        }
+      ]
+    },
+    {
+      "id": "cache",
+      "source": {
+        "reference": ".ael/kcl/kcl.k#invariant.kcl_gen_and_cache_symlink_safety",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Compiler rejects symlinked `.ael/` files, symlinked `.gen/` directories, and planted files in `.gen/` (pruning extras without writing outside `.gen/`), and stages private input snapshots before caching.",
+        "claim": "invariant.kcl_gen_and_cache_symlink_safety"
+      },
+      "forbidden_outcome": "Changing only a local dependency returns the previous compilation.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "cache_1",
+          "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+          "obligation": "cache",
+          "scope": "local_dependency",
+          "property": "A cached compilation tracks authored files, manifests and local dependencies.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/tests/it/compile_cache.rs#cache_invalidates_on_sources_manifests_and_local_dependencies",
+          "test": "compile_cache::cache_invalidates_on_sources_manifests_and_local_dependencies"
+        }
+      ]
+    },
+    {
+      "id": "inputs",
+      "source": {
+        "reference": ".ael/kcl/kcl.k#invariant.kcl_gen_and_cache_symlink_safety",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Compiler rejects symlinked `.ael/` files, symlinked `.gen/` directories, and planted files in `.gen/` (pruning extras without writing outside `.gen/`), and stages private input snapshots before caching.",
+        "claim": "invariant.kcl_gen_and_cache_symlink_safety"
+      },
+      "forbidden_outcome": "A cached compilation accepts an input that a cold compilation would reject.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "inputs_1",
+          "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+          "obligation": "inputs",
+          "scope": "unix_symlinks",
+          "property": "The compiler rejects symlinks in the authored and generated trees.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#symlinked_gen_dir_and_gen_subdirs_are_rejected_without_writing_outside",
+          "test": "compiler_pipeline::symlinked_gen_dir_and_gen_subdirs_are_rejected_without_writing_outside"
+        },
+        {
+          "id": "inputs_2",
+          "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+          "obligation": "inputs",
+          "scope": "unix_symlinks",
+          "property": "The compiler rejects symlinks in the authored and generated trees.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#symlinked_kcl_file_inside_ael_dir_is_rejected",
+          "test": "compiler_pipeline::symlinked_kcl_file_inside_ael_dir_is_rejected"
+        },
+        {
+          "id": "inputs_3",
+          "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+          "obligation": "inputs",
+          "scope": "unix_symlinks",
+          "property": "The compiler rejects symlinks in the authored and generated trees.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#warm_engine_spec_cache_invalidates_when_symlink_planted_in_ael",
+          "test": "session_and_security::warm_engine_spec_cache_invalidates_when_symlink_planted_in_ael"
+        }
+      ]
+    },
+    {
+      "id": "pruning",
+      "source": {
+        "reference": ".ael/kcl/kcl.k#invariant.kcl_gen_and_cache_symlink_safety",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Compiler rejects symlinked `.ael/` files, symlinked `.gen/` directories, and planted files in `.gen/` (pruning extras without writing outside `.gen/`), and stages private input snapshots before caching.",
+        "claim": "invariant.kcl_gen_and_cache_symlink_safety"
+      },
+      "forbidden_outcome": "An extra file in a generated package adds an entity to the compiled graph.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "pruning_1",
+          "claim": "invariant.kcl_gen_and_cache_symlink_safety",
+          "obligation": "pruning",
+          "scope": "generated_package",
+          "property": "Unexpected generated package files cannot affect the compiled graph.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#planted_files_in_gen_dir_are_pruned_and_never_compiled",
+          "test": "compiler_pipeline::planted_files_in_gen_dir_are_pruned_and_never_compiled"
+        }
+      ]
+    },
+    {
+      "id": "allowlist",
+      "source": {
+        "reference": ".ael/kcl/kcl.k#invariant.kcl_import_isolation",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "No `.ael/` file may import a sibling subsystem, root files may not import subsystems, live files may not import `changes/`, and relative imports may never escape `.ael/`; only `ext`, `kcl.mod` deps, and pure deterministic KCL stdlib (`base64`, `math`, `net`, `regex`, `units`) are permitted.",
+        "claim": "invariant.kcl_import_isolation"
+      },
+      "forbidden_outcome": "Rejecting forbidden imports also disables allowed extensions or deterministic math.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "allowlist_1",
+          "claim": "invariant.kcl_import_isolation",
+          "obligation": "allowlist",
+          "scope": "extensions_and_math",
+          "property": "Allowed extensions and deterministic math imports continue to compile.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#ext_and_stdlib_imports_are_permitted",
+          "test": "compiler_pipeline::ext_and_stdlib_imports_are_permitted"
+        }
+      ]
+    },
+    {
+      "id": "rejections",
+      "source": {
+        "reference": ".ael/kcl/kcl.k#invariant.kcl_import_isolation",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "No `.ael/` file may import a sibling subsystem, root files may not import subsystems, live files may not import `changes/`, and relative imports may never escape `.ael/`; only `ext`, `kcl.mod` deps, and pure deterministic KCL stdlib (`base64`, `math`, `net`, `regex`, `units`) are permitted.",
+        "claim": "invariant.kcl_import_isolation"
+      },
+      "forbidden_outcome": "A forbidden sibling import compiles when nested inside an extension.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "rejections_1",
+          "claim": "invariant.kcl_import_isolation",
+          "obligation": "rejections",
+          "scope": "root_sibling_change_parent",
+          "property": "The importer diagnoses forbidden cross-subsystem, change and escaping imports.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#compiler_diagnostics_and_rejections",
+          "test": "compiler_pipeline::compiler_diagnostics_and_rejections"
+        },
+        {
+          "id": "rejections_2",
+          "claim": "invariant.kcl_import_isolation",
+          "obligation": "rejections",
+          "scope": "root_sibling_change_parent",
+          "property": "The importer diagnoses forbidden cross-subsystem, change and escaping imports.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/tests/it/compiler_pipeline.rs#multilevel_extension_inheritance_and_root_import_isolation",
+          "test": "compiler_pipeline::multilevel_extension_inheritance_and_root_import_isolation"
+        },
+        {
+          "id": "rejections_3",
+          "claim": "invariant.kcl_import_isolation",
+          "obligation": "rejections",
+          "scope": "root_sibling_change_parent",
+          "property": "The importer diagnoses forbidden cross-subsystem, change and escaping imports.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-kcl/src/isolation.rs#resolve_internal_rejects_out_of_bounds_relative_imports",
+          "test": "isolation::tests::resolve_internal_rejects_out_of_bounds_relative_imports"
+        }
+      ]
+    },
+    {
+      "id": "refusal",
+      "source": {
+        "reference": ".ael/wasm/wasm.k#invariant.kcl_plugins_disabled_in_wasm",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "The exported `kcl_plugin_invoke_json_wasm` host stub always returns a structured error payload and never executes arbitrary host plugins.",
+        "claim": "invariant.kcl_plugins_disabled_in_wasm"
+      },
+      "forbidden_outcome": "The browser module invokes a host plugin when its argument list is nonempty.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "refusal_1",
+          "claim": "invariant.kcl_plugins_disabled_in_wasm",
+          "obligation": "refusal",
+          "scope": "wasip1_release",
+          "property": "Empty and populated plugin calls return a structured refusal without host execution.",
+          "critical": true,
+          "method": "node_test",
+          "verifier": "file:scripts/assurance/wasm-plugin.mjs",
+          "test": "WASI plugin hook rejects both empty and populated requests"
+        }
+      ]
+    },
+    {
+      "id": "waivers",
+      "source": {
+        "reference": ".ael/system.k#invariant.non_waivable_trust_rules",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "model/* rules, arch/deprecated-caller, bind/unowned-file, drift/label-modified, drift/verifier-modified, and drift/needs-lock are permanently non-waivable in both check and diff.",
+        "claim": "invariant.non_waivable_trust_rules"
+      },
+      "forbidden_outcome": "The same non-waivable lock drift rejected by check passes diff under a waiver.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "waivers_1",
+          "claim": "invariant.non_waivable_trust_rules",
+          "obligation": "waivers",
+          "scope": "lock_drift",
+          "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/src/tests.rs#lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers",
+          "test": "tests::lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers"
+        },
+        {
+          "id": "waivers_2",
+          "claim": "invariant.non_waivable_trust_rules",
+          "obligation": "waivers",
+          "scope": "lock_drift",
+          "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/src/render/tests/diff.rs#non_waivable_lock_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both",
+          "test": "render::tests::diff::non_waivable_lock_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both"
+        },
+        {
+          "id": "waivers_3",
+          "claim": "invariant.non_waivable_trust_rules",
+          "obligation": "waivers",
+          "scope": "lock_drift",
+          "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/src/tests.rs#waiver_rule_is_strict_explicit_slug_only",
+          "test": "tests::waiver_rule_is_strict_explicit_slug_only"
+        }
+      ]
+    },
+    {
+      "id": "process",
+      "source": {
+        "reference": ".ael/npm/npm.k#invariant.npm_wrapper_signal_and_exit_fidelity",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "`npm/ael/bin/ael.js` forwards `SIGINT`, `SIGTERM`, and `SIGHUP` to the spawned native binary without orphaning it, re-raises terminating child signals on itself, and propagates exact numeric exit codes (including 0, 1, 2, 3).",
+        "claim": "invariant.npm_wrapper_signal_and_exit_fidelity"
+      },
+      "forbidden_outcome": "The launcher reports success after its child exits unsuccessfully or leaves a child running on termination.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "process_1",
+          "claim": "invariant.npm_wrapper_signal_and_exit_fidelity",
+          "obligation": "process",
+          "scope": "native_child",
+          "property": "The wrapper preserves native exit codes and propagates termination to both processes.",
+          "critical": true,
+          "method": "node_test",
+          "verifier": "file:scripts/assurance/npm-signals.mjs",
+          "test": "npm wrapper preserves exit codes and forwards termination signals"
+        }
+      ]
+    },
+    {
+      "id": "baseline",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.readonly_spec_fail_closed",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Whenever the Git base contains `.ael/**/*.k`, any tracked diff or untracked file under `.ael/` (outside `.ael/.gen/`) returns `CheckOutcome::ReadonlySpecBlocked` unless explicitly accepted—and accepting a spec edit never downgrades any other error.",
+        "claim": "invariant.readonly_spec_fail_closed"
+      },
+      "forbidden_outcome": "An unreadable change to a committed spec silently disables the ordinary check.",
+      "assumptions": [
+        "assumption.local_acceptance_requires_ci_codeowners"
+      ],
+      "expectations": [
+        {
+          "id": "baseline_1",
+          "claim": "invariant.readonly_spec_fail_closed",
+          "obligation": "baseline",
+          "scope": "tracked_and_untracked",
+          "property": "Changes to a committed spec block ordinary checks even with invalid inputs or hidden index entries.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#a_spec_change_that_cannot_load_blocks_the_check_until_accepted",
+          "test": "session_and_security::a_spec_change_that_cannot_load_blocks_the_check_until_accepted"
+        },
+        {
+          "id": "baseline_2",
+          "claim": "invariant.readonly_spec_fail_closed",
+          "obligation": "baseline",
+          "scope": "tracked_and_untracked",
+          "property": "Changes to a committed spec block ordinary checks even with invalid inputs or hidden index entries.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config",
+          "test": "session_and_security::readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config"
+        },
+        {
+          "id": "baseline_3",
+          "claim": "invariant.readonly_spec_fail_closed",
+          "obligation": "baseline",
+          "scope": "tracked_and_untracked",
+          "property": "Changes to a committed spec block ordinary checks even with invalid inputs or hidden index entries.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_changes_against_a_base_with_ael_need_acceptance",
+          "test": "session_and_security::spec_changes_against_a_base_with_ael_need_acceptance"
+        }
+      ]
+    },
+    {
+      "id": "isolation",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.readonly_spec_fail_closed",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Whenever the Git base contains `.ael/**/*.k`, any tracked diff or untracked file under `.ael/` (outside `.ael/.gen/`) returns `CheckOutcome::ReadonlySpecBlocked` unless explicitly accepted—and accepting a spec edit never downgrades any other error.",
+        "claim": "invariant.readonly_spec_fail_closed"
+      },
+      "forbidden_outcome": "Acknowledging a specification edit clears an unrelated failure.",
+      "assumptions": [
+        "assumption.local_acceptance_requires_ci_codeowners"
+      ],
+      "expectations": [
+        {
+          "id": "isolation_1",
+          "claim": "invariant.readonly_spec_fail_closed",
+          "obligation": "isolation",
+          "scope": "other_errors",
+          "property": "Accepting a spec edit preserves unrelated failures.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#accepting_a_spec_change_downgrades_nothing_else",
+          "test": "session_and_security::accepting_a_spec_change_downgrades_nothing_else"
+        }
+      ]
+    },
+    {
+      "id": "admission",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#invariant.scoped_evidence_gate",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Only matching current observations can support a declared check. Missing critical support, counterexamples and conflicts block delivery.",
+        "claim": "invariant.scoped_evidence_gate"
+      },
+      "forbidden_outcome": "Many successful optional checks mask a single missing critical case.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "admission_1",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "admission",
+          "scope": "critical_and_full_coverage",
+          "property": "A missing critical case blocks delivery even when other cases pass. A complete gate also requires a plan for every selected claim.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/tests/assurance.rs#a_missing_plan_is_counted_separately_and_safety_always_blocks",
+          "test": "a_missing_plan_is_counted_separately_and_safety_always_blocks"
+        },
+        {
+          "id": "critical_gap",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "admission",
+          "scope": "critical_and_full_coverage",
+          "property": "A missing critical case blocks delivery even when other cases pass. A complete gate also requires a plan for every selected claim.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/tests/assurance.rs#a_single_critical_gap_blocks_delivery_despite_many_supported_cases",
+          "test": "a_single_critical_gap_blocks_delivery_despite_many_supported_cases"
+        }
+      ]
+    },
+    {
+      "id": "contradictions",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#invariant.scoped_evidence_gate",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Only matching current observations can support a declared check. Missing critical support, counterexamples and conflicts block delivery.",
+        "claim": "invariant.scoped_evidence_gate"
+      },
+      "forbidden_outcome": "An earlier success overrides a current counterexample or current contradictory observations pass.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "contradictions_1",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "contradictions",
+          "scope": "current_and_historical_records",
+          "property": "Conflicting current results and refutations cannot pass. Old records stay separate from current support.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/tests/assurance.rs#challenged_assumptions_prevent_support_without_erasing_counterevidence",
+          "test": "challenged_assumptions_prevent_support_without_erasing_counterevidence"
+        },
+        {
+          "id": "no_stale_support",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "contradictions",
+          "scope": "current_and_historical_records",
+          "property": "Conflicting current results and refutations cannot pass. Old records stay separate from current support.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/tests/assurance.rs#refutation_conflict_and_freshness_are_separate",
+          "test": "refutation_conflict_and_freshness_are_separate",
+          "distinct_from": [
+            "critical_gap"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "classification",
+      "source": {
+        "reference": ".ael/model/model.k#invariant.semantic_diff_separates_breaking_from_prose",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "GraphDiff classifies removed/weakened invariants, forbids, bounds, and security axes as breaking while routing statement/rationale edits to contract-text review without false breaking failures.",
+        "claim": "invariant.semantic_diff_separates_breaking_from_prose"
+      },
+      "forbidden_outcome": "Weakening an invariant is treated as a mere wording edit.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "classification_1",
+          "claim": "invariant.semantic_diff_separates_breaking_from_prose",
+          "obligation": "classification",
+          "scope": "prose_and_structure",
+          "property": "Text changes reach review while weakened structure and security contracts break compatibility.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/src/tests.rs#diff_renames_deprecations_and_security_axis_breaking_cases",
+          "test": "tests::diff_renames_deprecations_and_security_axis_breaking_cases"
+        },
+        {
+          "id": "classification_2",
+          "claim": "invariant.semantic_diff_separates_breaking_from_prose",
+          "obligation": "classification",
+          "scope": "prose_and_structure",
+          "property": "Text changes reach review while weakened structure and security contracts break compatibility.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/src/tests.rs#statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks",
+          "test": "tests::statement_edits_route_to_contract_text_changes_while_structural_weakening_breaks"
+        }
+      ]
+    },
+    {
+      "id": "containment",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.spec_fs_symlink_containment",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "`SpecDir` and `read_lock`/`write_lock` reject symlinks, FIFOs, and `..` traversal across every path segment under `.ael/` and write through exclusive temp files + atomic `renameat`.",
+        "claim": "invariant.spec_fs_symlink_containment"
+      },
+      "forbidden_outcome": "A location rejected when reading a spec is accepted when writing its lock.",
+      "assumptions": [
+        "assumption.unix_host_enforces_nofollow_and_uid_mode"
+      ],
+      "expectations": [
+        {
+          "id": "containment_1",
+          "claim": "invariant.spec_fs_symlink_containment",
+          "obligation": "containment",
+          "scope": "unix_filesystem",
+          "property": "Spec reads and writes reject symlinks, FIFOs and directory traversal in the tested paths.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#read_lock_rejects_symlinked_ael_dir_and_lockfile",
+          "test": "drift_change_diff::read_lock_rejects_symlinked_ael_dir_and_lockfile"
+        },
+        {
+          "id": "containment_2",
+          "claim": "invariant.spec_fs_symlink_containment",
+          "obligation": "containment",
+          "scope": "unix_filesystem",
+          "property": "Spec reads and writes reject symlinks, FIFOs and directory traversal in the tested paths.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_dir_rejects_symlinked_ael_dir_and_fifo_target",
+          "test": "session_and_security::spec_dir_rejects_symlinked_ael_dir_and_fifo_target"
+        },
+        {
+          "id": "containment_3",
+          "claim": "invariant.spec_fs_symlink_containment",
+          "obligation": "containment",
+          "scope": "unix_filesystem",
+          "property": "Spec reads and writes reject symlinks, FIFOs and directory traversal in the tested paths.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_fs_containment_and_spec_mutations",
+          "test": "session_and_security::spec_fs_containment_and_spec_mutations"
+        }
+      ]
+    },
+    {
+      "id": "edges",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.staged_index_hook_enforcement",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "The Git pre-commit hook materializes and checks the exact staged Git index (blocking staged violations even with a clean worktree, passing clean index with unstaged violations, and defeating checkout-filter hides).",
+        "claim": "invariant.staged_index_hook_enforcement"
+      },
+      "forbidden_outcome": "A first commit or a commit accepting a spec edit admits an unrelated staged violation.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "edges_1",
+          "claim": "invariant.staged_index_hook_enforcement",
+          "obligation": "edges",
+          "scope": "initial_and_spec_commit",
+          "property": "First commits and accepted spec edits still enforce independent errors.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#accepting_a_spec_commit_still_blocks_other_errors",
+          "test": "accepting_a_spec_commit_still_blocks_other_errors"
+        },
+        {
+          "id": "edges_2",
+          "claim": "invariant.staged_index_hook_enforcement",
+          "obligation": "edges",
+          "scope": "initial_and_spec_commit",
+          "property": "First commits and accepted spec edits still enforce independent errors.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#first_commit_checks_staged_sources_and_cleans_up_an_empty_index",
+          "test": "first_commit_checks_staged_sources_and_cleans_up_an_empty_index"
+        }
+      ]
+    },
+    {
+      "id": "index",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.staged_index_hook_enforcement",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "The Git pre-commit hook materializes and checks the exact staged Git index (blocking staged violations even with a clean worktree, passing clean index with unstaged violations, and defeating checkout-filter hides).",
+        "claim": "invariant.staged_index_hook_enforcement"
+      },
+      "forbidden_outcome": "An unstaged correction makes a staged violation appear acceptable.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "index_1",
+          "claim": "invariant.staged_index_hook_enforcement",
+          "obligation": "index",
+          "scope": "divergent_worktree",
+          "property": "The pre-commit verdict follows the staged files, including when filters or the worktree disagree.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#checkout_filters_cannot_hide_a_staged_violation",
+          "test": "checkout_filters_cannot_hide_a_staged_violation"
+        },
+        {
+          "id": "index_2",
+          "claim": "invariant.staged_index_hook_enforcement",
+          "obligation": "index",
+          "scope": "divergent_worktree",
+          "property": "The pre-commit verdict follows the staged files, including when filters or the worktree disagree.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#commit_accepts_clean_index_with_unstaged_violation",
+          "test": "commit_accepts_clean_index_with_unstaged_violation"
+        },
+        {
+          "id": "index_3",
+          "claim": "invariant.staged_index_hook_enforcement",
+          "obligation": "index",
+          "scope": "divergent_worktree",
+          "property": "The pre-commit verdict follows the staged files, including when filters or the worktree disagree.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/hook_safety.rs#commit_rejects_staged_violation_with_clean_worktree",
+          "test": "commit_rejects_staged_violation_with_clean_worktree"
+        }
+      ]
+    },
+    {
+      "id": "redaction",
+      "source": {
+        "reference": ".ael/workbench/workbench.k#invariant.static_demo_host_path_redaction",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "`export-static-demo.mjs` strips repo roots, home/data/temp directory prefixes, and temporary revision checkout paths before writing public Pages JSON snapshots.",
+        "claim": "invariant.static_demo_host_path_redaction"
+      },
+      "forbidden_outcome": "The visible page is clean but an exported JSON resource reveals an absolute host path.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "redaction_1",
+          "claim": "invariant.static_demo_host_path_redaction",
+          "obligation": "redaction",
+          "scope": "public_snapshot",
+          "property": "Pages preserves repository-relative links and redacts absolute host paths in exported data.",
+          "critical": true,
+          "method": "node_test",
+          "verifier": "file:scripts/assurance/page-paths.mjs",
+          "test": "Pages export preserves repository links and redacts host paths"
+        }
+      ]
+    },
+    {
+      "id": "hashes",
+      "source": {
+        "reference": ".ael/ast/ast.k#invariant.structural_hash_ignores_formatting_catches_tokens",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "BLAKE3 structural hashes over bound symbols and @ael-label AST scopes normalize insignificant whitespace and comments while hashing every semantic token.",
+        "claim": "invariant.structural_hash_ignores_formatting_catches_tokens"
+      },
+      "forbidden_outcome": "A formatting change invalidates an anchor or changing a literal preserves its old semantic hash.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "hashes_1",
+          "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+          "obligation": "hashes",
+          "scope": "symbols_and_labels",
+          "property": "Formatting-only edits keep structural hashes while semantic token edits change them.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_labels_across_languages_and_ignores_strings",
+          "test": "extracts_labels_across_languages_and_ignores_strings"
+        },
+        {
+          "id": "hashes_2",
+          "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+          "obligation": "hashes",
+          "scope": "symbols_and_labels",
+          "property": "Formatting-only edits keep structural hashes while semantic token edits change them.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes",
+          "test": "symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes"
+        }
+      ]
+    },
+    {
+      "id": "independent_delivery",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#operation.ael_cli::collect_and_replay_evidence",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Execute a reviewed plan explicitly, persist logs and per-check receipts, then replay against current inputs with optional signature checks.",
+        "claim": "operation.ael_cli::collect_and_replay_evidence"
+      },
+      "forbidden_outcome": "A substituted selection or an absent reviewer is accepted for delivery.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "external_review",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "independent_delivery",
+          "scope": "signed_run",
+          "property": "Delivery requires a complete current run, the approved selection and distinct producer and reviewer signatures from an external policy.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#independent_gate_binds_reviewed_selection_and_detached_signers",
+          "test": "independent_gate_binds_reviewed_selection_and_detached_signers"
+        },
+        {
+          "id": "signed_omission",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "independent_delivery",
+          "scope": "signed_run",
+          "property": "Delivery requires a complete current run, the approved selection and distinct producer and reviewer signatures from an external policy.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#signed_partial_selection_cannot_clear_the_complete_gate",
+          "test": "signed_partial_selection_cannot_clear_the_complete_gate",
+          "distinct_from": [
+            "external_review"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "intent_audit",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#operation.ael_cli::collect_and_replay_evidence",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Execute a reviewed plan explicitly, persist logs and per-check receipts, then replay against current inputs with optional signature checks.",
+        "claim": "operation.ael_cli::collect_and_replay_evidence"
+      },
+      "forbidden_outcome": "One test replaces two required distinct tests without invalidating the plan audit.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "green_wrong_property",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "intent_audit",
+          "scope": "reviewed_checklist",
+          "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_catches_removed_intent_even_if_all_remaining_tests_pass",
+          "test": "audit_catches_removed_intent_even_if_all_remaining_tests_pass"
+        },
+        {
+          "id": "audit_no_execution",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "intent_audit",
+          "scope": "reviewed_checklist",
+          "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_distinguishes_a_missing_selection_from_an_incompatible_verifier_without_running_code",
+          "test": "audit_distinguishes_a_missing_selection_from_an_incompatible_verifier_without_running_code",
+          "distinct_from": [
+            "green_wrong_property"
+          ]
+        },
+        {
+          "id": "empty_verifier",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "intent_audit",
+          "scope": "reviewed_checklist",
+          "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#audit_reports_empty_obligations_and_downgraded_acceptance_conditions",
+          "test": "audit_reports_empty_obligations_and_downgraded_acceptance_conditions",
+          "distinct_from": [
+            "audit_no_execution"
+          ]
+        },
+        {
+          "id": "distinct_tests",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "intent_audit",
+          "scope": "reviewed_checklist",
+          "property": "A plan audit must expose omitted or weakened intent before execution and enforce any explicit requirement for distinct tests.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#one_test_repeated_across_scopes_needs_an_explicit_distinction_when_required",
+          "test": "one_test_repeated_across_scopes_needs_an_explicit_distinction_when_required",
+          "distinct_from": [
+            "empty_verifier"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "selective_revalidation",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#operation.ael_cli::collect_and_replay_evidence",
+        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
+        "excerpt": "Execute a reviewed plan explicitly, persist logs and per-check receipts, then replay against current inputs with optional signature checks.",
+        "claim": "operation.ael_cli::collect_and_replay_evidence"
+      },
+      "forbidden_outcome": "A transitive dependency changes and an affected check is reused from the earlier run.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "bound_package",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "selective_revalidation",
+          "scope": "cargo_members",
+          "property": "A change to a transitive dependency or bound package invalidates its checks. Reuse of unaffected results preserves their execution origins.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#bound_code_and_unscoped_checks_remain_conservative",
+          "test": "bound_code_and_unscoped_checks_remain_conservative",
+          "distinct_from": [
+            "transitive_change"
+          ]
+        },
+        {
+          "id": "transitive_change",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "selective_revalidation",
+          "scope": "cargo_members",
+          "property": "A change to a transitive dependency or bound package invalidates its checks. Reuse of unaffected results preserves their execution origins.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins",
+          "test": "cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins"
+        }
+      ]
+    }
+  ]
+}

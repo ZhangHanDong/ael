@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 use super::history::{self, Run};
+use super::intent::Register;
 
 #[derive(Debug, Clone, Copy, Serialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
@@ -44,8 +45,8 @@ struct Policy {
     reviewer: Option<Signer>,
 }
 
-pub(super) fn statement(run: &Run, role: Role) -> Result<Vec<u8>> {
-    let value = serde_json::json!({
+pub(super) fn statement(run: &Run, role: Role, intents: Option<&Register>) -> Result<Vec<u8>> {
+    let mut value = serde_json::json!({
         "version": 1, "role": role,
         "assertion": match role {
             Role::Producer => "I attest to these observations and their recorded execution origins.",
@@ -55,6 +56,14 @@ pub(super) fn statement(run: &Run, role: Role) -> Result<Vec<u8>> {
         "plan": run.plan, "context": run.context,
         "receipts": run.receipts, "evidence": run.bundle,
     });
+    if let Some(register) = intents {
+        value["version"] = 2.into();
+        value["intents"] = serde_json::to_value(register)?;
+        value["assertion"] = match role {
+            Role::Producer => "I attest to these observations, their execution origins and the attached intent register used for this run.",
+            Role::Reviewer => "I reviewed the original commitments, assumptions and forbidden outcomes against the attached checks and observations.",
+        }.into();
+    }
     let mut bytes = serde_json::to_vec_pretty(&value)?;
     bytes.push(b'\n');
     Ok(bytes)
@@ -84,7 +93,13 @@ impl Signer {
         Ok(key)
     }
 
-    fn verify(&self, directory: &Path, run: &Run, role: Role) -> Result<()> {
+    fn verify(
+        &self,
+        directory: &Path,
+        run: &Run,
+        role: Role,
+        intents: Option<&Register>,
+    ) -> Result<()> {
         let mut allowed = NamedTempFile::new()?;
         writeln!(allowed, "{} ssh-ed25519 {}", self.id, self.key()?)?;
         let path = directory.join(role.signature());
@@ -101,11 +116,16 @@ impl Signer {
         );
         let mut signature = NamedTempFile::new()?;
         signature.write_all(&fs::read(&path).with_context(context)?)?;
-        let message = statement(run, role)?;
+        let message = statement(run, role, intents)?;
+        let namespace = if intents.is_some() {
+            "ael-assurance-v2"
+        } else {
+            "ael-assurance-v1"
+        };
         let mut child = Command::new("ssh-keygen")
             .args(["-Y", "verify", "-f"])
             .arg(allowed.path())
-            .args(["-I", &self.id, "-n", "ael-assurance-v1", "-s"])
+            .args(["-I", &self.id, "-n", namespace, "-s"])
             .arg(signature.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -132,6 +152,7 @@ pub(super) struct Authority {
     pub policy: PathBuf,
     pub signatures: Option<PathBuf>,
     pub independent: bool,
+    pub intents: Option<Register>,
 }
 
 impl Authority {
@@ -150,7 +171,13 @@ impl Authority {
         );
         let policy: Policy = history::load(&self.policy)
             .with_context(|| format!("cannot load trust policy at {}", self.policy.display()))?;
-        ensure!(policy.version == 1, "unsupported signature policy version");
+        ensure!(
+            matches!(
+                (policy.version, self.intents.is_some()),
+                (1, false) | (2, true)
+            ),
+            "version 2 requires gate --intents and version 1 cannot authenticate an intent register"
+        );
         ensure!(
             !self.independent || policy.reviewer.is_some(),
             "the independent gate requires a reviewer"
@@ -173,9 +200,11 @@ impl Authority {
             "expected a signature directory at {}",
             signatures.display()
         );
-        policy.producer.verify(signatures, run, Role::Producer)?;
+        policy
+            .producer
+            .verify(signatures, run, Role::Producer, self.intents.as_ref())?;
         if let Some(peer) = &policy.reviewer {
-            peer.verify(signatures, run, Role::Reviewer)?;
+            peer.verify(signatures, run, Role::Reviewer, self.intents.as_ref())?;
         }
         // Authentication is a projection for this verification only. Never write a
         // reviewer supplied by the caller to the original observation ledger.

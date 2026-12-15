@@ -41,6 +41,7 @@ run = '''
 set -eu
 target/debug/ael check --strict --depth
 target/debug/ael assurance audit --require-complete --plan scripts/assurance/plan.json --expect scripts/assurance/expectations.json
+target/debug/ael assurance intent --require-complete --plan scripts/assurance/plan.json --intents scripts/assurance/intents.json
 cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
 RUSTFLAGS="-Cpanic=abort -Cllvm-args=-wasm-use-legacy-eh=false" cargo build --locked --profile wasm-release --target wasm32-wasip1 -p ael-wasm --bin ael-wasm
 bun run --cwd ui playwright install --only-shell chromium
@@ -61,6 +62,26 @@ target/debug/ael assurance gate "${AEL_EVIDENCE_RUN:?Set AEL_EVIDENCE_RUN}" \
   --trust "${AEL_TRUST_POLICY:?Set AEL_TRUST_POLICY to an external policy file}" \
   --signatures "${AEL_SIGNATURES:-$AEL_EVIDENCE_RUN}" \
   --plan scripts/assurance/plan.json --expect scripts/assurance/expectations.json
+'''
+
+[tasks.assurance-release]
+description = "Replay with an operator-pinned binary, external commitments and two v2 signatures"
+env = { AEL_NO_DAEMON = "1" }
+run = '''
+set -eu
+node scripts/assurance/independent.mjs --root "$PWD" --run "${AEL_EVIDENCE_RUN:?Set AEL_EVIDENCE_RUN}" \
+  --authority "${AEL_AUTHORITY:?Set AEL_AUTHORITY}" --commit "${AEL_APPROVED_COMMIT:?Set AEL_APPROVED_COMMIT}" \
+  --reference "${AEL_REFERENCE_BIN:?Set AEL_REFERENCE_BIN}" --sha256 "${AEL_REFERENCE_SHA256:?Set AEL_REFERENCE_SHA256}"
+'''
+
+[tasks.assurance-bootstrap]
+description = "Compare seven verification outcomes against a separately pinned build"
+env = { AEL_NO_DAEMON = "1" }
+depends = ["build-ael"]
+run = '''
+set -eu
+node scripts/assurance/bootstrap.mjs --reference "${AEL_REFERENCE_BIN:?Set AEL_REFERENCE_BIN}" \
+  --sha256 "${AEL_REFERENCE_SHA256:?Set AEL_REFERENCE_SHA256}" --candidate target/debug/ael
 '''
 
 [tasks.ci-worktree]

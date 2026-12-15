@@ -103,6 +103,50 @@ Each expectation needs a unique `id` and the exact `claim`, `obligation`, `scope
 
 Unmet expectations always block. Without `--expect`, the audit can flag a repeated selector within a claim or a missing verifier but cannot detect the removal of an entire commitment. With `--claim ID`, all expectations must concern that claim. A repeated selector is advisory unless the checklist requires distinct tests. Multiple assertions in one execution can be useful. Inspect them to decide whether each case really exercises the stated behavior. A matching string or a green audit supplies no runtime evidence.
 
+### Trace source commitments
+
+Start from the original request before looking at the implementation. Record a stable reference, its revision, an excerpt and one observable outcome that must never happen. Have a reviewer compare that inventory with the proposed model. Keep the reviewed copy outside the candidate checkout. AEL can detect the disappearance of a recorded promise. It cannot infer a promise omitted from both inventories.
+
+For example, this register ties the admission limit to the earlier plan.
+
+```json
+{
+  "version": 1,
+  "commitments": [{
+    "id": "capacity",
+    "source": {
+      "reference": "admission-contract",
+      "revision": "v1",
+      "excerpt": "At most eight active workers."
+    },
+    "assumptions": ["A worker holds its slot until release."],
+    "forbidden_outcome": "A ninth worker enters before any slot is released.",
+    "expectations": [{
+      "id": "ninth_admission",
+      "claim": "requirement.limit",
+      "obligation": "cap",
+      "scope": "saturated",
+      "property": "The ninth admission is rejected while eight are active.",
+      "critical": true,
+      "method": "cargo_test",
+      "verifier": "symbol:tests/cap.rs#rejects_ninth",
+      "test": "rejects_ninth"
+    }]
+  }]
+}
+```
+
+```sh
+ael assurance intent --plan plan.json --intents intents.json --require-complete --json
+ael assurance intent --plan plan.json --intents intents.json --baseline "$REVIEWED_REGISTER" --require-complete
+```
+
+Every commitment needs at least one expectation. Commitment IDs and expectation IDs are each globally unique within the file. Use the same fields as the checklist. For an AEL claim as the source, also set `source.claim` to the claim ID, `source.excerpt` to its statement and `assumptions` to its ordered assumption IDs. This pins both the source statement and the assumption list. An external reference remains text for the reviewer to check. AEL does not fetch it.
+
+The command checks both directions. Each explicit expectation must match. Each critical obligation needs links for **every check in every scope**, including its exact test when named, critical flag, required mutations and review policy. One missing link leaves that obligation open. `--require-complete` also enforces the ordinary complete plan audit. The JSON separates missing links, source mismatches, baseline changes and plan findings.
+
+With `--baseline`, removing or rewriting a commitment fails even if all selected tests still match. Adding a commitment appears as `added`. Sort order of commitments and expectations does not matter. Review all differences, including additions, before promoting a baseline. No approval is inferred from an ordinary comparison. A human-approved revision of an old promise requires a separately reviewed baseline.
+
 ### Collect and replay
 
 Run collection only in a trusted checkout. Cargo builds, procedural macros, tests and Node files can execute project code. Use a fresh output directory under an existing private parent outside the indexed inputs.
@@ -196,6 +240,26 @@ ael assurance gate "$runs/first" --plan plan.json --expect expectations.json \
 
 To authenticate a cache read, add `--trust "$POLICY" --signatures "$SIGNATURES"` to `impact` or `collect --reuse`. Both roles must endorse the previous run. Every new collection requires fresh signatures for delivery, including a collection made entirely from reused results.
 
+### Sign an intent register
+
+Use a version 2 trust policy for intent-bound delivery. Use the two public identities shown above with `"version": 2`. Keep the policy, reviewed plan and register outside the checkout and the run. Approval requires independent control of those files and the verifier itself. A second key controlled by the implementer does not provide that independence.
+
+```sh
+ael assurance statement "$run" --role producer --intents "$authority/intents.json" > producer.json
+ael assurance statement "$run" --role reviewer --intents "$authority/intents.json" > reviewer.json
+```
+
+Each role inspects the corresponding statement independently. Sign the **unmodified bytes** with OpenSSH in namespace `ael-assurance-v2` and deliver the detached signatures as `producer.sig` and `reviewer.sig`. The register, plan, inventory, context, receipts and observations all participate in the signed statements. Both roles must sign the same register. The CLI never reads signing keys.
+
+```sh
+ael assurance gate "$run" --plan "$authority/plan.json" --intents "$authority/intents.json" \
+  --trust "$authority/policy.json" --signatures "$authority" --json
+```
+
+Version 1 signatures remain valid for the original protocol. A version 2 policy refuses a gate that omits `--intents`. The two protocols cannot exchange signatures. For a version 2 run always use the complete gate to authenticate it. Ordinary verification and cache reuse do not grant version 2 approval.
+
 ## Inspect the result
 
 In the Workbench, open **Evidence × Coverage** beside **System map**. The claim matrix opens immediately at `/w/self/assurance`. The same panel is available in **Health check**. Both views request `GET /api/w/self/check?assurance=true` from a live server for the declared plan. The static site reads the exported plan. **Claim matrix** filters gaps and expands each claim down to its verifier arguments. **Open snapshot** reads a matching `report.json` locally, including observations and artifacts. For authenticated results, save the JSON from signed replay. Snapshots are labeled separately and do not change the live gate. The browser does not authenticate signatures or execute a runner.
+
+Use **Intent coverage** to open a local register with **Open intents**. The published self workspace includes its own register. Expand a commitment to see its source, forbidden outcome and tests. The ratio counts declaration links. The CLI also checks runner selections, facts, distinct tests and the reviewed baseline. **Verification quality** distinguishes referenced artifacts from records and shows mutation outcomes. **Independent approval** separates reviewer names from actual signature authentication. Even a file containing two different names cannot establish delivery approval in the browser.

@@ -50,7 +50,31 @@ target/debug/ael assurance impact --from RUN --plan scripts/assurance/plan.json
 
 一次对照实验故意改变了 Python 函数的分类。结果仍有 111 个范围通过，关键缺口仍为零。完整门槛拒绝了这批结果，因为有一项普通义务失去了支持。
 
-本次独立列出的意图清单覆盖 5 项主张的 14 条要求。其余主张同样有执行检查，业务意图是否齐全还需要领域人员审阅。遗漏在规范之外的需求，无法靠统计已声明范围来发现。
+早期意图清单覆盖了 5 项主张的 14 条要求，其中 11 条落在 6 项关键义务上。新增的意图登记表从 `115d079` 版本的规范中摘录承诺，列出每项承诺禁止出现的结果，关联 29 项关键义务中的 54 个检查。它能帮助审核人核对范围。人类原始需求中从未写入规范的内容，仍需要从原始材料独立提取。
+
+## 用三个视图检查一次交付
+
+打开 [AEL 工作台](../../?__ael_route=w/self/assurance)，进入 **Evidence × Coverage**。
+
+1. 点 **Intent coverage**，搜索 `baseline`，展开条目。核对原文、版本、禁止出现的结果和测试。公开的 self 工作区会自动加载登记表。本机工作台用 **Open intents** 选择 `scripts/assurance/intents.json`。
+2. 点 **Verification quality**，查看未获证据的检查、过期记录和突变结果。同一份日志可以被多项检查引用。没有载入报告时显示的是计划。
+3. 点 **Independent approval**，查看记录中的审核者。浏览器无法认证签名。正式发布需要在隔离环境中用受信版本核对登记表、执行计划、证据以及两份不同角色的签名。
+
+例如首批 4 条内存计入 64 条总量。如果需求被改写成“再采购 64 条”，其余测试可能仍然自洽。给下面的命令传入独立保存的旧版登记表，删除或改写已有承诺都会导致比较失败。
+
+```sh
+ael assurance intent --plan scripts/assurance/plan.json \
+  --intents scripts/assurance/intents.json \
+  --baseline "$REVIEWED_REGISTER" --require-complete
+```
+
+**29/29** 表示登记表与全部关键义务建立了对应关系。**112/112** 表示一次运行的声明范围都有执行证据。独立批准还要通过[外部验收](../self-check/#release-with-a-separately-controlled-verifier)。这三种结论需要分开阅读。
+
+## 反过来验证检查是否有效
+
+在包含原始提交的完整仓库中运行 `node scripts/assurance/challenge.mjs`。脚本先从 Git 取回登记表引用的原文，再对临时副本分批改写 29 条禁止结果、替换 54 个测试名，并分两组移除全部关联。它会逐条核对诊断，最后确认恢复原表时结果与最初一致。这项实验验证的是登记表能否发现遗漏或错配。
+
+[Tokio 实验](../tokio/#challenge-the-two-tests)直接改动临时副本里的实现，模拟等待时写入、丢失已接收的数据、重试产生重复数据和丢失已写入的前缀。只有原测试在指定的文件内容断言上失败，才算检测到了对应错误。编译失败或超时都不能算通过。
 
 ## 让编码 Agent 使用 AEL
 

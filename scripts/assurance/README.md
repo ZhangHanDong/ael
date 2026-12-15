@@ -17,6 +17,23 @@ target/debug/ael assurance audit --plan scripts/assurance/plan.json \
 
 The [checklist](expectations.json) preserves selected commitments independently of plan generation. Review changes to it against the original requirements, including any removed expectations. The audit checks the rest of the plan against all declared cases. It reports one shared WASI selector for the real self-spec. The same browser test covers bundle parsing and the absence of evidence. A separate [WASI test](../../ui/src/ael/assurance-wasm.test.ts) checks exact counts against a two-scope fixture. The checklist requires different tests for those two workloads.
 
+## Check the critical commitments
+
+[The register](intents.json) preserves the source statements from commit `115d079`, assumptions, forbidden outcomes and exact selections for 29 critical obligations across 18 claims. All 54 critical checks have links. The [original checklist](expectations.json) still protects its 14 selections, including three outside those critical obligations. These are complementary audits. Both inventories are engineering proposals until the responsible people review them.
+
+```sh
+target/debug/ael assurance intent --plan scripts/assurance/plan.json \
+  --intents scripts/assurance/intents.json --require-complete --json
+node --test scripts/assurance/controls.mjs
+node scripts/assurance/challenge.mjs
+```
+
+The last command needs the Git history for the cited revisions. It looks up each excerpt in its original file, then runs the public CLI against disposable copies of the register. One batch rewrites the 29 forbidden outcomes. Another substitutes every named test. Two complementary subsets omit each of the 54 checks once. The script requires an individual finding for every affected row, followed by a clean comparison of the original. This measures omission detection in the register. To measure how a test handles an implementation fault, see the [Tokio cancellation experiment](../../ui/scripts/showcase/tokio/README.md#challenge-the-two-tests).
+
+Review the source excerpt and ask which assertion would fail for the forbidden outcome. A listed outcome describes a challenge to try. Only an actual failed assertion under the intended fault demonstrates detection. Run `mise run assurance-bootstrap` with `AEL_REFERENCE_BIN` and `AEL_REFERENCE_SHA256` to compare seven control cases against a pinned earlier binary. CI builds the initial reference from `115d079`. A comparison on the same runner is regression evidence and cannot grant independent approval.
+
+CI compares the register against the merge base or previous main commit. The initial addition has no previous register. Later modifications and removals block until reviewers have explicitly updated the baseline. After collection the previous and current builds each replay the full run. CI compares their unsigned JSON reports byte for byte. A change to the report protocol needs a reviewed update of the reference. CI keeps both replays, the comparison, control results, unsigned version 2 statements and the exact WASI input in `ael-review`. The `ael-assurance` artifact retains the run for seven days.
+
 ## Read a result
 
 The task prints a new directory under `.cache/assurance/`. Substitute its path for `$run` below. Keep the same Rust, Node, profile and target settings for replay.
@@ -45,6 +62,30 @@ AEL_EVIDENCE_RUN="$run" AEL_TRUST_POLICY="$policy" AEL_SIGNATURES="$signatures" 
 ```
 
 The optional `AEL_SIGNATURES` directory defaults to the run. It must contain `producer.sig` and `reviewer.sig`. The gate compares the approved plan, checks the checklist and requires complete current coverage. It never signs. For authenticated reuse, supply `--trust "$policy" --signatures "$signatures"` on both `impact` and `collect --reuse`. Obtain new signatures on the resulting run.
+
+## Release with a separately controlled verifier
+
+For the fork's versioned releases, prepare an operator-owned directory outside the checkout and evidence run. Review the plan, the two inventories, the evidence and the two role statements. The approved directory contains `policy.json` with version 2 public keys, `plan.json`, `intents.json`, `expectations.json`, `producer.sig` and `reviewer.sig`. The last three JSON inputs other than the policy must match the checkout byte-for-byte. Keep private keys off this runner. Use a pinned, previously reviewed build with version 2 support. The pre-intent reference is suitable only for regression tests.
+
+```sh
+node "$approved_tools/scripts/assurance/independent.mjs" \
+  --root "$checkout" --commit "$approved_commit" --run "$run" \
+  --reference "$approved_binary" --sha256 "$approved_sha256" \
+  --authority "$approved_inputs" > reviewed-report.json
+```
+
+Run from outside the candidate checkout and keep the output outside it. The wrapper checks the commit, clean tree, byte identity of the reviewed inputs and verifier digest before and after replay. It uses only the supplied verifier. Require its successful exit. A local convenience task, `mise run assurance-release`, accepts `AEL_EVIDENCE_RUN`, `AEL_APPROVED_COMMIT`, `AEL_REFERENCE_BIN`, `AEL_REFERENCE_SHA256` and `AEL_AUTHORITY`. Run a trusted copy of the wrapper in a separate environment to establish the actual trust boundary.
+
+The fork's release workflow reads four repository variables managed by the release operator.
+
+| Variable | Required input |
+| --- | --- |
+| `AEL_VERIFIER_REVISION` | Full commit ID of a separately approved verifier and wrapper in the fork, distinct from the tagged commit. |
+| `AEL_AUTHORITY_REPOSITORY` | A separately controlled, readable GitHub repository in owner/name form. The default workflow uses read-only public checkout. |
+| `AEL_AUTHORITY_REVISION` | Full commit ID containing the six files in `approvals/<release-commit>/`. |
+| `AEL_EVIDENCE_RUN_ID` | Successful main push CI run for the exact commit with both unexpired artifacts. |
+
+The approval job has read-only permissions. It restores the WASI input and the run, then uses the wrapper from the approved verifier revision. Missing pins, signatures, mismatches or stale evidence block GitHub Release publication. The initial promotion of a trusted version 2 verifier needs a separate human review. Protect the release workflow, approval repository, variables and tags independently. Ordinary CI and Pages do not grant approval. The gate covers source and the stated execution environment. It does not attest every cross-compiled release binary.
 
 ## Maintain a check
 

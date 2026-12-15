@@ -166,8 +166,89 @@ jobs:
             npm publish "./$package" --access public --provenance --tag "$tag"
           done
 
+  # Development CI produces unsigned evidence. Only the fork's versioned
+  # releases require a separately pinned authority and an earlier verifier.
+  approval:
+    if: github.repository == 'ZhangHanDong/ael'
+    needs: ui
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      AUTHORITY_REPO: ${{ vars.AEL_AUTHORITY_REPOSITORY }}
+      AUTHORITY_REV: ${{ vars.AEL_AUTHORITY_REVISION }}
+      VERIFIER_REV: ${{ vars.AEL_VERIFIER_REVISION }}
+      RUN_ID: ${{ vars.AEL_EVIDENCE_RUN_ID }}
+    steps:
+      - name: Require externally managed release inputs
+        run: |
+          [[ "$AUTHORITY_REPO" =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]]
+          [[ "${AUTHORITY_REPO,,}" != "${GITHUB_REPOSITORY,,}" ]]
+          [[ "$AUTHORITY_REV" =~ ^[0-9a-f]{40}$ && "$VERIFIER_REV" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$VERIFIER_REV" != "$GITHUB_SHA" && "$RUN_ID" =~ ^[0-9]+$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: reference
+          ref: ${{ vars.AEL_VERIFIER_REVISION }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.AEL_AUTHORITY_REPOSITORY }}
+          ref: ${{ vars.AEL_AUTHORITY_REVISION }}
+          path: authority
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Check that the evidence came from CI on this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C reference rev-parse HEAD)" = "$VERIFIER_REV"
+          test "$(git -C authority rev-parse HEAD)" = "$AUTHORITY_REV"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .path == ".github/workflows/ci.yml" and .event == "push" and .head_branch == "main" and .conclusion == "success"'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.0'
+          package-manager-cache: false
+      - name: Build the pinned verifier outside the release checkout
+        working-directory: reference
+        run: |
+          cargo build --locked -p ael-cli --bin ael --no-default-features
+          echo "AEL_REFERENCE_SHA256=$(sha256sum target/debug/ael | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ael-assurance
+          path: evidence
+          run-id: ${{ vars.AEL_EVIDENCE_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ael-review
+          path: review
+          run-id: ${{ vars.AEL_EVIDENCE_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Require complete replay and both version 2 signatures
+        run: |
+          mkdir -p candidate/target/wasm32-wasip1/wasm-release
+          cp review/ael-wasm.wasm candidate/target/wasm32-wasip1/wasm-release/
+          (cd candidate && cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')")
+          node reference/scripts/assurance/independent.mjs --root candidate --run evidence \
+            --commit "$GITHUB_SHA" --authority "authority/approvals/$GITHUB_SHA" \
+            --reference reference/target/debug/ael --sha256 "$AEL_REFERENCE_SHA256" > "$RUNNER_TEMP/replay.json"
+
   github-release:
-    needs: [ui, binaries, wasm]
+    needs: [ui, binaries, wasm, approval]
+    if: >-
+      !cancelled() && needs.ui.result == 'success' && needs.binaries.result == 'success' &&
+      needs.wasm.result == 'success' &&
+      (github.repository != 'ZhangHanDong/ael' || needs.approval.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write

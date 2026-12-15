@@ -22,10 +22,10 @@ The default destination is `.agents/skills/`. A project with `CLAUDE.md` or `.cl
 
 ## Walk through a behavioral change
 
-1. Use `ael map` to find the owning component, then `ael contract <file>` to inspect its boundaries.
-2. Run `ael assurance --json` to locate the affected claim. Check its property, scopes and verifier arguments. A plan without evidence may initially exit 1.
-3. Use `ael check` after the edit. For an approved runner plan in a trusted checkout, [collect and replay evidence](../assurance/#collect-and-replay).
-4. Describe what the evidence supports and which cases are still open. A green test can leave a requirement uncovered.
+1. Record the original request and one observable violation. If the first four units belong to an order of 64, an invoice for 68 is a counterexample.
+2. Use `ael map` and `ael contract <file>` to inspect boundaries. Run `ael assurance --json` to locate the affected claim and [compare commitments](../assurance/#trace-source-commitments) with `ael assurance intent`. Report requests that have no corresponding claim.
+3. Check that the intended assertion detects the violation in an isolated fixture. Use `ael check` after the edit. For an approved runner plan in a trusted checkout, [collect and replay evidence](../assurance/#collect-and-replay).
+4. Report what the evidence supports, which cases are still open and whether independent approval exists. A green test can leave a requirement uncovered.
 
 ## Remove project copies
 
