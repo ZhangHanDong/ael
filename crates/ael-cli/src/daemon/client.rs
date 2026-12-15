@@ -2,6 +2,7 @@
 //! `flock`-guarded auto-start and automatic binary-mismatch replacement.
 
 use std::fs::{self, File, OpenOptions};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, UNIX_EPOCH};
@@ -300,7 +301,18 @@ async fn acquire_daemon(canonical_root: &Path) -> Result<DaemonClient> {
         .stderr(Stdio::null());
     // Put auto-started background servers in their own process group so terminal signals
     // (Ctrl-C / SIGHUP) in the invoking shell do not abruptly kill the warm server.
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    cmd.process_group(0);
+    // A concurrent launcher can leak another client's pipe into this process.
+    // Keeping a writer alive in the long-lived daemon prevents the reader seeing EOF.
+    // SAFETY: this child-only hook calls the async-signal-safe descriptor helper.
+    // It allocates nothing, takes no locks and leaves stdio and the spawn error
+    // channel usable until exec. The caller's descriptor table stays untouched.
+    unsafe {
+        cmd.pre_exec(|| {
+            close_fds::set_fds_cloexec(3, &[]);
+            Ok(())
+        });
+    }
     cmd.spawn().context("spawning background ael server")?;
 
     let client = DaemonClient::new(socket);

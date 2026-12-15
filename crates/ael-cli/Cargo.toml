@@ -26,6 +26,7 @@ axum.workspace = true
 blake3.workspace = true
 camino.workspace = true
 clap = { workspace = true, features = ["env"] }
+close_fds.workspace = true
 fs-err.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true

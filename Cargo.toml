@@ -29,6 +29,7 @@ axum = "0.8"
 blake3 = "1.8"
 camino = { version = "1", features = ["serde1"] }
 clap = { version = "4", features = ["derive"] }
+close_fds = "0.3.2"
 derive_more = { version = "2", features = ["as_ref", "deref", "deref_mut", "display"] }
 fs-err = "3"
 gix = { version = "0.91", default-features = false, features = ["basic", "status", "sha1", "sha256", "max-performance"] }

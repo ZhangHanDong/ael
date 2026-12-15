@@ -1,9 +1,8 @@
 // A private `$XDG_RUNTIME_DIR` for the Playwright run's `ael serve`: the CLI puts its socket,
 // lock, and metadata in `$XDG_RUNTIME_DIR/ael/<worktree hash>`, so sharing the developer's own
 // runtime dir would make the test server replace (and stop) their daemon for this checkout.
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rmSync } from 'node:fs';
+import { privateRuntimeDir } from './engine.ts';
 
 const ENV = 'AEL_PLAYWRIGHT_RUNTIME_DIR';
 
@@ -13,7 +12,7 @@ const ENV = 'AEL_PLAYWRIGHT_RUNTIME_DIR';
  * teardown module separately from the config.
  */
 export function createRuntimeDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'ael-playwright-runtime-'));
+  const dir = privateRuntimeDir('ael-playwright-runtime-');
   process.env[ENV] = dir;
   return dir;
 }

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,13 @@ interface AelResult {
 
 export function repoRoot(): string {
   return realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
+}
+
+// Darwin limits a Unix socket path to 103 bytes. The normal per-user temporary
+// path can already use most of that before AEL appends its worktree ID.
+export function privateRuntimeDir(prefix: string): string {
+  const base = process.platform === 'darwin' ? '/tmp' : tmpdir();
+  return realpathSync(mkdtempSync(join(base, prefix)));
 }
 
 /** The spec-only test fixtures, each served beside `self` under its directory name. */

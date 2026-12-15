@@ -6,6 +6,7 @@ import {
   aelBin,
   FIXTURE_WORKSPACES,
   fixtureWorkspaceArgs,
+  privateRuntimeDir,
   repoRoot,
 } from '../../scripts/engine.ts';
 import { fixtureName } from '../../scripts/fixture-name.ts';
@@ -103,7 +104,7 @@ export default async function setup() {
   const root = repoRoot();
   const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), 'ael-vitest-live-')));
   // `mkdtempSync` creates it (0700): `$XDG_RUNTIME_DIR/ael/<hash>` must exist to be used.
-  const runtimeDir = realpathSync(mkdtempSync(join(tmpdir(), 'ael-vitest-runtime-')));
+  const runtimeDir = privateRuntimeDir('ael-vitest-runtime-');
   const server = startServer(root, runtimeDir);
 
   const stop = async () => {
