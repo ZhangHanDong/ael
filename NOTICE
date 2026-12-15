@@ -62,6 +62,7 @@ and ui/scripts/site/ with browser tests in ui/e2e/docs/.
     ui/src/chrome/Perspectives.tsx
     ui/src/chrome/TopBar.tsx
     ui/src/review/index.ts
+    ui/vite.config.ts
 
 Tokio showcase
 --------------

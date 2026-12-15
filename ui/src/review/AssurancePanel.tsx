@@ -94,7 +94,15 @@ function Claim({
         if (open !== e.currentTarget.open) onOpenChange(e.currentTarget.open);
       }}
     >
-      <summary className="t-label cursor-pointer">
+      <summary
+        className="t-label cursor-pointer"
+        onClickCapture={(event) => {
+          // A responsive layout swap can unmount the pane before the browser
+          // delivers its queued toggle event. Save the choice on activation.
+          event.preventDefault();
+          onOpenChange(!open);
+        }}
+      >
         <span className="t-mono">
           <Path soft path={claim.claim} />
         </span>{' '}
@@ -183,7 +191,15 @@ function Matrix({
         if (open !== e.currentTarget.open) update({ open: e.currentTarget.open });
       }}
     >
-      <summary className="t-label cursor-pointer">Claim matrix</summary>
+      <summary
+        className="t-label cursor-pointer"
+        onClickCapture={(event) => {
+          event.preventDefault();
+          update({ open: !open });
+        }}
+      >
+        Claim matrix
+      </summary>
       <div className="flex flex-col gap-3 pt-3">
         <div className="flex flex-wrap gap-x-2 gap-y-1.5">
           {filters.map((name) => (

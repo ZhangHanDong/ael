@@ -199,3 +199,40 @@ test('Evidence × Coverage opens the workspace matrix directly on desktop and mo
   await page.getByRole('link', { name: 'Review findings' }).click();
   await expect(page).toHaveURL(/\/ael\/w\/preact\/check(?:\?|$)/);
 });
+
+test('Pages serves Workbench deep links in place and leaves the handbook alone', async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto('./');
+  await expect(page.getByTestId('graph')).toBeVisible();
+  const scope = new URL('w/', baseURL).href;
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (url) => {
+          const worker = await navigator.serviceWorker.getRegistration(url);
+          return worker?.active?.state === 'activated' ? worker.scope : undefined;
+        }, scope),
+      { timeout: 15_000 },
+    )
+    .toBe(scope);
+
+  const response = await page.goto('./w/self/assurance?theme=light');
+  expect(response?.ok()).toBe(true);
+  expect(response?.fromServiceWorker()).toBe(true);
+  await expect(page).toHaveURL(new URL('w/self/assurance?theme=light', baseURL).href);
+  const matrix = page.getByRole('region', { name: 'Evidence × Coverage' });
+  const toggle = matrix.locator('summary').filter({ hasText: 'Claim matrix' });
+  const search = matrix.getByRole('searchbox');
+  await expect(search).toBeVisible();
+  await toggle.press('Space');
+  await expect(search).toBeHidden();
+  await toggle.press('Enter');
+  await expect(search).toBeVisible();
+
+  const handbook = await page.goto('./docs/skills/');
+  expect(handbook?.ok()).toBe(true);
+  expect(handbook?.fromServiceWorker()).toBe(false);
+  await expect(page.getByRole('article')).toBeVisible();
+});

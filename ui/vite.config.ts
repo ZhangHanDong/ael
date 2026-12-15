@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
@@ -20,6 +20,7 @@ function pagesFallback(): Plugin {
   const site = `${base.replace(/\/+$/, '')}/`;
   const routes = /^w\//;
   const routeParam = '__ael_route';
+  const navigation = process.env.VITE_STATIC_DOCS === '1';
   return {
     name: 'ael-pages-fallback',
     transformIndexHtml: {
@@ -34,12 +35,23 @@ function pagesFallback(): Plugin {
               const next = new URL(${JSON.stringify(site)} + route, location.origin);
               if (next.pathname.startsWith(${JSON.stringify(site)})) history.replaceState(null, '', next);
             }
+            if (${navigation} && 'serviceWorker' in navigator) {
+              navigator.serviceWorker.register(${JSON.stringify(`${site}w/navigation.js`)})
+                .catch(() => { /* Direct visits still use the Pages fallback. */ });
+            }
           }`,
         },
       ],
     },
     async writeBundle({ dir }) {
       if (dir === undefined) throw new Error('Pages build requires an output directory');
+      if (navigation) {
+        await mkdir(join(dir, 'w'), { recursive: true });
+        await copyFile(
+          new URL('./scripts/site/workbench-navigation.js', import.meta.url),
+          join(dir, 'w/navigation.js'),
+        );
+      }
       await writeFile(
         join(dir, '404.html'),
         `<!doctype html>
