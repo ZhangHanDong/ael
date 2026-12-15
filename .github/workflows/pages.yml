@@ -1,4 +1,4 @@
-name: Workbench on GitHub Pages
+name: Workbench and documentation on GitHub Pages
 
 on:
   push:
@@ -7,20 +7,19 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
+  pages: read
 
 concurrency:
   group: github-pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    if: github.repository == '0xff-ai/ael' && github.event.repository.has_pages
-    runs-on: instabox-medium
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
+    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages && (github.repository == '0xff-ai/ael' || github.repository == 'ZhangHanDong/ael')
+    runs-on: ${{ github.repository == '0xff-ai/ael' && 'instabox-medium' || 'ubuntu-24.04' }}
+    env:
+      AEL_NO_DAEMON: "1"
+      AEL_BIN: ${{ github.workspace }}/target/release/ael
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,13 +50,13 @@ jobs:
       - name: Export pinned showcase workspaces
         run: |
           bash ui/scripts/hydrate-pages-demo.sh "$RUNNER_TEMP/ael-showcase"
-          AEL_BIN="$PWD/target/release/ael" node ui/scripts/export-static-demo.mjs \
+          node ui/scripts/export-static-demo.mjs \
             --workspace "self=$PWD" \
             --workspace "redis=$RUNNER_TEMP/ael-showcase/redis" \
             --workspace "tokio=$RUNNER_TEMP/ael-showcase/tokio" \
             --workspace "preact=$RUNNER_TEMP/ael-showcase/preact" \
             --workspace "sqlite=$RUNNER_TEMP/ael-showcase/sqlite"
-      - name: Build and verify the static Workbench
+      - name: Build and verify the static Workbench, handbook and agent skills
         env:
           VITE_BASE_PATH: /ael/
         run: |
@@ -72,5 +71,16 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ui/dist-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment

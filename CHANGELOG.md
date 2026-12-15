@@ -30,6 +30,15 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- [Evidence × Coverage](handbook/assurance.md) connects claims to scoped checks. Use `ael assurance` to audit the plan, collect or reuse results, replay evidence and require independent signatures. [d12e774](https://github.com/ZhangHanDong/ael/commit/d12e774)
+- In the Workbench, open **Health check** to search the claim matrix and compare a local report with the declared plan. [d12e774](https://github.com/ZhangHanDong/ael/commit/d12e774)
+
+### Fixed
+
+- The [Tokio showcase](ui/scripts/showcase/tokio/README.md) distinguishes cancelling a pending `write` from cancelling a partially accepted `write_all`. [d12e774](https://github.com/ZhangHanDong/ael/commit/d12e774)
+
 ### Changed
 
 - Rust callers of `ael-engine` now consume typed reports directly. The CLI and daemon

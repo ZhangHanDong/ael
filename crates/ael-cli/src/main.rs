@@ -431,7 +431,7 @@ enum Commands {
     },
     /// Read the handbook, compact KCL templates, rules, and command reference.
     Doc {
-        /// Handbook (`overview`, `onboarding`, `authoring`, `workflow`), `kcl.mod`, `schema`, `rules`, `languages`, schema/rule names, or `commands`. Omit for index.
+        /// Handbook (`overview`, `onboarding`, `authoring`, `assurance`, `workflow`), `kcl.mod`, `schema`, `rules`, `languages`, schema/rule names, or `commands`. Omit for index.
         topics: Vec<String>,
         /// Show full schema tables, examples, and unabridged rule guidance.
         #[arg(long)]

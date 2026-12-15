@@ -1,0 +1,38 @@
+<main id="content" class="landing">
+  <div class="opening">
+    <section class="intro">
+      <p class="eyebrow">Agentic Engineering Language</p>
+      <h1>Evidence <span>×</span><br>Coverage</h1>
+      <p>What does a passing test prove? Follow a claim from the behavior you need to the exact checks that support it. See which cases remain open.</p>
+      <div class="actions">
+        <a class="button" href="assurance/">Read the guide <span aria-hidden="true">→</span></a>
+        <a class="textlink" href="zh/" lang="zh-Hans">中文导读</a>
+      </div>
+    </section>
+    <section id="experiment" class="experiment" aria-label="Archived self-verification experiment">
+      <div class="split"><h2>AEL self-check</h2><a href="{{source}}" class="commit">{{commit}}</a></div>
+      <fieldset aria-label="Choose an archived run" class="switcher">
+        <button type="button" aria-pressed="false" data-run="plan">Plan only</button>
+        <button type="button" aria-pressed="true" data-run="run">Collected</button>
+        <button type="button" aria-pressed="false" data-run="fault">Fault injected</button>
+      </fieldset>
+      <div aria-live="polite" aria-atomic="true">
+        {{samples}}
+      </div>
+      <p class="fine">Archived on {{date}} · {{platform}} · <a href="proof.json">Run summaries</a></p>
+    </section>
+  </div>
+  <section class="lab">
+    <div class="split"><h2>Read the evidence</h2><a class="textlink" href="../?__ael_route=w/self/check">Open Health check ↗</a></div>
+    <p>The Workbench starts with a declared plan and zero observations. Import your own <code>report.json</code> to inspect the results. The archived example above has no independent signatures.</p>
+    <div class="pathways">
+      <a href="tokio/"><span class="eyebrow">01 / Tokio</span><h3>Cancel a write</h3><p>Two passing tests missed cancellation. Compare a pending write with an accepted prefix.</p><span class="textlink">Inspect the case →</span></a>
+      <a href="self-check/"><span class="eyebrow">02 / Repository</span><h3>Verify AEL itself</h3><p>Audit the selection, collect evidence and replay it. Follow the effects of a change.</p><span class="textlink">Reproduce a run →</span></a>
+      <a href="skills/"><span class="eyebrow">03 / Agents</span><h3>Use an agent skill</h3><p>Start a model, review an existing one or change code under its contracts.</p><span class="textlink">Browse three skills →</span></a>
+    </div>
+  </section>
+  <section id="library">
+    <h2>Documentation</h2>
+    <div class="directory">{{directory}}</div>
+  </section>
+</main>

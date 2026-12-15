@@ -1,0 +1,42 @@
+{
+  "commit": "d12e7742a3a09b68c825d5153767629f4d1deebf",
+  "platform": "macOS arm64",
+  "date": "2026-12-15",
+  "samples": {
+    "plan": {
+      "reportSha256": "dcac88f403bf67a8428a50debd2ff5848d15a04a58a81378d14acb50c0208919",
+      "verified": 0,
+      "claims": 80,
+      "records": 0,
+      "criticalGaps": 29,
+      "supported": 0,
+      "scopes": 112,
+      "grid": "--------------cc---cccccc-cccccc--cc-cccccc--ccc-c-------cc--c--------------------------------------------------",
+      "complete": false
+    },
+    "run": {
+      "reportSha256": "c5411a523dda6241023473b8221d88d030f84832aca3e8b22a77c4c9f3a7db5c",
+      "verified": 80,
+      "claims": 80,
+      "records": 219,
+      "criticalGaps": 0,
+      "supported": 112,
+      "scopes": 112,
+      "grid": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+      "complete": true
+    },
+    "fault": {
+      "reportSha256": "6b4de73c90a22d96b530c7ca75d5ada1d723b6f23e043549dcdc8c0cd00013a4",
+      "verified": 79,
+      "claims": 80,
+      "records": 219,
+      "criticalGaps": 0,
+      "supported": 111,
+      "scopes": 112,
+      "grid": "ssssssssssssssssssssssssssssssssssssssssssssssssssss-sssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+      "complete": false
+    }
+  },
+  "faultScope": "operation.ael_ast::extract_and_index / languages / c_typescript_go_python",
+  "shared": 66
+}

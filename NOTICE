@@ -7,10 +7,15 @@ The AEL source is licensed under Apache License 2.0. See LICENSE.
 The ZhangHanDong/ael fork modified the files listed below to add Evidence ×
 Coverage, self-verification, delivery checks and Workbench support. The
 comparison is against 0xff-ai/ael at 7c1908bbe11b1cd69c641b880dbc9154739f13b2.
-The source changes are recorded in d12e7742a3a09b68c825d5153767629f4d1deebf.
+The initial changes are recorded in d12e7742a3a09b68c825d5153767629f4d1deebf.
+The fork also publishes the handbook, agent skills and evidence examples
+alongside the Workbench. The site builder lives in ui/scripts/build-docs.mjs
+and ui/scripts/site/ with browser tests in ui/e2e/docs/.
 
     .ael/ael.lock
     .github/workflows/ci.yml
+    .github/workflows/pages.yml
+    CHANGELOG.md
     README.md
     crates/ael-cli/src/daemon/router.rs
     crates/ael-cli/src/docs/commands.rs
@@ -42,6 +47,7 @@ The source changes are recorded in d12e7742a3a09b68c825d5153767629f4d1deebf.
     skills/ael-edit/SKILL.md
     skills/ael-init/SKILL.md
     ui/e2e/pages.spec.ts
+    ui/package.json
     ui/scripts/export-static-demo.mjs
     ui/scripts/hydrate-pages-demo.sh
     ui/scripts/showcase-registry.json
@@ -51,6 +57,7 @@ The source changes are recorded in d12e7742a3a09b68c825d5153767629f4d1deebf.
     ui/src/ael/wasm.test.ts
     ui/src/app/Shell.tsx
     ui/src/app/subjects/Check.tsx
+    ui/src/chrome/Perspectives.tsx
     ui/src/chrome/TopBar.tsx
     ui/src/review/index.ts
 
@@ -63,8 +70,8 @@ at 1409b1b2a10f575a8d072539d7a5969f2df7f1a2 (Apache License 2.0).
 It changes tokio/.ael/io/io.k and tokio/.ael/ael.lock and adds cancellation
 tests. The Tokio implementation is unchanged.
 
-Workbench fonts
----------------
+Workbench and handbook fonts
+----------------------------
 
 The fonts in ui/src/theme/fonts are distributed under the SIL Open Font
 License below. The 2024 notice applies to Geist Mono and both Geist Sans

@@ -77,13 +77,23 @@ function Claim({
   ws,
   claim,
   report,
+  open,
+  onOpenChange,
 }: {
   ws: string;
   claim: ClaimAssessment;
   report: AssuranceReport;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <details className="min-w-0 border-t border-resting py-2">
+    <details
+      className="min-w-0 border-t border-resting py-2"
+      open={open}
+      onToggle={(e) => {
+        if (open !== e.currentTarget.open) onOpenChange(e.currentTarget.open);
+      }}
+    >
       <summary className="t-label cursor-pointer">
         <span className="t-mono">
           <Path soft path={claim.claim} />
@@ -137,14 +147,42 @@ function Claim({
   );
 }
 
-function Matrix({ ws, report }: { ws: string; report: AssuranceReport }) {
-  const [filter, setFilter] = useState<Filter>(
-    report.coverage.critical_gaps > 0 ? 'Critical gaps' : 'All',
-  );
-  const [query, setQuery] = useState('');
+interface MatrixView {
+  filter: Filter;
+  query: string;
+  open: boolean;
+  expanded: string[];
+}
+
+function initialView(report: AssuranceReport): MatrixView {
+  return {
+    filter: report.coverage.critical_gaps > 0 ? 'Critical gaps' : 'All',
+    query: '',
+    open: false,
+    expanded: [],
+  };
+}
+
+function Matrix({
+  ws,
+  report,
+  view: { filter, query, open, expanded },
+  update,
+}: {
+  ws: string;
+  report: AssuranceReport;
+  view: MatrixView;
+  update: (next: Partial<MatrixView>) => void;
+}) {
   const claims = filterClaims(report, filter, query);
   return (
-    <details className="min-w-0">
+    <details
+      className="min-w-0"
+      open={open}
+      onToggle={(e) => {
+        if (open !== e.currentTarget.open) update({ open: e.currentTarget.open });
+      }}
+    >
       <summary className="t-label cursor-pointer">Claim matrix</summary>
       <div className="flex flex-col gap-3 pt-3">
         <div className="flex flex-wrap gap-x-2 gap-y-1.5">
@@ -153,7 +191,7 @@ function Matrix({ ws, report }: { ws: string; report: AssuranceReport }) {
               className={SWITCH}
               type="button"
               key={name}
-              onClick={() => setFilter(name)}
+              onClick={() => update({ filter: name })}
               data-pressed={name === filter ? '' : undefined}
               aria-pressed={name === filter}
             >
@@ -165,14 +203,29 @@ function Matrix({ ws, report }: { ws: string; report: AssuranceReport }) {
           type="search"
           aria-label="Filter claims"
           placeholder="Filter claims"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          // The cache restores a remounted input. Let the DOM own keystrokes while
+          // the query client batches notifications so fast typing cannot lose text.
+          defaultValue={query}
+          onChange={(e) => update({ query: e.target.value })}
           className="t-body min-w-0 border border-resting bg-raised px-2 py-1"
         />
         <div>
           {claims.length === 0 && <p className="t-note">No matching claims</p>}
           {claims.map((claim) => (
-            <Claim key={claim.claim} ws={ws} claim={claim} report={report} />
+            <Claim
+              key={claim.claim}
+              ws={ws}
+              claim={claim}
+              report={report}
+              open={expanded.includes(claim.claim)}
+              onOpenChange={(show) =>
+                update({
+                  expanded: show
+                    ? [...expanded, claim.claim]
+                    : expanded.filter((id) => id !== claim.claim),
+                })
+              }
+            />
           ))}
         </div>
       </div>
@@ -180,18 +233,34 @@ function Matrix({ ws, report }: { ws: string; report: AssuranceReport }) {
   );
 }
 
+interface Inspection {
+  snapshot: AssuranceReport | null;
+  view: MatrixView;
+}
+
 export function AssurancePanel({ ws, current }: { ws: string; current: AssuranceReport }) {
   const input = useRef<HTMLInputElement>(null);
-  // The two responsive layouts remount the route. Keep the file in memory across that
-  // swap, scoped to this workspace and revision, and discard it when leaving the page.
+  // The two responsive layouts remount the route. Keep the reader's place with the
+  // file across that swap, and discard both on navigation or a revision change.
   const client = useQueryClient();
   const queryKey = ['local-assurance-snapshot', ws, current.revision];
-  const { data: snapshot } = useQuery<AssuranceReport | null>({
+  const initial = (): Inspection => ({ snapshot: null, view: initialView(current) });
+  const { data: inspection = initial() } = useQuery<Inspection>({
     queryKey,
     queryFn: skipToken,
     gcTime: 0,
   });
-  const setSnapshot = (value: AssuranceReport | null) => client.setQueryData(queryKey, value);
+  const { snapshot, view } = inspection;
+  const setSnapshot = (value: AssuranceReport | null) =>
+    client.setQueryData<Inspection>(queryKey, {
+      snapshot: value,
+      view: initialView(value ?? current),
+    });
+  const update = (next: Partial<MatrixView>) =>
+    client.setQueryData<Inspection>(queryKey, (old = initial()) => ({
+      ...old,
+      view: { ...old.view, ...next },
+    }));
   const [error, setError] = useState(false);
   const [reading, setReading] = useState(false);
   const report = snapshot ?? current;
@@ -281,7 +350,13 @@ export function AssurancePanel({ ws, current }: { ws: string; current: Assurance
         </div>
         {c.scopes > 0 && <MeterBar fraction={c.supported_scopes / c.scopes} />}
       </div>
-      <Matrix ws={ws} key={report.revision + String(Boolean(snapshot))} report={report} />
+      <Matrix
+        ws={ws}
+        key={report.revision + String(Boolean(snapshot))}
+        report={report}
+        view={view}
+        update={update}
+      />
     </section>
   );
 }

@@ -2,7 +2,7 @@
 // name. Document is the whole spec, or an entity's spec from its agent context; Document and System
 // map keep the reader's place between them; Agent context is what an agent is told about the
 // entity the reader is on. On a phone the row scrolls sideways on its own, never the window.
-import { CodeIcon } from '@phosphor-icons/react';
+import { BookOpenIcon, CodeIcon } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { staticDemo } from '../ael/api';
@@ -201,6 +201,17 @@ export function Perspectives({
             </Link>
           ))}
       </nav>
+      {staticDemo && import.meta.env.VITE_STATIC_DOCS === '1' && (
+        <a
+          href={`${import.meta.env.BASE_URL}docs/`}
+          className={tab(false)}
+          aria-label="Evidence × Coverage docs"
+        >
+          <BookOpenIcon size={15} aria-hidden />
+          <span className="hidden sm:inline">Evidence × Coverage</span>
+          <span className="sm:hidden">Docs</span>
+        </a>
+      )}
     </div>
   );
 }

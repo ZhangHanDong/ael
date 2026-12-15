@@ -18,9 +18,11 @@
   <a href="#example">Example</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#trust-model">Trust model</a> ·
-  <a href="https://ael.sh/docs">Docs</a> ·
-  <a href="https://ael.sh/w/sqlite">Workbench</a>
+  <a href="https://zhanghandong.github.io/ael/docs/">Evidence × Coverage</a> ·
+  <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self/check">Workbench</a>
 </p>
+
+This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Trace a claim to its checks, replay a run and see which obligations are still open. [Explore the self-check](https://zhanghandong.github.io/ael/docs/#experiment) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/) · [中文导读](https://zhanghandong.github.io/ael/docs/zh/)
 
 <a id="live-examples"></a>
 
@@ -32,19 +34,19 @@
 <table>
   <tr>
     <td align="center" width="25%">
-      <h3><a href="https://ael.sh/w/sqlite">SQLite ↗</a></h3>
+      <h3><a href="https://zhanghandong.github.io/ael/?__ael_route=w/sqlite">SQLite ↗</a></h3>
       <a href="https://github.com/0xff-ai/ael-examples/tree/main/sqlite/.ael">spec</a><br><br>
     </td>
     <td align="center" width="25%">
-      <h3><a href="https://ael.sh/w/redis">Redis ↗</a></h3>
+      <h3><a href="https://zhanghandong.github.io/ael/?__ael_route=w/redis">Redis ↗</a></h3>
       <a href="https://github.com/0xff-ai/ael-examples/tree/main/redis/.ael">spec</a><br><br>
     </td>
     <td align="center" width="25%">
-      <h3><a href="https://ael.sh/w/tokio">Tokio ↗</a></h3>
-      <a href="https://github.com/0xff-ai/ael-examples/tree/main/tokio/.ael">spec</a> · <a href="ui/scripts/showcase/tokio/README.md">verify locally</a><br><br>
+      <h3><a href="https://zhanghandong.github.io/ael/?__ael_route=w/tokio">Tokio ↗</a></h3>
+      <a href="ui/scripts/showcase/tokio/overlay.patch">spec patch</a> · <a href="ui/scripts/showcase/tokio/README.md">verify locally</a><br><br>
     </td>
     <td align="center" width="25%">
-      <h3><a href="https://ael.sh/w/preact">Preact ↗</a></h3>
+      <h3><a href="https://zhanghandong.github.io/ael/?__ael_route=w/preact">Preact ↗</a></h3>
       <a href="https://github.com/0xff-ai/ael-examples/tree/main/preact/.ael">spec</a><br><br>
     </td>
   </tr>
@@ -64,7 +66,7 @@ AEL is versioned alongside the code itself, living under `.ael/`. You can think 
 Run `mise run assurance` on a reviewed checkout to audit AEL's own plan against its [intent checklist](scripts/assurance/expectations.json), collect evidence including browser checks and replay every declared scope. For independent delivery approval, `mise run assurance-gate` requires two external signatures. [How the self-check works](scripts/assurance/README.md).
 
 <p>
-  <a href="https://ael.sh/w/self">
+  <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/workbench-dark.png">
       <source media="(prefers-color-scheme: light)" srcset="assets/workbench-light.png">
@@ -77,10 +79,20 @@ Run `mise run assurance` on a reviewed checkout to audit AEL's own plan against 
 
 <a id="install"></a>
 
-1. **Install AEL** (macOS and Linux) and run `ael setup` inside any Git repository:
+1. **Build this fork** on macOS or Linux with Rust and Bun. The pinned versions are in `rust-toolchain.toml` and `mise.toml`. From a fresh checkout, run the following commands.
 
    ```sh
-   npm install -g @0xff-ai/ael
+   git clone https://github.com/ZhangHanDong/ael.git
+   cd ael
+   bun install --cwd ui --frozen-lockfile
+   bun run --cwd ui build
+   cargo install --locked --path crates/ael-cli
+   ael doc assurance
+   ```
+
+   To initialize another Git repository, run the next command from that repository.
+
+   ```sh
    ael setup
    ```
 
@@ -105,23 +117,9 @@ Run `ael skill list` anywhere. Use `ael skill show init` for the first meaningfu
 Preview with `ael skill install --dry-run` or `ael skill uninstall --dry-run`. Installation retires an unchanged legacy `ael` skill only after all three replacements are in place. Uninstall removes unchanged AEL-managed project copies from both directories. Edited and externally managed files stay in place. Run `ael doctor` to find conflicts or a legacy global Claude skill that needs manual review.
 
 <details>
-<summary>Other install methods (shell script, build from source, manual setup)</summary>
+<summary>Upstream distribution and manual setup</summary>
 
-**Shell installer:**
-
-```sh
-curl -fsSL https://ael.sh | sh
-```
-
-**Externally managed agent skills:** `npx skills add 0xff-ai/ael`
-
-**From source** (requires Rust 1.95+ and [Bun](https://bun.sh) for the embedded Workbench UI):
-
-```sh
-git clone https://github.com/0xff-ai/ael.git && cd ael
-bun install --cwd ui && bun run --cwd ui build
-cargo install --path crates/ael-cli
-```
+The npm package `@0xff-ai/ael` and the installer at [ael.sh](https://ael.sh) follow upstream releases. Build this fork for the features described above. The fork's CLI embeds its [three agent skills](skills/).
 
 **Manual setup:** run `ael doc onboarding` for the manual workflow and `ael doc authoring` for risk tiers and entity sizing.
 
@@ -129,7 +127,7 @@ cargo install --path crates/ael-cli
 
 ## Example
 
-A minimal slice from [Redis's spec](https://ael.sh/w/redis) in `.ael/system.k` keeps the `ae` event loop strictly below the networking layer and records why:
+A minimal slice from [Redis's spec](https://zhanghandong.github.io/ael/?__ael_route=w/redis) in `.ael/system.k` keeps the `ae` event loop strictly below the networking layer and records why:
 
 ```kcl
 import ael
@@ -291,7 +289,8 @@ Run `ael doc languages` for per-language import resolution and anchor rules.
 ## Documentation
 
 - **Built-in CLI docs:** run `ael doc` for guides and full schema, rule, command, and language references.
-- **Web docs:** [ael.sh/docs](https://ael.sh/docs) (same pages, searchable).
+- [Fork handbook and command reference](https://zhanghandong.github.io/ael/docs/) generated from the CLI, with [a guide to evidence](handbook/assurance.md) and [the self-verification plan](scripts/assurance/README.md).
+- [Upstream documentation](https://ael.sh/docs) for the upstream release.
 - **Example specs:** [0xff-ai/ael-examples](https://github.com/0xff-ai/ael-examples).
 
 ## License

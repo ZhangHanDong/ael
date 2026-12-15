@@ -19,7 +19,10 @@ jobs:
     name: Build and test
     env:
       AEL_NO_DAEMON: "1"
-    runs-on: instabox-medium
+      # Keep Cargo's build and test artifacts within a hosted runner's disk budget.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    runs-on: ${{ github.repository == '0xff-ai/ael' && 'instabox-medium' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

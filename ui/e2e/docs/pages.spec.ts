@@ -1,0 +1,126 @@
+import { expect, test } from '@playwright/test';
+
+test('the Workbench links to scoped results, docs, and the three embedded skills', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await page.getByRole('link', { name: 'Evidence × Coverage docs' }).click();
+  await expect(page).toHaveURL(/\/ael\/docs\/$/);
+  const experiment = page.getByRole('region', { name: 'Archived self-verification experiment' });
+  for (const [name, supported, gaps] of [
+    ['Collected', 112, 0],
+    ['Plan only', 0, 29],
+    ['Fault injected', 111, 0],
+  ] as const) {
+    const run = experiment.getByRole('button', { name });
+    await run.click();
+    await expect(run).toHaveAttribute('aria-pressed', 'true');
+    const sample = experiment.locator('[data-sample]:visible');
+    await expect(sample.locator('.score')).toContainText(`${supported} / 112`);
+    await expect(sample).toContainText(`${gaps} critical gaps`);
+    await expect(sample.locator('.ok')).toHaveCount(supported);
+    await expect(sample.locator('.outcome')).toHaveText(
+      supported === 112 ? 'Complete' : 'Incomplete',
+    );
+  }
+  await page.getByRole('link', { name: 'Skills', exact: true }).click();
+  for (const name of ['init', 'edit', 'code']) {
+    const skill = page.getByRole('article').getByRole('link', { name: `ael-${name}`, exact: true });
+    await skill.click();
+    await expect(page.getByRole('article')).toContainText(`ael skill show ${name}`);
+    await page.goBack();
+  }
+  await page.keyboard.press('/');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill('ael check assurance gate');
+  await dialog.getByRole('link', { name: 'Commands / ael check assurance gate' }).first().click();
+  await expect(page).toHaveURL(/\/ael\/docs\/commands\/#ael-check-assurance-gate$/);
+  await expect(page.locator('#ael-check-assurance-gate')).toBeInViewport();
+});
+
+test('every handbook page is readable at 360px and every internal link resolves', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 820 });
+  await page.goto('./docs/');
+  const links = await page
+    .locator('.directory a')
+    .evaluateAll((items) => items.map((a) => a.getAttribute('href')));
+  expect(links).toEqual(
+    expect.arrayContaining(['assurance/', 'zh/', 'skills/', 'tokio/', 'self-check/']),
+  );
+  const known = new Map<string, Set<string>>();
+  const targets = new Set<string>();
+  const start = page.url();
+  for (const link of ['', ...links]) {
+    if (link === null) throw new Error('Missing URL');
+    const response = await page.goto(new URL(link, start).href);
+    expect(response?.ok()).toBe(true);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const state = await page.evaluate(async () => {
+      await document.fonts.ready;
+      return {
+        width: document.documentElement.scrollWidth,
+        ids: Array.from(document.querySelectorAll('[id]'), (el) => el.id),
+        urls: Array.from(document.links, (a) => a.href).filter((url) =>
+          url.startsWith(location.origin),
+        ),
+      };
+    });
+    expect(state.width, link).toBeLessThanOrEqual(360);
+    expect(state.ids).not.toContain('');
+    expect(new Set(state.ids).size, link).toBe(state.ids.length);
+    known.set(page.url(), new Set(state.ids));
+    for (const url of state.urls) if (url.startsWith(start)) targets.add(url);
+  }
+  for (const href of targets) {
+    const url = new URL(href);
+    const anchor = decodeURIComponent(url.hash.slice(1));
+    url.hash = '';
+    if (!url.pathname.endsWith('/')) {
+      expect((await page.request.get(href)).ok(), href).toBe(true);
+      continue;
+    }
+    expect(known.has(url.href), href).toBe(true);
+    if (anchor) expect(known.get(url.href)?.has(anchor), href).toBe(true);
+  }
+});
+
+test('a Tokio selection survives both responsive layouts and stays local to the report', async ({
+  page,
+}) => {
+  await page.goto('./docs/tokio/');
+  await page.getByRole('link', { name: 'Open Tokio in the Workbench' }).click();
+  const area = page.getByRole('region', { name: 'Evidence × Coverage' });
+  await expect(area).toContainText('Declared plan');
+  await area.getByText('Claim matrix', { exact: true }).click();
+  await area.getByRole('button', { name: 'All', exact: true }).click();
+  const key = 'operation.fs::file_write';
+  const field = area.getByRole('searchbox');
+  await field.pressSequentially(key);
+  await expect(field).toHaveValue(key);
+  const row = area.locator('summary').filter({ hasText: key });
+  await row.click();
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 860 });
+    if (width === 1440)
+      await expect(page.getByRole('navigation', { name: 'Explorer' })).toBeVisible();
+    else await expect(page.getByRole('button', { name: 'Open explorer' })).toBeVisible();
+    await expect(area.getByRole('button', { name: 'All', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(field).toHaveValue(key);
+    await expect(row).toBeVisible();
+    await expect(area.getByRole('link').first()).toBeVisible();
+    await expect(area).toContainText('cancel_pending_write');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+  await page.goto('./w/self/check');
+  await expect(area).toContainText('Declared plan');
+  await expect(area.getByRole('searchbox')).not.toBeVisible();
+  await area.getByText('Claim matrix', { exact: true }).click();
+  await expect(area.getByRole('searchbox')).toHaveValue('');
+});
