@@ -15,14 +15,14 @@ Tokio 示例原有的两个测试检查延迟报错和写入顺序。它们都�
 | 单次 `write` 在 `Pending` 时取消                   | 刷新后只看到上一次的 `OLD`。重试一次，得到 `OLDNEW`。 |
 | `write_all` 已经写入一段数据，下一次写入等待时取消 | 已接受的 16 KiB 前缀仍在文件中。                      |
 
-[查看 Tokio 案例和复现命令](../tokio/)或[打开 Tokio 工作台](../../?__ael_route=w/tokio/check)。这四项检查只支持 `operation.fs::file_write` 的四个范围。归档运行中，整个 Tokio 示例还有 20 个关键缺口。
+[查看 Tokio 案例和复现命令](../tokio/)或[打开 Tokio 工作台](../../?__ael_route=w/tokio/assurance)。这四项检查只支持 `operation.fs::file_write` 的四个范围。归档运行中，整个 Tokio 示例还有 20 个关键缺口。
 
 ## 怎样读工作台
 
-进入 [AEL 自检](../../?__ael_route=w/self/check) 的 **Health check** 页面，找到 **Evidence × Coverage**。
+打开[工作台的证据矩阵](../../?__ael_route=w/self/assurance)，或在 **System map** 旁选择 **Evidence × Coverage**。**Health check** 仍保留可展开的矩阵。
 
 1. **Declared plan** 显示当前规范声明了哪些义务。只加载规范时，支持范围是零。这里还没有读入任何运行证据。
-2. 展开 **Claim matrix**，选择 **Critical gaps** 查看关键缺口。搜索 `scoped_evidence_gate`，可追溯到主张、适用范围、验证器和判断依据。
+2. 在 **Claim matrix** 中选择 **Critical gaps** 查看关键缺口。搜索 `scoped_evidence_gate`，可追溯到主张、适用范围、验证器和判断依据。
 3. **Open snapshot** 可以读取自己采集的 `report.json`。文件由当前浏览器解析。**Imported snapshot** 表示导入的快照。它可能来自声明相同但代码不同的版本。
 4. 使用 `ael assurance verify` 在目标检出目录回放原始记录。正式验收还应使用 `ael assurance gate` 校验独立的签名、可信策略和经审阅的计划。
 

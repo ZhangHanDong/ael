@@ -93,7 +93,8 @@ test('a Tokio selection survives both responsive layouts and stays local to the 
   await page.getByRole('link', { name: 'Open Tokio in the Workbench' }).click();
   const area = page.getByRole('region', { name: 'Evidence × Coverage' });
   await expect(area).toContainText('Declared plan');
-  await area.getByText('Claim matrix', { exact: true }).click();
+  await expect(page).toHaveURL(/\/ael\/w\/tokio\/assurance(?:\?|$)/);
+  await expect(area.getByRole('searchbox')).toBeVisible();
   await area.getByRole('button', { name: 'All', exact: true }).click();
   const key = 'operation.fs::file_write';
   const field = area.getByRole('searchbox');
@@ -123,4 +124,78 @@ test('a Tokio selection survives both responsive layouts and stays local to the 
   await expect(area.getByRole('searchbox')).not.toBeVisible();
   await area.getByText('Claim matrix', { exact: true }).click();
   await expect(area.getByRole('searchbox')).toHaveValue('');
+});
+
+test('a pending workspace switch restores the graph and its panes', async ({ page }) => {
+  const workspace = page.getByRole('combobox', { name: 'Workspace' });
+  const dock = page.getByRole('complementary', { name: '.ael spec' });
+  const graph = page.getByTestId('graph');
+  await page.goto('./');
+  await expect(graph).toBeVisible();
+  await dock.getByRole('button', { name: 'Close .ael pane' }).click();
+  await expect(dock).toBeHidden();
+
+  // Hold the graph until the router hides the old workspace, even on localhost.
+  const gate = Promise.withResolvers<void>();
+  await page.route('**/demo-data/w/redis/graph.json', async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await workspace.click();
+    await page.getByRole('option', { name: 'redis', exact: true }).click();
+    await expect(workspace).toBeHidden();
+  } finally {
+    gate.resolve();
+  }
+  await expect(workspace).toHaveText('redis');
+  await expect(graph.locator('[data-atlas-key="component.persistence"]')).toBeVisible();
+  await expect(dock).toBeVisible();
+  await dock.getByRole('button', { name: 'Close .ael pane' }).click();
+  await expect(dock).toBeHidden();
+  // Closing the dock adds a history entry. Back restores the open dock first.
+  await page.goBack();
+  await expect(dock).toBeVisible();
+  await page.goBack();
+  await expect(workspace).toHaveText('self');
+  await expect(graph).toBeVisible();
+  await expect(dock).toBeHidden();
+});
+
+test('Evidence × Coverage opens the workspace matrix directly on desktop and mobile', async ({
+  page,
+}) => {
+  const tabs = page.getByRole('navigation', { name: 'Perspectives' });
+  const evidence = tabs.getByRole('link', { name: 'Evidence × Coverage', exact: true });
+  const panel = page.getByRole('region', { name: 'Evidence × Coverage' });
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto('./');
+    await expect(evidence).toBeInViewport({ ratio: 0.98 });
+    await evidence.click();
+    await expect(page).toHaveURL(/\/ael\/w\/self\/assurance(?:\?|$)/);
+    await expect(evidence).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('heading', { name: 'Evidence × Coverage' })).toBeVisible();
+    await expect(panel.getByRole('searchbox')).toBeVisible();
+    await expect(panel).toContainText('80 claims');
+    await expect(panel).toContainText('0 observations');
+    await expect(panel).toContainText('29 critical gaps');
+    await panel.getByRole('button', { name: 'All', exact: true }).click();
+    await expect(panel.locator('details details')).toHaveCount(80);
+    await panel.getByRole('searchbox').fill('scoped_evidence_gate');
+    await expect(panel.locator('details details')).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await tabs.getByRole('link', { name: 'Health check' }).click();
+    await expect(page).toHaveURL(/\/ael\/w\/self\/check(?:\?|$)/);
+    await expect(panel).toContainText('Declared plan');
+    await expect(panel.getByRole('searchbox')).toBeHidden();
+  }
+
+  await page.goto('./?__ael_route=w/preact/assurance');
+  await expect(page.getByRole('link', { name: 'Review findings' })).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole('link', { name: 'Review findings' }).click();
+  await expect(page).toHaveURL(/\/ael\/w\/preact\/check(?:\?|$)/);
 });

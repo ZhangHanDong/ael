@@ -124,6 +124,7 @@ function useSubject(ws: string, search: ShellSearch, extraIds: ReadonlySet<strin
     return { kind: 'entity', key: params.key };
   if (rest.startsWith('/file/')) return { kind: 'file', path: params._splat ?? '' };
   if (rest === '/change') return { kind: 'change' };
+  if (rest === '/assurance') return { kind: 'assurance' };
   if (rest === '/check') return { kind: 'check' };
   return {
     kind: 'system',
@@ -440,6 +441,9 @@ export function Shell({ ws, search }: { ws: string; search: ShellSearch }) {
                 workspace
               ) : (
                 <Allotment
+                  // A suspended split view loses its DOM panes. Start a fresh one when
+                  // the next workspace arrives so it cannot reuse disposed pane indices.
+                  key={ws}
                   proportionalLayout={false}
                   onDragEnd={(sizes) => {
                     const width = (sizes[0] ?? 0) - SIDEMAP;

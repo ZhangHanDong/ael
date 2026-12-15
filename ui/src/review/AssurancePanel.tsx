@@ -154,11 +154,11 @@ interface MatrixView {
   expanded: string[];
 }
 
-function initialView(report: AssuranceReport): MatrixView {
+function initialView(report: AssuranceReport, standalone: boolean): MatrixView {
   return {
     filter: report.coverage.critical_gaps > 0 ? 'Critical gaps' : 'All',
     query: '',
-    open: false,
+    open: standalone,
     expanded: [],
   };
 }
@@ -238,13 +238,21 @@ interface Inspection {
   view: MatrixView;
 }
 
-export function AssurancePanel({ ws, current }: { ws: string; current: AssuranceReport }) {
+export function AssurancePanel({
+  ws,
+  current,
+  standalone = false,
+}: {
+  ws: string;
+  current: AssuranceReport;
+  standalone?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   // The two responsive layouts remount the route. Keep the reader's place with the
   // file across that swap, and discard both on navigation or a revision change.
   const client = useQueryClient();
-  const queryKey = ['local-assurance-snapshot', ws, current.revision];
-  const initial = (): Inspection => ({ snapshot: null, view: initialView(current) });
+  const queryKey = ['local-assurance-snapshot', ws, current.revision, standalone];
+  const initial = (): Inspection => ({ snapshot: null, view: initialView(current, standalone) });
   const { data: inspection = initial() } = useQuery<Inspection>({
     queryKey,
     queryFn: skipToken,
@@ -254,7 +262,7 @@ export function AssurancePanel({ ws, current }: { ws: string; current: Assurance
   const setSnapshot = (value: AssuranceReport | null) =>
     client.setQueryData<Inspection>(queryKey, {
       snapshot: value,
-      view: initialView(value ?? current),
+      view: initialView(value ?? current, standalone),
     });
   const update = (next: Partial<MatrixView>) =>
     client.setQueryData<Inspection>(queryKey, (old = initial()) => ({
@@ -284,7 +292,15 @@ export function AssurancePanel({ ws, current }: { ws: string; current: Assurance
       className="flex min-w-0 flex-col gap-3 border-y border-resting py-4 [overflow-wrap:anywhere]"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <CapsLabel>Evidence × Coverage</CapsLabel>
+        {standalone ? (
+          <span className="t-label tabular-nums">
+            {c.claims} {c.claims === 1 ? 'claim' : 'claims'} &nbsp; / &nbsp;
+            {report.observations.length}{' '}
+            {report.observations.length === 1 ? 'observation' : 'observations'}
+          </span>
+        ) : (
+          <CapsLabel>Evidence × Coverage</CapsLabel>
+        )}
         <input
           ref={input}
           type="file"
@@ -330,6 +346,26 @@ export function AssurancePanel({ ws, current }: { ws: string; current: Assurance
         </span>
         {snapshot && <span>{report.passed ? 'Reported pass' : 'Reported failure'}</span>}
       </div>
+      {standalone && (
+        <p className="t-body text-secondary">
+          {snapshot ? (
+            <>
+              This file describes a saved run. Use <code>ael assurance verify</code> to check the
+              evidence against your checkout.
+            </>
+          ) : c.scopes === 0 ? (
+            <>
+              This model names claims without declaring verification scopes. Open a claim to read
+              its statement.
+            </>
+          ) : (
+            <>
+              The plan lists what to verify. Open a local <code>report.json</code> to see which
+              scopes the observations support. The file stays in your browser.
+            </>
+          )}
+        </p>
+      )}
       <div className="flex flex-col gap-1.5">
         <div className="t-label flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
           {c.scopes ? (

@@ -165,7 +165,7 @@ function renderDoc(slug, index) {
   }
   const intro =
     slug === 'tokio'
-      ? '<a class="textlink" href="../../?__ael_route=w/tokio/check">Open Tokio in the Workbench ↗</a>'
+      ? '<a class="textlink" href="../../?__ael_route=w/tokio/assurance">Open Tokio in the Workbench ↗</a>'
       : '';
   const article = html.replace(/<table>[\s\S]*?<\/table>/g, tableForNarrowScreens);
   const body = `<main class="reader" id="content">

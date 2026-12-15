@@ -19,10 +19,10 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#trust-model">Trust model</a> ·
   <a href="https://zhanghandong.github.io/ael/docs/">Evidence × Coverage</a> ·
-  <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self/check">Workbench</a>
+  <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance">Workbench</a>
 </p>
 
-This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Trace a claim to its checks, replay a run and see which obligations are still open. [Explore the self-check](https://zhanghandong.github.io/ael/docs/#experiment) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/) · [中文导读](https://zhanghandong.github.io/ael/docs/zh/)
+This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Trace a claim to its checks, replay a run and see which obligations are still open. [Open the claim matrix](https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance) · [Explore the self-check](https://zhanghandong.github.io/ael/docs/#experiment) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/) · [中文导读](https://zhanghandong.github.io/ael/docs/zh/)
 
 <a id="live-examples"></a>
 

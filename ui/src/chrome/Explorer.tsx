@@ -31,6 +31,7 @@ export type Subject =
   | { kind: 'entity'; key: string }
   | { kind: 'file'; path: string }
   | { kind: 'change' }
+  | { kind: 'assurance' }
   | { kind: 'check' };
 
 /** Where a row takes the reader: the System Map's selection, the `.ael` source, or the document's passage. */

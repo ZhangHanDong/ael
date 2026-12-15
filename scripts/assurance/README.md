@@ -27,7 +27,7 @@ target/debug/ael assurance impact --from "$run" --plan scripts/assurance/plan.js
 target/debug/ael assurance history .cache/assurance
 ```
 
-Open `report.json` in the Workbench's **Health check** page under **Evidence × Coverage**. The declared plan stays separate from imported snapshots. A local snapshot may describe another revision with the same declarations. The UI checks consistency. Use CLI replay to verify artifact hashes, checked inputs and any required signatures.
+Select **Evidence × Coverage** beside **System map** in the Workbench. Choose **Open snapshot** and select `report.json`. The same panel is available in **Health check**. The declared plan stays separate from imported snapshots. A local snapshot may describe another revision with the same declarations. The UI checks consistency. Use CLI replay to verify artifact hashes, checked inputs and any required signatures.
 
 - `before.json` contains declarations with no observations. All critical obligations lack support at that point.
 - `plan.json` selects named tests. Each task must match the corresponding verifier and method in the spec.

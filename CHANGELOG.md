@@ -33,10 +33,12 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - [Evidence × Coverage](handbook/assurance.md) connects claims to scoped checks. Use `ael assurance` to audit the plan, collect or reuse results, replay evidence and require independent signatures. [d12e774](https://github.com/ZhangHanDong/ael/commit/d12e774)
-- In the Workbench, open **Health check** to search the claim matrix and compare a local report with the declared plan. [d12e774](https://github.com/ZhangHanDong/ael/commit/d12e774)
+- Open **Evidence × Coverage** in the Workbench to search claims and compare a local report with the declared plan. **Health check** also includes the matrix.
 
 ### Fixed
 
+- Switching workspaces after a slow graph load restores the split panes.
+- Linux runners can invoke the collecting AEL binary even when a build replaces its original path.
 - The [Tokio showcase](ui/scripts/showcase/tokio/README.md) distinguishes cancelling a pending `write` from cancelling a partially accepted `write_all`. [d12e774](https://github.com/ZhangHanDong/ael/commit/d12e774)
 
 ### Changed

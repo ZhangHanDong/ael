@@ -6,6 +6,7 @@
 //   /w/$ws/file/<path>     a file's edit contract and source
 //   /w/$ws/change          a change's review dossier (`ael diff`)
 //   /w/$ws/check           the check (`ael check`)
+//   /w/$ws/assurance       scoped claims and verification evidence
 import type { QueryClient } from '@tanstack/react-query';
 import {
   createRootRouteWithContext,
@@ -31,6 +32,7 @@ import {
   WorkspaceError,
   WorkspacePending,
 } from './states';
+import { AssuranceSubject } from './subjects/Assurance';
 import { ChangeSubject } from './subjects/Change';
 import { CheckSubject } from './subjects/Check';
 import { EntitySubject } from './subjects/Entity';
@@ -128,6 +130,16 @@ const changeRoute = createRoute({
   },
 });
 
+const assuranceRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: 'assurance',
+  pendingComponent: PagePending,
+  errorComponent: PageError,
+  component: function Assurance() {
+    return <AssuranceSubject ws={assuranceRoute.useParams().ws} />;
+  },
+});
+
 const checkRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: 'check',
@@ -177,7 +189,14 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   githubRepoRoute,
   githubRepoRefRoute,
-  shellRoute.addChildren([systemRoute, entityRoute, fileRoute, changeRoute, checkRoute]),
+  shellRoute.addChildren([
+    systemRoute,
+    entityRoute,
+    fileRoute,
+    changeRoute,
+    checkRoute,
+    assuranceRoute,
+  ]),
 ]);
 
 export function createWorkbenchRouter(options?: {

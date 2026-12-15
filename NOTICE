@@ -56,7 +56,9 @@ and ui/scripts/site/ with browser tests in ui/e2e/docs/.
     ui/src/ael/schemas.generated.json
     ui/src/ael/wasm.test.ts
     ui/src/app/Shell.tsx
+    ui/src/app/router.tsx
     ui/src/app/subjects/Check.tsx
+    ui/src/chrome/Explorer.tsx
     ui/src/chrome/Perspectives.tsx
     ui/src/chrome/TopBar.tsx
     ui/src/review/index.ts

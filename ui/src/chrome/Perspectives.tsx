@@ -48,7 +48,9 @@ export function Perspectives({
     const el = row.current;
     const current = el?.querySelector<HTMLElement>('[aria-current]');
     if (el === null || current === null || current === undefined) return;
-    if (current.offsetLeft + current.offsetWidth > el.clientWidth + el.scrollLeft) {
+    if (current.offsetLeft < el.scrollLeft) {
+      el.scrollLeft = current.offsetLeft - 16;
+    } else if (current.offsetLeft + current.offsetWidth > el.clientWidth + el.scrollLeft) {
       el.scrollLeft = current.offsetLeft + current.offsetWidth - el.clientWidth + 16;
     }
   });
@@ -86,6 +88,19 @@ export function Perspectives({
             className={className}
           >
             System map
+          </Link>
+        ))}
+        {item('Evidence × Coverage', subject.kind === 'assurance', (className) => (
+          <Link
+            activeOptions={EXACT}
+            to="/w/$ws/assurance"
+            params={{ ws }}
+            search={keep}
+            aria-current={subject.kind === 'assurance' ? 'page' : undefined}
+            aria-label="Evidence × Coverage"
+            className={className}
+          >
+            Evidence × Coverage
           </Link>
         ))}
         {item('Overview', system('overview'), (className) => (
@@ -208,8 +223,7 @@ export function Perspectives({
           aria-label="Evidence × Coverage docs"
         >
           <BookOpenIcon size={15} aria-hidden />
-          <span className="hidden sm:inline">Evidence × Coverage</span>
-          <span className="sm:hidden">Docs</span>
+          Docs
         </a>
       )}
     </div>

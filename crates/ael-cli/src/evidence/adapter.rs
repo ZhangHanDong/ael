@@ -1,7 +1,7 @@
 //! Explicit local runners. No command or shell fragment comes from a KCL file.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use ael_model::assurance::EvidenceResult;
@@ -11,6 +11,20 @@ use serde_json::{Value, json};
 
 use super::advanced;
 use super::plan::local_input;
+
+fn collector_executable() -> std::io::Result<PathBuf> {
+    // A Cargo runner may relink target/debug/ael during collection. Linux then
+    // appends " (deleted)" to current_exe(). The collector's proc link still
+    // addresses the running binary for the lifetime of every child process.
+    #[cfg(target_os = "linux")]
+    {
+        let running = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
+        if running.is_file() {
+            return Ok(running);
+        }
+    }
+    std::env::current_exe()
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -366,7 +380,7 @@ impl Runner {
             .env("AEL_NO_DAEMON", "1")
             .env("CARGO_TERM_COLOR", "never")
             .env_remove("FORCE_COLOR")
-            .env("AEL_BIN", std::env::current_exe()?);
+            .env("AEL_BIN", collector_executable()?);
         advanced::configure(self, &mut command, scratch.path());
         let result = command.output();
         Ok(match result {
