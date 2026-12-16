@@ -127,15 +127,19 @@ On builds with skill management, run `ael skill list` anywhere. Use `ael skill s
 Review changes with `ael skill install --dry-run` or `ael skill uninstall --dry-run`. Installation retires an unchanged legacy `ael` skill only after all four replacements are in place. Uninstall removes only unchanged AEL-managed project copies. Edited and externally managed files stay in place. Run `ael doctor` to find conflicts or a legacy global Claude skill that needs manual review.
 
 <details>
-<summary>Upstream distribution and manual setup</summary>
+<summary>Install upstream AEL with the shell installer, Homebrew or Docker</summary>
 
-For upstream installation options and [npm distribution updates](https://github.com/0xff-ai/ael/discussions/113), see [ael.sh](https://ael.sh) and the upstream repository. For this fork's [bundled skills](skills/), use the CLI built from this checkout.
+These commands install or run [upstream AEL](https://github.com/0xff-ai/ael). To use Evidence × Coverage, the delivery report and this fork's [bundled skills](skills/), build this fork using the [quick start](#install) above.
 
-The upstream container `ghcr.io/0xff-ai/ael` runs on Linux amd64 and arm64. Mount only trusted repositories. The image disables the daemon and accepts Git repositories owned by any user.
+| Shell installer | [Homebrew](https://github.com/0xff-ai/homebrew-tap) | Docker |
+| --- | --- | --- |
+| `curl -fsSL https://ael.sh \| sh` | `brew install 0xff-ai/tap/ael` | `docker run --rm ghcr.io/0xff-ai/ael --version` |
 
-**Externally managed agent skills:** `npx skills add 0xff-ai/ael`
+On Windows, download `ael-x86_64-pc-windows-msvc.zip` from [upstream releases](https://github.com/0xff-ai/ael/releases).
 
-**From source** (requires Rust 1.95+ and [Bun](https://bun.sh) for the embedded Workbench UI):
+The Docker image supports Linux on amd64 and arm64. Use `ghcr.io/0xff-ai/ael` for the latest stable release and `ghcr.io/0xff-ai/ael:next` for pre-releases. Mount only trusted repositories. The image disables the daemon and accepts Git repositories owned by any user.
+
+**Build upstream AEL from source** (requires Rust 1.95+ and [Bun](https://bun.sh) for the embedded Workbench UI):
 
 ```sh
 git clone https://github.com/0xff-ai/ael.git && cd ael
