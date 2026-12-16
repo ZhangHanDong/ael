@@ -6,7 +6,7 @@ From a trusted, reviewed checkout with the pinned tools installed, run
 mise run assurance
 ```
 
-The task checks the spec and bindings, audits the plan, fetches locked host dependencies, builds the release WASI compiler, installs the pinned Chromium shell, then collects and replays the plan with `--require-complete`. The first run needs the Rust target and the OS libraries required by Chromium. The verification fixtures also use Git, a Unix shell with `mkfifo`, and OpenSSH's `ssh-keygen`. They create disposable signing keys. The collection itself carries no independent endorsement.
+The task builds the Workbench before compiling the CLI so each Cargo test can reuse the embedded assets. It checks the spec and bindings, audits the plan, fetches locked host dependencies, builds the release WASI compiler, installs the pinned Chromium shell, then collects and replays the plan with `--require-complete`. The first run needs the Rust target and the OS libraries required by Chromium. The verification fixtures also use Git, a Unix shell with `mkfifo`, and OpenSSH's `ssh-keygen`. They create disposable signing keys. The collection itself carries no independent endorsement.
 
 ## Read a delivery report
 

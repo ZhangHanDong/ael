@@ -12,7 +12,8 @@ const prior = '5ca8db2c71d67d674e399fab149f7f65ab4f258c';
 const upstream = '0ee06248112b6f8848597217abcb0786a64885ff';
 const merge = '0fc205050705caf771fca9d99156bc926d85371b';
 const registered = '3db2e1ec2f3422ba081d9c58234d2d33eefc2250';
-const migrated = '232f73e2311fa0d41024fd9ed91b8d3e77ddc47a';
+const corrected = '232f73e2311fa0d41024fd9ed91b8d3e77ddc47a';
+const migrated = '1b0260535c64dd850d326a1fa299cc6ed62bf987';
 const { values } = parseArgs({
   options: {
     base: { type: 'string' },
@@ -28,7 +29,8 @@ const git = (...args) => execFileSync('git', args, options).trim();
 const parents = (sha) => git('show', '-s', '--format=%P', sha).split(' ');
 assert.deepEqual(parents(merge), [prior, upstream]);
 assert.deepEqual(parents(registered), [merge]);
-git('merge-base', '--is-ancestor', registered, migrated);
+git('merge-base', '--is-ancestor', registered, corrected);
+git('merge-base', '--is-ancestor', corrected, migrated);
 git('merge-base', '--is-ancestor', migrated, 'HEAD');
 
 function snapshot(revision, binary) {
@@ -63,7 +65,7 @@ const next = snapshot(migrated, values.current);
 // After introducing the new history obligation we found that its rstest parent
 // selects zero cases. The replacement must run both concrete filename cases.
 const correction = JSON.parse(execFileSync(realpathSync(values.current), [
-  'diff', '--base', registered, migrated, '--json',
+  'diff', '--base', registered, corrected, '--json',
 ], options));
 assert.deepEqual(correction.breaking_changes, [{
   kind: 'field_changed',
@@ -71,6 +73,32 @@ assert.deepEqual(correction.breaking_changes, [{
   field: 'impl.obligations',
 }]);
 assert.deepEqual(correction.drift_findings, []);
+
+// Workbench owns the views that call its navigation API. The reader still parses
+// snapshots. Check the transfer in both directions and retain the rerun requests.
+const ownership = JSON.parse(execFileSync(realpathSync(values.current), [
+  'diff', '--base', corrected, migrated, '--json',
+], options));
+assert.deepEqual(ownership.breaking_changes, [{
+  kind: 'field_changed',
+  key: { kind: 'component', id: 'reader' },
+  field: 'impl.owns',
+}]);
+assert.equal(ownership.changes.length, 2);
+for (const name of ['reader', 'workbench']) {
+  const change = ownership.changes.find(({ key }) => key.kind === 'component' && key.id === name);
+  assert.equal(change.fields.length, 1);
+  const [{ field, before, after }] = change.fields;
+  assert.equal(field, 'impl.owns');
+  const [without, withViews] = name === 'reader' ? [after, before] : [before, after];
+  assert.deepEqual([...without, 'ui/src/delivery/**'].sort(), withViews.toSorted());
+}
+const rerun = ['lazy_wasm_worker_loading', 'selection_survives_navigation', 'strict_zod_schema_parity'];
+assert.deepEqual(ownership.drift_findings.map(({ rule, entity }) => [rule, entity]),
+  rerun.map(id => ['verify/rerun-required', { kind: 'invariant', id }]));
+for (const id of rerun) {
+  assert.ok(next.checks.some(row => row.claim === 'invariant.' + id), id);
+}
 assert.ok(next.checks.some(row =>
   row.claim === 'operation.ael_engine::explain_history' &&
   row.verifier === 'file:scripts/assurance/history.mjs' &&
@@ -108,7 +136,7 @@ for (const a of old.checklist) {
 }
 
 console.log(JSON.stringify({
-  prior, upstream, merge, registered, migrated, correction,
+  prior, upstream, merge, registered, corrected, migrated, correction, ownership,
   before: old.report, after: next.report,
   preserved: old.checks.length, added: next.checks.length - old.checks.length,
   selections, commitments,

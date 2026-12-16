@@ -36,9 +36,10 @@ run = "bun run scripts/gate.ts"
 [tasks.assurance]
 description = "Audit the self-spec, build WASI, collect and replay every declared case"
 env = { AEL_NO_DAEMON = "1" }
-depends = ["build-ael", "ui-install"]
+depends = ["ui-build"]
 run = '''
 set -eu
+cargo build --locked --bin ael
 target/debug/ael check --strict
 target/debug/ael vet
 target/debug/ael assurance audit --require-complete --plan scripts/assurance/plan.json --expect scripts/assurance/expectations.json

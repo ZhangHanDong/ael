@@ -109,7 +109,12 @@ jobs:
             > "$RUNNER_TEMP/review/migration.json"
           # The old tree does not parse under v0.3. Only this exact pair of immutable
           # trees has a migration comparison. Diff all subsequent edits as usual.
-          echo "AEL_BASE=232f73e2311fa0d41024fd9ed91b8d3e77ddc47a" >> "$GITHUB_ENV"
+          echo "AEL_BASE=1b0260535c64dd850d326a1fa299cc6ed62bf987" >> "$GITHUB_ENV"
+
+      # The CLI build script tracks ui/dist. A missing directory invalidates every
+      # individual cargo test invocation in the evidence plan.
+      - name: Build the embedded Workbench before CLI verification
+        run: mise run ui-build
 
       - name: Check Rust, scripts and the AEL spec
         env:
