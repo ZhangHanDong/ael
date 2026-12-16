@@ -16,7 +16,7 @@ export function outstanding(report: AssuranceReport, review: Assessment, { phras
     [c.critical_gaps, t('关键缺口', 'Critical gaps')],
     [
       report.claims.reduce((n, item) => n + (item.declared_gaps?.length ?? 0), 0),
-      t('已注明的未覆盖项', 'Declared limits'),
+      t('已知未覆盖项', 'Declared limits'),
     ],
     [c.undeclared_claims, t('未定义验证场景的要求', 'Requirements without cases')],
     [c.stale_records, t('已过期的记录', 'Outdated records')],

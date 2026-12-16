@@ -336,14 +336,13 @@ function Reader({
           {example ? (
             <>
               <strong>
-                {t('历史示例', 'Archived example')} ·{' '}
-                {example === 'ael' ? 'AEL · Linux' : 'Tokio · macOS'}
+                {t('历史示例', 'Archived example')} · {example === 'ael' ? 'AEL' : 'Tokio'} · macOS
               </strong>
               <a
                 className={actionLink}
                 href={
                   example === 'ael'
-                    ? 'https://github.com/ZhangHanDong/ael/actions/runs/49597787539'
+                    ? `https://github.com/ZhangHanDong/ael/commit/${examples.ael.commit}`
                     : `${import.meta.env.BASE_URL}docs/tokio/`
                 }
               >

@@ -6,8 +6,8 @@ import type { Copy } from './words';
 export const examples = {
   ael: {
     ws: 'self',
-    commit: '6ea6679',
-    run: '718ce63962c3c032ce104d5408a6cead0fa3659ef992801ed7341d67bf5807ae',
+    commit: '1b02605',
+    run: 'ba3c7d43cdbcd12f2dd383b29f9e0259a5f4e3002cc948729a5e6f1d5823e056',
   },
   tokio: {
     ws: 'tokio',

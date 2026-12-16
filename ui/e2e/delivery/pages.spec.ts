@@ -13,11 +13,19 @@ test('the Chinese reader opens on demand, follows a case and keeps archived evid
   expect(archives).toHaveLength(0);
   await page.getByRole('button', { name: '查看自检示例' }).click();
   await expect(page.getByText('声明的场景全部通过')).toBeVisible();
-  await expect(page.getByText('历史示例 · AEL · Linux')).toBeVisible();
+  await expect(page.getByText('历史示例 · AEL · macOS')).toBeVisible();
   await expect(page.getByText('任务内场景全部通过 · 9 / 9')).toBeVisible();
-  await expect(page.getByText('112 / 112', { exact: true })).toBeVisible();
+  await expect(page.getByText('127 / 127', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '仍需关注' })).toContainText('28 已知未覆盖项');
   expect(archives).toHaveLength(1);
   const reader = page.getByRole('region', { name: '逐项核对' });
+  await reader.getByRole('button', { name: '待处理', exact: true }).click();
+  await reader
+    .getByRole('button', { name: /已测场景通过，仍有未覆盖项/ })
+    .first()
+    .click();
+  await expect(reader.getByText('尚未覆盖', { exact: true }).first()).toBeVisible();
+  await reader.getByRole('button', { name: '本次任务', exact: true }).click();
   await reader.getByRole('searchbox').fill('少一项关键检查');
   await expect(reader.getByRole('article')).toHaveCount(1);
   await reader.getByText('检查方法与记录', { exact: true }).first().click();

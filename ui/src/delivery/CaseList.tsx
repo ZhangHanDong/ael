@@ -288,12 +288,16 @@ export function CaseList(props: Cases) {
                       ))}
                     <span>
                       {loaded && criticalGap(c) ? t('关键 · ', 'Critical · ') : ''}
-                      {c.declared_gaps?.length ? t('有未覆盖项 · ', 'Has limits · ') : ''}
-                      {!c.obligations.length
-                        ? t('未设场景', 'No cases')
-                        : loaded
-                          ? state[c.status]
-                          : t('待检查', 'Planned')}
+                      {c.declared_gaps?.length && !(loaded && passed)
+                        ? t('有未覆盖项 · ', 'Has limits · ')
+                        : ''}
+                      {loaded && passed && c.declared_gaps?.length
+                        ? t('已测场景通过，仍有未覆盖项', 'Passed with limits')
+                        : !c.obligations.length
+                          ? t('未设场景', 'No cases')
+                          : loaded
+                            ? state[c.status]
+                            : t('待检查', 'Planned')}
                     </span>
                   </span>
                 </button>
