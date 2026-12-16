@@ -22,7 +22,9 @@
   <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance">Workbench</a>
 </p>
 
-This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Trace a claim to its checks, replay a run and see which obligations are still open. [Open the claim matrix](https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance) · [Explore the self-check](https://zhanghandong.github.io/ael/docs/#experiment) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/) · [中文导读](https://zhanghandong.github.io/ael/docs/zh/)
+This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Open the [delivery report](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery), choose **Open self-check example**, then compare the task result with the remaining project risks. Follow a case into the [evidence matrix](https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance) to inspect its checks.
+
+[中文导读](https://zhanghandong.github.io/ael/docs/zh/) · [中文交付报告](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery%23zh) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Self-check experiment](https://zhanghandong.github.io/ael/docs/#experiment) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/)
 
 <a id="live-examples"></a>
 
@@ -98,7 +100,7 @@ Use `ael assurance intent --plan scripts/assurance/plan.json --intents scripts/a
    ael setup
    ```
 
-   `ael setup` scans your repository, initializes `.ael/kcl.mod`, installs the agent skills, summarizes what it found, and prints a ready-to-paste prompt for your coding agent. To run `ael check` automatically, install hooks separately with `ael hook install claude-code` or `ael hook install git-pre-commit`. For Pi, run `ael hook install pi` in the project or `ael hook install pi --global` for all sessions (available from source and in the upcoming rc.2). Pi is opt-in and excluded from `ael hook install all`.
+   `ael setup` scans your repository, initializes `.ael/kcl.mod`, installs the agent skills, summarizes what it found, and prints a ready-to-paste prompt for your coding agent. To run `ael check` automatically, install hooks separately with `ael hook install claude-code` or `ael hook install git-pre-commit`. For Pi, run `ael hook install pi` in the project or `ael hook install pi --global` for all sessions. Pi is opt-in and excluded from `ael hook install all`.
 
 2. **Hand the prompt to your coding agent.** Your agent drafts `.ael/` from the codebase, reconciles it against live imports and Git history (`ael vet`), and checks it (`ael check`).
 
@@ -108,9 +110,11 @@ Use `ael assurance intent --plan scripts/assurance/plan.json --intents scripts/a
    ael serve
    ```
 
-> Hooks invoke `ael` from `PATH`. On **Windows**, download `ael-x86_64-pc-windows-msvc.zip` from [GitHub Releases](https://github.com/0xff-ai/ael/releases).
->
-> [npm distribution is paused](https://github.com/0xff-ai/ael/discussions/113) pending appeal of GHSA-mjm7-prwf-rx4m. Get `v0.3.0-rc.1` from GitHub Releases or run `curl -fsSL https://ael.sh | AEL_VERSION=v0.3.0-rc.1 sh`. Use the same methods for `v0.3.0-rc.2` once published.
+> Hooks invoke `ael` from `PATH`. Run `ael doc assurance` to check which CLI they will find. [Upstream releases](https://github.com/0xff-ai/ael/releases) distribute the original project. Build this fork from source for its verification commands and delivery report.
+
+### Syncing this fork
+
+Run `node scripts/upstream/sync.mjs --list` at the fork root to fetch and preview upstream changes against committed HEAD. It leaves the current worktree and index alone. Follow the [sync guide](scripts/upstream/README.md) to stage a clean update in a separate worktree or inspect conflicts and protected files.
 
 ### Agent skills
 
@@ -125,9 +129,9 @@ Review changes with `ael skill install --dry-run` or `ael skill uninstall --dry-
 <details>
 <summary>Upstream distribution and manual setup</summary>
 
-The npm package `@0xff-ai/ael` and the installer at [ael.sh](https://ael.sh) follow upstream releases. Build this fork for the features described above. The fork's CLI embeds its [three agent skills](skills/).
+For upstream installation options and [npm distribution updates](https://github.com/0xff-ai/ael/discussions/113), see [ael.sh](https://ael.sh) and the upstream repository. For this fork's [bundled skills](skills/), use the CLI built from this checkout.
 
-**Container** (Linux amd64 and arm64, starting with the upcoming RC): `docker run --rm ghcr.io/0xff-ai/ael:next --version`. Stable releases use `latest`. Mount only trusted repositories. The image disables the daemon and accepts Git repositories owned by any user.
+The upstream container `ghcr.io/0xff-ai/ael` runs on Linux amd64 and arm64. Mount only trusted repositories. The image disables the daemon and accepts Git repositories owned by any user.
 
 **Externally managed agent skills:** `npx skills add 0xff-ai/ael`
 

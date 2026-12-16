@@ -4,9 +4,16 @@ AEL — ZhangHanDong/ael
 This is an independently maintained fork of https://github.com/0xff-ai/ael.
 The AEL source is licensed under Apache License 2.0. See LICENSE.
 
-The ZhangHanDong/ael fork modified the files listed below to add Evidence ×
-Coverage, self-verification, delivery checks and Workbench support. The
-comparison is against 0xff-ai/ael at 7c1908bbe11b1cd69c641b880dbc9154739f13b2.
+The ZhangHanDong/ael fork integrates upstream v0.3.0 at
+0ee06248112b6f8848597217abcb0786a64885ff. Subsequent work includes the
+scoped verification plan, task reports, Workbench views, CLI changes,
+agent skills, upstream preview tools and documentation. To list the
+differences in a checkout with full history, run
+git diff --name-status 0ee06248112b6f8848597217abcb0786a64885ff HEAD
+
+The following list records the initial changes for Evidence × Coverage,
+self-verification, delivery checks and Workbench support. The original
+comparison was against 0xff-ai/ael at 7c1908bbe11b1cd69c641b880dbc9154739f13b2.
 The initial changes are recorded in d12e7742a3a09b68c825d5153767629f4d1deebf.
 The fork also publishes the handbook, agent skills and evidence examples
 alongside the Workbench. The site builder lives in ui/scripts/build-docs.mjs

@@ -33,6 +33,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Open the [bilingual delivery report](https://zhanghandong.github.io/ael/docs/delivery/) to compare one task with the whole project and follow a case into the evidence matrix. [5ca8db2](https://github.com/ZhangHanDong/ael/commit/5ca8db2)
+- [Preview upstream updates](scripts/upstream/README.md) with `node scripts/upstream/sync.mjs --list` and stage an eligible update in a separate worktree. [b06c63c](https://github.com/ZhangHanDong/ael/commit/b06c63c)
 - [Evidence × Coverage](handbook/assurance.md) connects claims to scoped checks. Use `ael assurance` to audit the plan, collect or reuse results, replay evidence and require independent signatures. [d12e774](https://github.com/ZhangHanDong/ael/commit/d12e774)
 - Open **Evidence × Coverage** in the Workbench to search claims and compare a local report with the declared plan. **Health check** also includes the matrix.
 - Trace a critical check to its original statement and forbidden outcome with [`ael assurance intent`](handbook/assurance.md#trace-source-commitments) or **Intent coverage** in the Workbench. [f19500e](https://github.com/ZhangHanDong/ael/commit/f19500e)
@@ -40,6 +42,8 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Windows MSVC debug builds of `ael` start without exhausting the main thread's stack during command parsing. [37e30fd](https://github.com/ZhangHanDong/ael/commit/37e30fd)
+- Mutation evidence collection accepts a symlinked temporary directory such as `/tmp` on macOS and still rejects log files outside the runner's output directory. [982cfda](https://github.com/ZhangHanDong/ael/commit/982cfda)
 - An auto-started AEL server releases inherited output pipes so concurrent clients can finish. [eb2eafd](https://github.com/ZhangHanDong/ael/commit/eb2eafd)
 - Switching workspaces after a slow graph load restores the split panes.
 - Linux runners can invoke the collecting AEL binary even when a build replaces its original path.
@@ -47,7 +51,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Integrated upstream v0.3.0. Use `ael pin` and `ael vet`. The matrix and delivery report retain declared `impl.Gap` limits alongside verified cases.
+- Integrated [upstream v0.3.0](https://github.com/ZhangHanDong/ael/commit/0fc2050). Use `ael pin` and `ael vet`. The matrix and delivery report retain declared `impl.Gap` limits alongside verified cases. [90b42fe](https://github.com/ZhangHanDong/ael/commit/90b42fe)
 
 ## [0.3.0] - 2026-12-16
 
