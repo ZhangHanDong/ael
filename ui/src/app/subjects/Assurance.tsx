@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { checkQuery, staticDemo } from '../../ael/api';
 import { carried, shellSearch } from '../../ael/search';
-import { AssurancePanel } from '../../review';
+import { AssurancePanel } from '../../delivery/AssurancePanel';
 import { Document, DocumentRow, SubjectHeader } from '../document';
 import { ErrorMessage } from '../states';
 

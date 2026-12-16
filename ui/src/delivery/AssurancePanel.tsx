@@ -4,11 +4,11 @@ import type { AssuranceReport, ClaimAssessment, VerificationAssessment } from '.
 import { carried, shellSearch } from '../ael/search';
 import { CapsLabel, Path } from '../atoms';
 import { SWITCH } from '../chrome/controls';
+import { criticalGap, filterClaims, filters, statusLabel } from '../review/assurance';
+import { type MatrixView, readInspection, useInspection } from '../review/inspection';
+import { Lane, MeterBar } from '../review/parts';
 import { atPerspective, findPerspective, useWorkbenchPerspectives } from '../Workbench';
 import { AssuranceInsights } from './AssuranceInsights';
-import { criticalGap, filterClaims, filters, statusLabel } from './assurance';
-import { type MatrixView, readInspection, useInspection } from './inspection';
-import { Lane, MeterBar } from './parts';
 
 function Verification({
   check,

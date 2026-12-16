@@ -10,13 +10,8 @@ import { type ShellSearch, shellSearch } from '../../ael/search';
 import { CapsLabel, Mono } from '../../atoms';
 import { Choice } from '../../chrome/Choice';
 import { SWITCH } from '../../chrome/controls';
-import {
-  AssurancePanel,
-  ChangeEnvelope,
-  CoverageMeter,
-  DiagnosticList,
-  StatusPlate,
-} from '../../review';
+import { AssurancePanel } from '../../delivery/AssurancePanel';
+import { ChangeEnvelope, CoverageMeter, DiagnosticList, StatusPlate } from '../../review';
 import { Document, DocumentRow, SubjectHeader, useSetSearch } from '../document';
 import { ErrorMessage } from '../states';
 import { revisionItems, withCurrent } from './revisions';

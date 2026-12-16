@@ -1,8 +1,8 @@
 import ael.impl
 import ael.ref
 
-# Fork-specific UI files belong to the same reader as the evidence matrix.
-impl.Bind(ref.component("reader")) {owns = [impl.glob("ui/src/delivery/**")]}
+# The two perspectives use the host's navigation and controls. Snapshot parsing stays in reader.
+impl.Bind(ref.component("workbench")) {owns = [impl.glob("ui/src/delivery/**")]}
 
 impl.Bind(ref.interface("workspace_format")) {
     code = [

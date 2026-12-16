@@ -145,6 +145,10 @@ test('individual previews distinguish unrelated patches, reviewer-only files and
   f.file('run.sh', 'replace');
   f.commit('bound');
   f.file('ui/src/delivery/new.ts', 'new');
+  f.file('ui/src/Workbench.tsx', 'host');
+  f.file('ui/src/app/subjects/Check.tsx', 'entry point');
+  f.file('ui/src/review/inspection.ts', 'reader');
+  f.file('ui/src/review/unrelated.ts', 'other');
   const { upstream } = f.finish();
   const result = f.check(1, '--list');
   assert.deepEqual(
@@ -155,7 +159,12 @@ test('individual previews distinguish unrelated patches, reviewer-only files and
       ['clean', 'upstream'],
     ],
   );
-  assert.deepEqual(result.delivery, ['ui/src/delivery/new.ts']);
+  assert.deepEqual(result.delivery, [
+    'ui/src/Workbench.tsx',
+    'ui/src/app/subjects/Check.tsx',
+    'ui/src/delivery/new.ts',
+    'ui/src/review/inspection.ts',
+  ]);
   assert.equal(result.picks[2].target, upstream);
   f.check(2, '--list', '--prepare', f.out);
   f.check(2, '--list', '--pick', upstream);

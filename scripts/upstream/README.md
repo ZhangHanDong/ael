@@ -51,6 +51,6 @@ CI then checks subsequent changes against the migrated v0.3 snapshot, including 
 
 ## Keep future merges small
 
-The [delivery perspective](../../ui/src/delivery/) uses the Workbench's public `definePerspective` API. Registration lives in [main.tsx](../../ui/src/main.tsx). The reader shares snapshots with the fork's [matrix](../../ui/src/review/AssurancePanel.tsx). The upstream router, host API and generated schemas do not need a new route for it. The public examples live under [site/delivery](../../ui/scripts/site/delivery/). The task envelope wraps a normal run at the edge, leaving the engine's report format intact.
+The [delivery perspective](../../ui/src/delivery/) uses the Workbench's public `definePerspective` API. Registration lives in [main.tsx](../../ui/src/main.tsx). Both this view and the [matrix](../../ui/src/delivery/AssurancePanel.tsx) use the Workbench's navigation and controls. They share [snapshot parsing](../../ui/src/review/inspection.ts) in the reader. The reader has no dependency on host navigation. The public examples live under [site/delivery](../../ui/scripts/site/delivery/). The task envelope wraps a normal run at the edge, leaving the engine's report format intact.
 
 Run the isolated Git tests with `node --test scripts/upstream/sync.test.mjs`. They use temporary repositories and never contact GitHub.

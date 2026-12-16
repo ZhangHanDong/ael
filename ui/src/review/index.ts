@@ -1,4 +1,3 @@
-export { AssurancePanel } from './AssurancePanel';
 export { ChangeEnvelope } from './ChangeEnvelope';
 export { CoverageMeter } from './CoverageMeter';
 export { DiagnosticList } from './DiagnosticList';

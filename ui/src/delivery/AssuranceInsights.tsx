@@ -6,8 +6,8 @@ import type { AssuranceReport } from '../ael/schema';
 import { carried, shellSearch } from '../ael/search';
 import { Path } from '../atoms';
 import { SWITCH } from '../chrome/controls';
-import { evidenceQuality, type IntentLinks, readIntents } from './intent';
-import { Lane, MeterBar } from './parts';
+import { evidenceQuality, type IntentLinks, readIntents } from '../review/intent';
+import { Lane, MeterBar } from '../review/parts';
 
 const views = ['Intent coverage', 'Verification quality', 'Independent approval'] as const;
 type View = (typeof views)[number];

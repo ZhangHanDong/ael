@@ -157,8 +157,10 @@ function compare(fork, target, options, pins) {
         file.startsWith('ui/scripts/site/delivery') ||
         file === 'ui/scripts/build-docs.mjs' ||
         file.startsWith('scripts/assurance/delivery') ||
-        file === 'ui/src/review/inspection.ts' ||
-        file === 'ui/src/review/AssurancePanel.tsx',
+        file === 'ui/src/Workbench.tsx' ||
+        file === 'ui/src/app/subjects/Assurance.tsx' ||
+        file === 'ui/src/app/subjects/Check.tsx' ||
+        /^ui\/src\/review\/(?:assurance|inspection|intent)\.ts$/.test(file),
     ),
     tree: result.status ? null : tree,
   };
