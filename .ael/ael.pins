@@ -1411,7 +1411,7 @@
       },
       "verifier_files": {
         "crates/ael-cli/tests/cli_e2e.rs": {
-          "content_hash": "8406ea0f3b4f792f59d65bfd771a3895d2766daad5b3d3dd12249dc2f6e69669"
+          "content_hash": "62941447783cab634747e8ba4388bafd59fad4c01354bf276ebde272a58fb4a7"
         }
       },
       "verifier_symbols": {

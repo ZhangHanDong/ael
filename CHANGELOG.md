@@ -42,6 +42,12 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `ael history` exits 2 instead of 4 when every requested target is unknown;
+  a batch with any match or another kind of item error still exits 4
+  ([#110](https://github.com/0xff-ai/ael/issues/110)).
+- `ael vet` no longer lists a declared `uses` edge under "Neutral one-way
+  edges" when imports confirm it; the edge stays an agreement
+  ([#110](https://github.com/0xff-ai/ael/issues/110)).
 - The npm launcher forwards termination signals that arrive while the native process is starting, so the child no longer keeps running after its parent exits. [f737731](https://github.com/ZhangHanDong/ael/commit/f737731)
 - Windows MSVC debug builds of `ael` start without exhausting the main thread's stack during command parsing. [37e30fd](https://github.com/ZhangHanDong/ael/commit/37e30fd)
 - Mutation evidence collection accepts a symlinked temporary directory such as `/tmp` on macOS and still rejects log files outside the runner's output directory. [982cfda](https://github.com/ZhangHanDong/ael/commit/982cfda)
