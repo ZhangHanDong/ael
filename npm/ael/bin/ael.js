@@ -26,14 +26,16 @@ try {
 }
 
 const FORWARDED = platform === 'win32' ? ['SIGINT', 'SIGTERM'] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
-const child = spawn(binary, process.argv.slice(2), { stdio: 'inherit' });
 
-// Forward termination signals instead of dying first and orphaning the native process.
+// The native process can already be running before spawn returns. Register
+// first so Node queues signals for the next turn, when child is initialized.
 for (const signal of FORWARDED) {
   process.on(signal, () => {
     if (child.exitCode === null && child.signalCode === null) child.kill(signal);
   });
 }
+
+const child = spawn(binary, process.argv.slice(2), { stdio: 'inherit' });
 
 child.on('error', (error) => {
   console.error(`ael: ${error.message}`);

@@ -232,6 +232,8 @@ function runCi(root: string, opts: CiOptions): void {
 
     console.log('==> Pi extension against the AEL binary');
     runInherited(['node', 'npm/scripts/pi-extension.test.mjs'], root, { AEL_BIN: debugBin });
+    console.log('==> npm launcher signal forwarding during startup');
+    runInherited(['node', '--test', 'npm/scripts/startup-signal.test.mjs'], root);
   }
 
   const aelBin = opts.specOnly
