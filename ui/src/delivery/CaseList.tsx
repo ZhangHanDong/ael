@@ -186,7 +186,10 @@ export function CaseList(props: Cases) {
       ? 'all'
       : task
         ? 'task'
-        : loaded && report.claims.some((c) => c.status !== 'verified_within_scope' || c.declared_gaps?.length)
+        : loaded &&
+            report.claims.some(
+              (c) => c.status !== 'verified_within_scope' || c.declared_gaps?.length,
+            )
           ? 'attention'
           : 'all',
     expanded: focus ? [focus] : (task?.claims.slice(0, 1) ?? []),

@@ -41,6 +41,14 @@ In the new directory, read `git status` and `git diff --cached` before executing
 
 After reviewing and committing a successful full update in the trial, fast-forward the original branch to the printed sync branch with `git merge --ff-only <branch>` from a clean checkout. A full merge records the upstream parent for the next sync. For a selected patch preserve the upstream author and commit reference. If the fork has moved, redo the preview against its new tip.
 
+## The v0.3 transition
+
+The fork integrates upstream `0ee0624` through a two-parent merge. A new sync starts there. The older compiler understood `ael.lock` and binding forms that v0.3 no longer accepts. The Workbench now reads phase results and keeps explicit `impl.Gap` entries visible even when every declared scope has passed.
+
+For the one push from `5ca8db2`, [migration.mjs](../assurance/migration.mjs) verifies the exact ancestry, runs strict checks on both snapshots with their corresponding binaries, compares the first 219 plan entries and 14 checklist items, and checks all 29 existing critical commitments. The review artifact records changed selections and the added cases. Inspect those changes against the original requirements. Matching counts alone cannot show that the renamed tests still observe the same behavior.
+
+CI then checks subsequent changes against the migrated v0.3 snapshot, including the complete intent register and the ordinary breaking-change gate. The legacy binary exercises the shared controls. A second v0.3 build replays the collected evidence. Both run in the same CI job, so a matching replay provides regression evidence only. Future syncs use the fork's main branch as their comparison base.
+
 ## Keep future merges small
 
 The [delivery perspective](../../ui/src/delivery/) uses the Workbench's public `definePerspective` API. Registration lives in [main.tsx](../../ui/src/main.tsx). The reader shares snapshots with the fork's [matrix](../../ui/src/review/AssurancePanel.tsx). The upstream router, host API and generated schemas do not need a new route for it. The public examples live under [site/delivery](../../ui/scripts/site/delivery/). The task envelope wraps a normal run at the edge, leaving the engine's report format intact.

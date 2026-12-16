@@ -1,6 +1,12 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/export-static-demo.mjs"],
+  "entry": [
+    "scripts/export-static-demo.mjs",
+    "scripts/showcase/tokio/verify.mjs",
+    "scripts/showcase/tokio/challenge.mjs",
+    "scripts/site/docs.css",
+    "scripts/site/docs.js"
+  ],
   "playwright": {
     "config": ["playwright*.config.ts"]
   }

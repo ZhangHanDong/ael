@@ -11,6 +11,7 @@ ael.Component("ael_model") {
     title = "AEL Model"
     statement = "Defines typed entities, graph relations, diagnostics and the report types shared across runtimes."
     parent = ref.component("core")
+    implements = [ref.interface("pin_format")]
     satisfies = [ref.requirement("deterministic_verification")]
     forbids = [
         ael.Forbid(ref.component("ael_kcl")) {per = [ref.decision("six_crate_workspace")]}
@@ -91,7 +92,7 @@ ael.Component("ael_engine") {
     title = "AEL Engine"
     statement = "Joins a workspace graph with source and Git evidence to answer queries, evaluate changes and record pins."
     parent = ref.component("core")
-    implements = [ref.interface("engine_api")]
+    implements = [ref.interface("engine_api"), ref.interface("workbench_json_schema_registry")]
     uses = [
         ref.component("ael_model")
         ref.component("ael_kcl")
@@ -154,7 +155,7 @@ ael.Component("ael_wasm") {
     title = "WASI compiler"
     statement = "Projects a spec into a Workbench bundle in environments without native indexing and Git support."
     runtime = "wasm32-wasip1"
-    implements = [ref.interface("workbench_reports")]
+    implements = [ref.interface("workbench_reports"), ref.interface("workbench_wasm_bundle")]
     uses = [
         ref.component("ael_kcl")
         ref.component("ael_model")

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { runVitest } from './suites.mjs';
 
@@ -24,7 +24,13 @@ test('switching system views preserves the selected entity in Chromium', (t) => 
   ], {
     cwd: 'ui',
     timeout: 220_000,
-    env: { ...process.env, AEL_NO_DAEMON: '1', PLAYWRIGHT_JSON_OUTPUT_FILE: report },
+    env: {
+      ...process.env,
+      // Direct Node execution does not add the UI's Vite binary to the server path.
+      PATH: [resolve('ui/node_modules/.bin'), process.env.PATH].join(delimiter),
+      AEL_NO_DAEMON: '1',
+      PLAYWRIGHT_JSON_OUTPUT_FILE: report,
+    },
   });
   const { stats, errors, suites } = JSON.parse(readFileSync(report, 'utf8'));
   assert.deepEqual(errors, []);

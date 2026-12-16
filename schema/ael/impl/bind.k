@@ -88,7 +88,7 @@ label = lambda tag: str, purpose: str = "" -> Label {
 }
 
 schema Verify:
-    """One required verification method for every scope of an obligation.
+    """A check required in every scope.
 
     The verifier joins the target's ordinary `verified_by` anchors for resolution and pinning.
     """
@@ -103,7 +103,7 @@ schema Verify:
         len(argument) > 0, "Verify.argument must be non-empty"
 
 schema Obligation[slug: str]:
-    """A separately testable property of the target, with explicit cases to cover."""
+    """A testable property and its required cases."""
     id: str = slug # Stable identifier unique within this entity.
     property: str # One observable acceptance condition.
     scopes: [str] # Required cases or configurations. Use a separate name for each combination.

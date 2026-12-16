@@ -179,9 +179,9 @@ impl.Bind(ref.component("ael_engine").operation("explain_history")) {
             scopes = ["rename_and_ambiguity"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("history_walks_renames_decisions_assumptions_and_spec_filenames", file = "crates/ael-cli/src/render/tests/context_history_scan.rs")
-                    method = "cargo_test"
-                    argument = "Check prior identity, governing decisions and assumptions across the renamed fixture."
+                    verifier = impl.file("scripts/assurance/history.mjs")
+                    method = "node_test"
+                    argument = "Require both ASCII and UTF-8 filename cases to retain prior identity, governing decisions and assumptions after a rename."
                 }
                 impl.Verify {
                     verifier = impl.symbol("history_leaves_ambiguous_replacements_unmatched", file = "crates/ael-cli/src/render/tests/context_history_scan.rs")

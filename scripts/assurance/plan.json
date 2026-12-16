@@ -3616,14 +3616,15 @@
       "claim": "operation.ael_engine::explain_history",
       "obligation": "identity",
       "scope": "rename_and_ambiguity",
-      "verifier": "symbol:crates/ael-cli/src/render/tests/context_history_scan.rs#history_walks_renames_decisions_assumptions_and_spec_filenames",
+      "verifier": "file:scripts/assurance/history.mjs",
       "runner": {
-        "tool": "cargo_test",
-        "package": "ael-cli",
-        "target": "bin:ael",
-        "test": "render::tests::context_history_scan::history_walks_renames_decisions_assumptions_and_spec_filenames"
+        "tool": "node_test",
+        "file": "scripts/assurance/history.mjs",
+        "test": "history retains decisions and assumptions for ASCII and UTF-8 filenames"
       },
-      "reuse_scope": "cargo_dependencies"
+      "inputs": [
+        "crates/ael-cli/src/render/tests/context_history_scan.rs"
+      ]
     },
     {
       "claim": "operation.ael_engine::explain_history",

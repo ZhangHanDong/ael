@@ -177,11 +177,11 @@ test('Evidence × Coverage opens the workspace matrix directly on desktop and mo
     await expect(evidence).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: 'Evidence × Coverage' })).toBeVisible();
     await expect(panel.getByRole('searchbox')).toBeVisible();
-    await expect(panel).toContainText('80 claims');
+    await expect(panel).toContainText('95 claims');
     await expect(panel).toContainText('0 observations');
-    await expect(panel).toContainText('29 critical gaps');
+    await expect(panel).toContainText('32 critical gaps');
     await panel.getByRole('button', { name: 'All', exact: true }).click();
-    await expect(panel.locator('details details')).toHaveCount(80);
+    await expect(panel.locator('details details')).toHaveCount(95);
     await panel.getByRole('searchbox').fill('scoped_evidence_gate');
     await expect(panel.locator('details details')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

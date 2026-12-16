@@ -91,7 +91,12 @@ function fixture(): AssuranceReport {
 }
 const checked = (assurance: AssuranceReport): CheckReport => ({
   status: 'evaluated',
-  phases: { spec_compile: 'ran', static_graph: 'ran', code_boundaries: 'ran', drift_and_pins: 'ran' },
+  phases: {
+    spec_compile: 'ran',
+    static_graph: 'ran',
+    code_boundaries: 'ran',
+    drift_and_pins: 'ran',
+  },
   strict: false,
   entities: 2,
   active_changes: [],

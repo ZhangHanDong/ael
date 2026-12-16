@@ -540,6 +540,8 @@ fn change_that_deprecates_needs_a_base_that_compiles() {
 
 #[test]
 fn handbook_ledger_walkthrough() {
+    use ael_model::assurance::{AssuranceStatus, EvidenceBundle};
+
     let repo = initialized_repo(&[
         ("src/ledger/posting.rs", "pub struct Ledger;\n"),
         ("src/accounts/balance.rs", "pub fn read_balance() {}\n"),
@@ -555,6 +557,7 @@ fn handbook_ledger_walkthrough() {
         output
     };
     let mut scripts = Vec::new();
+    let mut bundles = Vec::new();
     for topic in ["onboarding", "authoring"] {
         let chapter = run(&format!("ael doc {topic}"));
         for block in fenced_blocks(&chapter) {
@@ -563,11 +566,42 @@ fn handbook_ledger_walkthrough() {
                     repo.write(block.file_path().expect("named KCL file"), &block.body);
                 }
                 "sh" => scripts.push(block.body),
+                "json" => bundles.push(
+                    serde_json::from_str::<EvidenceBundle>(&block.body).expect("ledger evidence"),
+                ),
                 lang => panic!("untested {lang} example"),
             }
         }
     }
     run("ael pin && ael check --strict");
+    let assurance = |command| {
+        let out = sh(repo.root(), command);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        serde_json::from_slice::<ael_engine::CheckReport>(&out.stdout)
+            .expect("assurance report")
+            .evaluated()
+            .expect("structural checks completed")
+            .assurance
+            .clone()
+            .expect("scope assessment")
+    };
+    let initial = assurance("ael assurance --json");
+    assert_eq!(initial.coverage.supported_scopes, 0);
+    assert_eq!(initial.coverage.scopes, 2);
+    let [mut example]: [EvidenceBundle; 1] = bundles.try_into().expect("one example");
+    assert_eq!(example.revision, "<captured revision>");
+    example.revision = initial.revision;
+    repo.write("two.json", &serde_json::to_string(&example).unwrap());
+    let partial = assurance("ael assurance --json --evidence two.json");
+    assert_eq!(partial.coverage.supported_scopes, 1);
+    assert_eq!(partial.coverage.critical_gaps, 1);
+    let claim = partial
+        .claims
+        .iter()
+        .find(|claim| claim.claim == "invariant.balanced_double_entry")
+        .unwrap();
+    assert_eq!(claim.status, AssuranceStatus::PartiallyVerified);
+    assert!(!partial.passed);
     let output: String = scripts.iter().map(|script| run(script)).collect();
     for fact in [
         "# AEL vet",

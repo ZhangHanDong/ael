@@ -61,7 +61,7 @@
     "requirement.deterministic_verification": {
       "verifier_files": {
         "scripts/assurance/plan.json": {
-          "content_hash": "3032738201c3d0102825af4dea3f62599b3ff2ab24bbd63766bcb4a4d5009c81"
+          "content_hash": "18133adcabd6e6b59ab45c3b3d10354c9cbf32e84e8aa0b4c3028dac8d7ad3f6"
         }
       },
       "verifier_symbols": {
@@ -676,7 +676,7 @@
     "invariant.selection_survives_navigation": {
       "verifier_files": {
         "scripts/assurance/navigation.mjs": {
-          "content_hash": "7d8b680319c8eb57a1479f1e1701377550a111156d8963479988fcd70d9e313e"
+          "content_hash": "6710661d9f289d5fa6f7d922dcdd41869206dc938689596e1d659089c652f6e4"
         }
       },
       "verifier_symbols": {
@@ -1592,6 +1592,11 @@
           "signature_hash": "26af748f29642828afb2a06b0262f9e16944ea1f3e23dd664139c7f08b9a48ae"
         }
       },
+      "verifier_files": {
+        "scripts/assurance/history.mjs": {
+          "content_hash": "06df96b74ca063d3aea47e82d5d396319878c4f447911244828c8c87fd6eea47"
+        }
+      },
       "verifier_symbols": {
         "crates::ael-cli::src::render::tests::context_history_scan::history_leaves_ambiguous_replacements_unmatched": {
           "file": "crates/ael-cli/src/render/tests/context_history_scan.rs",
@@ -2187,7 +2192,7 @@
           "content_hash": "e196c12f6c041715bb7ebc0cbd74c219bcc2894c61a2aa2f24991f9b389d1654"
         },
         "ui/src/review/assurance.test.ts": {
-          "content_hash": "6cb92ebd9f72af3b867a7382fbc6e5a9e7d10d19bf72d74cd845d57000b0abe0"
+          "content_hash": "f6902b68c4ae6126e81a879f9f28bff89e8bf8d5348c47136c807da5ad8d92ca"
         }
       }
     },
@@ -2239,7 +2244,7 @@
       },
       "verifier_files": {
         "scripts/assurance/navigation.mjs": {
-          "content_hash": "7d8b680319c8eb57a1479f1e1701377550a111156d8963479988fcd70d9e313e"
+          "content_hash": "6710661d9f289d5fa6f7d922dcdd41869206dc938689596e1d659089c652f6e4"
         }
       },
       "verifier_symbols": {

@@ -36,7 +36,7 @@ ael.Interface("pin_format") {
 
 ael.Interface("workbench_json_schema_registry") {
     title = "Closed Draft 2020-12 Report Schema Registry"
-    statement = "Registry of derived JSON Schemas for every Workbench API and CLI JSON report (`ael schema --all`), enforcing `additionalProperties: false` with zero hand-written JsonSchema impls."
+    statement = "Registry of derived JSON Schemas for every Workbench API and CLI JSON report (`ael dev json-schema --all`), enforcing `additionalProperties: false` with zero hand-written JsonSchema impls."
     mechanism = "format"
 }
 
@@ -222,7 +222,7 @@ ael.Invariant("static_demo_host_path_redaction") {
 
 ael.Invariant("strict_zod_schema_parity") {
     title = "UI Zod schemas stay in strict lockstep with Rust reports and Rules"
-    statement = "`ui/src/ael/schema.generated.ts` and `ui/src/ael/schemas.generated.json` match fresh `ael schema --all` and `ael doc rules --json` output, and live API/WASM responses pass strict Zod parsing."
+    statement = "`ui/src/ael/schema.generated.ts` and `ui/src/ael/schemas.generated.json` match fresh `ael dev json-schema --all` and `ael doc rules --json` output, and live API/WASM responses pass strict Zod parsing."
     category = "consistency"
     scope = [ref.component("workbench"), ref.component("ui_tooling")]
 }
@@ -320,8 +320,8 @@ ael.Operation(ref.component("ui_tooling"), "export_static_demo") {
 }
 
 ael.Operation(ref.component("ui_tooling"), "generate_zod_schemas") {
-    title = "Generate strict TypeScript Zod schemas from `ael schema`"
-    statement = "Invokes the freshly built `ael` binary (`ael schema --all`), verifies the binary is newer than Rust sources, and writes `ui/src/ael/schema.generated.ts` and `schemas.generated.json`."
+    title = "Generate strict TypeScript Zod schemas from `ael dev json-schema`"
+    statement = "Invokes the freshly built `ael` binary (`ael dev json-schema --all`), verifies the binary is newer than Rust sources, and writes `ui/src/ael/schema.generated.ts` and `schemas.generated.json`."
 }
 
 ael.Operation(ref.component("workspace_data"), "fetch_workbench_query") {
