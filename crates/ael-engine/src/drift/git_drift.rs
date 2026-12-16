@@ -1,44 +1,42 @@
-//! Git-backed code drift and base-protected lock analysis across two revisions or against
+//! Git-backed code drift and base-protected pin analysis across two revisions or against
 //! the working tree.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use ael_ast::git::strip_repo_prefix;
 use ael_ast::{IgnoreFilter, SymbolIndex, SymbolKind, SymbolSpan, symbols_touching_lines};
 use ael_model::{
-    Diagnostic, EdgeRel, EntityKey, ForbiddenOrigin, Graph, Lockfile, Rule, Severity, SourceLoc,
-    SymbolRef, VerifierRef,
+    Diagnostic, EdgeRel, EntityKey, Graph, Pinfile, Rule, Severity, SourceLoc, SymbolRef,
+    VerifierRef,
 };
 use anyhow::{Context, Result};
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
 
 use crate::bound::{AnchorResolution, BoundWorkspace};
-use crate::drift::lock::{
-    LOCK_REL_PATH, blake3_hex, find_locked_symbol, is_relocation, lock_signature_entry,
-    lock_symbol_entry,
+use crate::drift::pin::{
+    PINS_REL_PATH, blake3_hex, find_pinned_symbol, is_relocation, pin_signature_entry,
+    pin_symbol_entry,
 };
 use crate::drift::tiers::effective_ignore_filter;
 use crate::drift::workspace::{CodeDriftComparer, ForbiddenImports};
-use crate::git::{
-    DiffTarget, GitRepo, GitRev, join_repo_prefix, read_tree_blob_bytes, resolve_commit_tree,
-    strip_repo_prefix,
-};
+use crate::git::{DiffTarget, GitRepo, GitRev, resolve_commit_tree};
 use crate::spec_fs::SpecDir;
 
-/// Kind of locked item (signature, verifier or label) tracked across revisions.
+/// Kind of pinned item (signature, verifier or label) tracked across revisions.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
 )]
 #[serde(rename_all = "snake_case")]
-pub enum LockedChangeKind {
+pub enum PinnedChangeKind {
     Signature,
     VerifierSymbol,
     VerifierFile,
     Label,
 }
 
-impl LockedChangeKind {
+impl PinnedChangeKind {
     pub(crate) const fn noun(self) -> &'static str {
         match self {
             Self::Signature => "signature of",
@@ -49,22 +47,22 @@ impl LockedChangeKind {
     }
 }
 
-/// Classification of an advisory locked change (`review required`).
+/// Classification of an advisory pinned change (`review required`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum LockedChangeStatus {
-    /// The item changed and was re-locked in `.ael/ael.lock` to match the live head source.
-    Relocked,
-    /// A base-locked verifier or label binding was removed or repointed in `.ael/`.
+pub enum PinnedChangeStatus {
+    /// The item changed and was repinned in `.ael/ael.pins` to match the live head source.
+    Repinned,
+    /// A base-pinned verifier or label binding was removed or repointed in `.ael/`.
     RemovedOrRepointed,
 }
 
-/// Advisory change to a locked signature, verifier or label surfaced in `ael diff`
+/// Advisory change to a pinned signature, verifier or label surfaced in `ael diff`
 /// (`review required`, non-blocking).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct LockedChange {
-    pub kind: LockedChangeKind,
-    pub status: LockedChangeStatus,
+pub struct PinnedChange {
+    pub kind: PinnedChangeKind,
+    pub status: PinnedChangeStatus,
     pub entity: EntityKey,
     pub target: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,12 +71,12 @@ pub struct LockedChange {
     pub detail: String,
 }
 
-/// Combined code-drift diagnostics and advisory locked changes returned by revision comparison.
+/// Combined code-drift diagnostics and advisory pinned changes returned by revision comparison.
 #[derive(Debug, Default)]
 pub(crate) struct DiffDriftResult {
     pub findings: Vec<Diagnostic>,
     pub forbidden_imports: ForbiddenImports,
-    pub locked_changes: Vec<LockedChange>,
+    pub pinned_changes: Vec<PinnedChange>,
 }
 
 type SignatureCounts<'a> = BTreeMap<&'a str, usize>;
@@ -166,53 +164,24 @@ impl InvariantProvenance {
     }
 }
 
-fn read_lock_at_rev(git: GitRepo<'_>, rev: &GitRev) -> Option<Lockfile> {
-    let repo = git.open_repo().ok()?;
-    let prefix = git.repo_prefix(&repo);
-    let tree = resolve_commit_tree(&repo, rev.as_str()).ok()?;
-    let lock_repo_path = join_repo_prefix(prefix.as_deref(), LOCK_REL_PATH);
-    let bytes = read_tree_blob_bytes(&tree, &lock_repo_path).ok()??;
-    serde_json::from_slice(&bytes).ok()
-}
-
-fn read_lock_at_target(git: GitRepo<'_>, target: &DiffTarget) -> Option<Lockfile> {
-    match target {
-        DiffTarget::Revision(rev) => read_lock_at_rev(git, rev),
-        DiffTarget::Worktree => SpecDir::new(git.root()).read_lock().ok().flatten(),
-    }
-}
-
 fn resolve_base_to_head_entities(
     before_graph: &Graph,
     after_graph: &Graph,
 ) -> BTreeMap<EntityKey, EntityKey> {
-    let mut map = BTreeMap::new();
-    let mut matched_new = BTreeSet::new();
-    for key in before_graph.entities.keys() {
-        if after_graph.entities.contains_key(key) {
-            map.insert(key.clone(), key.clone());
-            matched_new.insert(key.clone());
-        }
-    }
-    for (new_key, after_entity) in &after_graph.entities {
-        if matched_new.contains(new_key) {
-            continue;
-        }
-        for alias in &after_entity.aliases {
-            let candidate_old = EntityKey::from_id(new_key.kind, alias.clone());
-            if let std::collections::btree_map::Entry::Vacant(entry) = map.entry(candidate_old) {
-                entry.insert(new_key.clone());
-                matched_new.insert(new_key.clone());
-                break;
-            }
-        }
+    let mut map = before_graph.renames_to(after_graph);
+    for key in before_graph
+        .entities
+        .keys()
+        .filter(|key| after_graph.entities.contains_key(*key))
+    {
+        map.insert(key.clone(), key.clone());
     }
     map
 }
 
-fn symbol_ref_matches_canonical(sym: &SymbolRef, canonical: &str, locked_file: &str) -> bool {
+fn symbol_ref_matches_canonical(sym: &SymbolRef, canonical: &str, pinned_file: &str) -> bool {
     if let Some(file) = sym.file.as_deref()
-        && file != locked_file
+        && file != pinned_file
     {
         return false;
     }
@@ -223,22 +192,22 @@ fn symbol_ref_matches_canonical(sym: &SymbolRef, canonical: &str, locked_file: &
             .is_some_and(|prefix| prefix.ends_with("::"))
 }
 
-fn evaluate_base_locked_items(
+fn evaluate_base_pinned_items(
     git: GitRepo<'_>,
     head: &DiffTarget,
     before_graph: &Graph,
     after_bound: &BoundWorkspace<'_>,
-    base_lock: &Lockfile,
-    head_lock: Option<&Lockfile>,
+    base_pin: &Pinfile,
+    head_pin: Option<&Pinfile>,
     out: &mut DiffDriftResult,
 ) -> BTreeSet<(EntityKey, String)> {
     let findings = &mut out.findings;
-    let locked_changes = &mut out.locked_changes;
+    let pinned_changes = &mut out.pinned_changes;
     let after_graph = after_bound.graph();
     let base_to_head = resolve_base_to_head_entities(before_graph, after_graph);
     let mut covered_head_labels: BTreeSet<(EntityKey, String)> = BTreeSet::new();
 
-    for (base_key, base_entry) in &base_lock.entities {
+    for (base_key, base_entry) in &base_pin.entities {
         let head_key = base_to_head.get(base_key).or_else(|| {
             after_graph
                 .entities
@@ -246,7 +215,7 @@ fn evaluate_base_locked_items(
                 .then_some(base_key)
         });
         let display_key = head_key.cloned().unwrap_or_else(|| base_key.clone());
-        let head_locked_entry = head_key.and_then(|hk| head_lock.and_then(|l| l.entities.get(hk)));
+        let head_pinned_entry = head_key.and_then(|hk| head_pin.and_then(|l| l.entities.get(hk)));
 
         let head_check_refs: &[VerifierRef] =
             head_key.map_or(&[], |hk| after_graph.verifier_refs(hk));
@@ -261,7 +230,7 @@ fn evaluate_base_locked_items(
             })
             .collect();
 
-        // 1. Base-locked verifier symbols.
+        // 1. Base-pinned verifier symbols.
         for (base_canonical, base_sym) in &base_entry.verifier_symbols {
             let matched_span = head_resolved_check_syms
                 .iter()
@@ -279,27 +248,27 @@ fn evaluate_base_locked_items(
                 .map(|(_, span)| *span);
 
             if let Some(span) = matched_span {
-                let (live_canonical, live_locked) = lock_symbol_entry(span);
-                if live_locked == *base_sym {
-                    // Unchanged or clean restoration to the base lock fingerprint.
+                let (live_canonical, live_pinned) = pin_symbol_entry(span);
+                if live_pinned == *base_sym {
+                    // Unchanged or clean restoration to the base pin fingerprint.
                     continue;
                 }
-                let head_locked_sym = head_locked_entry.and_then(|e| {
-                    find_locked_symbol(&e.verifier_symbols, &live_canonical, span)
+                let head_pinned_sym = head_pinned_entry.and_then(|e| {
+                    find_pinned_symbol(&e.verifier_symbols, &live_canonical, span)
                         .map(|(_, sym)| sym)
                         .or_else(|| e.verifier_symbols.get(base_canonical))
                 });
-                let verified_relock =
-                    head_locked_sym.is_some_and(|hs| hs != base_sym && *hs == live_locked);
-                if verified_relock {
-                    locked_changes.push(LockedChange {
-                        kind: LockedChangeKind::VerifierSymbol,
-                        status: LockedChangeStatus::Relocked,
+                let verified_repin =
+                    head_pinned_sym.is_some_and(|hs| hs != base_sym && *hs == live_pinned);
+                if verified_repin {
+                    pinned_changes.push(PinnedChange {
+                        kind: PinnedChangeKind::VerifierSymbol,
+                        status: PinnedChangeStatus::Repinned,
                         entity: display_key.clone(),
                         target: live_canonical.clone(),
-                        file: Some(live_locked.file.clone()),
+                        file: Some(live_pinned.file.clone()),
                         detail: format!(
-                            "bound verifier `{live_canonical}` modified and re-locked in `{LOCK_REL_PATH}`"
+                            "bound verifier `{live_canonical}` modified and repinned in `{PINS_REL_PATH}`"
                         ),
                     });
                 } else {
@@ -308,7 +277,7 @@ fn evaluate_base_locked_items(
                             Severity::Error,
                             Rule::DriftVerifierModified,
                             format!(
-                                "verifier `{base_canonical}` for {display_key} modified in `{}` without a matching re-lock in `{LOCK_REL_PATH}`",
+                                "verifier `{base_canonical}` for {display_key} modified in `{}` without a matching repin in `{PINS_REL_PATH}`",
                                 span.file
                             ),
                         )
@@ -335,7 +304,7 @@ fn evaluate_base_locked_items(
                         Severity::Error,
                         Rule::DriftVerifierModified,
                         format!(
-                            "verifier `{base_canonical}` for {display_key} is missing or unresolved vs base `{LOCK_REL_PATH}` (was in `{}`)",
+                            "verifier `{base_canonical}` for {display_key} is missing or unresolved vs base `{PINS_REL_PATH}` (was in `{}`)",
                             base_sym.file
                         ),
                     )
@@ -355,9 +324,9 @@ fn evaluate_base_locked_items(
                         "base verifier `{base_canonical}` removed or repointed on `{display_key}`"
                     )
                 };
-                locked_changes.push(LockedChange {
-                    kind: LockedChangeKind::VerifierSymbol,
-                    status: LockedChangeStatus::RemovedOrRepointed,
+                pinned_changes.push(PinnedChange {
+                    kind: PinnedChangeKind::VerifierSymbol,
+                    status: PinnedChangeStatus::RemovedOrRepointed,
                     entity: display_key.clone(),
                     target: base_canonical.clone(),
                     file: Some(base_sym.file.clone()),
@@ -366,7 +335,7 @@ fn evaluate_base_locked_items(
             }
         }
 
-        // 2. Base-locked verifier files.
+        // 2. Base-pinned verifier files.
         for (rel_path, base_file) in &base_entry.verifier_files {
             let still_bound = head_check_refs
                 .iter()
@@ -381,9 +350,9 @@ fn evaluate_base_locked_items(
                         "base verifier file `{rel_path}` removed or repointed on `{display_key}`"
                     )
                 };
-                locked_changes.push(LockedChange {
-                    kind: LockedChangeKind::VerifierFile,
-                    status: LockedChangeStatus::RemovedOrRepointed,
+                pinned_changes.push(PinnedChange {
+                    kind: PinnedChangeKind::VerifierFile,
+                    status: PinnedChangeStatus::RemovedOrRepointed,
                     entity: display_key.clone(),
                     target: rel_path.clone(),
                     file: Some(rel_path.clone()),
@@ -398,19 +367,19 @@ fn evaluate_base_locked_items(
             if live_hash.as_deref() == Some(base_file.content_hash.as_str()) {
                 continue;
             }
-            let head_locked_file = head_locked_entry.and_then(|e| e.verifier_files.get(rel_path));
-            let verified_relock = live_hash.as_deref().is_some_and(|lh| {
-                head_locked_file.is_some_and(|hf| hf != base_file && hf.content_hash.as_str() == lh)
+            let head_pinned_file = head_pinned_entry.and_then(|e| e.verifier_files.get(rel_path));
+            let verified_repin = live_hash.as_deref().is_some_and(|lh| {
+                head_pinned_file.is_some_and(|hf| hf != base_file && hf.content_hash.as_str() == lh)
             });
-            if verified_relock {
-                locked_changes.push(LockedChange {
-                    kind: LockedChangeKind::VerifierFile,
-                    status: LockedChangeStatus::Relocked,
+            if verified_repin {
+                pinned_changes.push(PinnedChange {
+                    kind: PinnedChangeKind::VerifierFile,
+                    status: PinnedChangeStatus::Repinned,
                     entity: display_key.clone(),
                     target: rel_path.clone(),
                     file: Some(rel_path.clone()),
                     detail: format!(
-                        "bound verifier file `{rel_path}` modified and re-locked in `{LOCK_REL_PATH}`"
+                        "bound verifier file `{rel_path}` modified and repinned in `{PINS_REL_PATH}`"
                     ),
                 });
             } else {
@@ -419,7 +388,7 @@ fn evaluate_base_locked_items(
                         Severity::Error,
                         Rule::DriftVerifierModified,
                         format!(
-                            "verifier file `{rel_path}` for {display_key} modified without a matching re-lock in `{LOCK_REL_PATH}`"
+                            "verifier file `{rel_path}` for {display_key} modified without a matching repin in `{PINS_REL_PATH}`"
                         ),
                     )
                     .with_entity(display_key.clone())
@@ -431,7 +400,7 @@ fn evaluate_base_locked_items(
             }
         }
 
-        // 3. Base-locked `@ael-label` sections.
+        // 3. Base-pinned `@ael-label` sections.
         for (tag, base_label) in &base_entry.labels {
             if base_label.scope_hashes.is_empty() {
                 continue;
@@ -446,9 +415,9 @@ fn evaluate_base_locked_items(
                 } else {
                     format!("base label `@ael-label {tag}` removed or repointed on `{display_key}`")
                 };
-                locked_changes.push(LockedChange {
-                    kind: LockedChangeKind::Label,
-                    status: LockedChangeStatus::RemovedOrRepointed,
+                pinned_changes.push(PinnedChange {
+                    kind: PinnedChangeKind::Label,
+                    status: PinnedChangeStatus::RemovedOrRepointed,
                     entity: display_key.clone(),
                     target: tag.clone(),
                     file: None,
@@ -477,25 +446,25 @@ fn evaluate_base_locked_items(
             }
 
             let head_sorted: Option<Vec<&str>> =
-                head_locked_entry.and_then(|e| e.labels.get(tag)).map(|hl| {
+                head_pinned_entry.and_then(|e| e.labels.get(tag)).map(|hl| {
                     let mut v: Vec<&str> = hl.scope_hashes.iter().map(String::as_str).collect();
                     v.sort_unstable();
                     v
                 });
-            let verified_relock = !live_sorted.is_empty()
+            let verified_repin = !live_sorted.is_empty()
                 && head_sorted
                     .as_deref()
                     .is_some_and(|hs| hs != base_sorted.as_slice() && hs == live_sorted.as_slice());
 
-            if verified_relock {
-                locked_changes.push(LockedChange {
-                    kind: LockedChangeKind::Label,
-                    status: LockedChangeStatus::Relocked,
+            if verified_repin {
+                pinned_changes.push(PinnedChange {
+                    kind: PinnedChangeKind::Label,
+                    status: PinnedChangeStatus::Repinned,
                     entity: display_key.clone(),
                     target: tag.clone(),
                     file: all_live.first().map(|l| l.file.as_str().to_string()),
                     detail: format!(
-                        "label `@ael-label {tag}` modified and re-locked in `{LOCK_REL_PATH}`"
+                        "label `@ael-label {tag}` modified and repinned in `{PINS_REL_PATH}`"
                     ),
                 });
             } else {
@@ -511,7 +480,7 @@ fn evaluate_base_locked_items(
                         Severity::Error,
                         Rule::DriftLabelModified,
                         format!(
-                            "labeled critical section `@ael-label {tag}` for {display_key} modified vs base `{LOCK_REL_PATH}` without a matching re-lock"
+                            "labeled critical section `@ael-label {tag}` for {display_key} modified vs base `{PINS_REL_PATH}` without a matching repin"
                         ),
                     )
                     .with_entity(display_key.clone())
@@ -568,7 +537,7 @@ impl CodeDriftComparer<'_> {
     }
 
     /// Compare two pre-bound revisions (`self.before_bound` at `self.base` vs `self.after` at
-    /// `head`) and return all code-drift diagnostics plus base-protected locked changes.
+    /// `head`) and return all code-drift diagnostics plus base-protected pinned changes.
     pub(crate) fn diff_revisions_detailed(
         &self,
         before_graph: &Graph,
@@ -578,19 +547,24 @@ impl CodeDriftComparer<'_> {
         let git = GitRepo::new(self.repo_root);
         let mut result = DiffDriftResult::default();
 
-        // Always evaluate base-locked items (`verifier_symbols`, `verifier_files`, `labels`) even
-        // when no production source files changed (e.g., PRs editing only locked test files or
+        // Always evaluate base-pinned items (`verifier_symbols`, `verifier_files`, `labels`) even
+        // when no production source files changed (e.g., PRs editing only pinned test files or
         // removing/repointing verifier bindings in `.ael/`).
-        let base_lock = read_lock_at_rev(git, self.base);
-        let head_lock = read_lock_at_target(git, head);
-        let covered_head_labels = if let Some(base_lock) = base_lock.as_ref() {
-            evaluate_base_locked_items(
+        let base_pin = git.read_revision_pins(self.base).ok().flatten();
+        let head_pin = match head {
+            DiffTarget::Revision(rev) => git.read_revision_pins(rev),
+            DiffTarget::Worktree => SpecDir::new(git.root()).read_pins(),
+        }
+        .ok()
+        .flatten();
+        let covered_head_labels = if let Some(base_pin) = base_pin.as_ref() {
+            evaluate_base_pinned_items(
                 git,
                 head,
                 before_graph,
                 self.after,
-                base_lock,
-                head_lock.as_ref(),
+                base_pin,
+                head_pin.as_ref(),
                 &mut result,
             )
         } else {
@@ -653,7 +627,6 @@ impl CodeDriftComparer<'_> {
                 &owned_before_bound
             }
         };
-        let forbidden_map = graph.forbidden_component_origins();
         let mut touched: BTreeMap<&EntityKey, InvariantProvenance> = BTreeMap::new();
         let changed_set: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
 
@@ -696,13 +669,12 @@ impl CodeDriftComparer<'_> {
             if !new_spans.is_empty() {
                 self.diff_signatures(
                     file,
-                    head_lock.as_ref(),
-                    &mut result.locked_changes,
+                    head_pin.as_ref(),
+                    &mut result.pinned_changes,
                     findings,
                 );
                 self.after.check_import_boundaries(
                     file,
-                    &forbidden_map,
                     &owners,
                     &new_lines,
                     &mut result.forbidden_imports,
@@ -739,7 +711,6 @@ impl CodeDriftComparer<'_> {
                             .iter()
                             .filter(|span| span.is_import()),
                         &before_owners,
-                        &forbidden_map,
                         None,
                     )
                     .into_iter()
@@ -753,7 +724,6 @@ impl CodeDriftComparer<'_> {
                         .iter()
                         .filter(|span| span.is_import()),
                     &owners,
-                    &forbidden_map,
                     None,
                 ) {
                     let key = (
@@ -794,7 +764,7 @@ impl CodeDriftComparer<'_> {
                 .map(|(_, loc)| loc)
                 .or_else(|| invariant.loc.clone());
             findings.push(
-                Diagnostic::new(Rule::DriftInvariantChanged, message)
+                Diagnostic::new(Rule::VerifyRerunRequired, message)
                     .with_entity(invariant.key.clone())
                     .with_loc(loc),
             );
@@ -804,30 +774,30 @@ impl CodeDriftComparer<'_> {
         Ok(result)
     }
 
-    /// Report each anchored signature in `file` that changed vs the base: re-locked in the head
-    /// `.ael/ael.lock` is review-required, anything else is a blocking finding.
+    /// Report each anchored signature in `file` that changed vs the base: repinned in the head
+    /// `.ael/ael.pins` is review-required, anything else is a blocking finding.
     fn diff_signatures(
         &self,
         file: &str,
-        head_lock: Option<&Lockfile>,
-        deltas: &mut Vec<LockedChange>,
+        head_pin: Option<&Pinfile>,
+        deltas: &mut Vec<PinnedChange>,
         findings: &mut Vec<Diagnostic>,
     ) {
         for (span, canonical, owner) in self.changed_signature_owners(file) {
-            let (_, live) = lock_signature_entry(span);
-            let relocked = head_lock
-                .and_then(|lock| lock.entities.get(owner))
-                .and_then(|entry| find_locked_symbol(&entry.signatures, &canonical, span))
-                .is_some_and(|(_, locked)| *locked == live);
-            if relocked {
-                deltas.push(LockedChange {
-                    kind: LockedChangeKind::Signature,
-                    status: LockedChangeStatus::Relocked,
+            let (_, live) = pin_signature_entry(span);
+            let repinned = head_pin
+                .and_then(|pin| pin.entities.get(owner))
+                .and_then(|entry| find_pinned_symbol(&entry.signatures, &canonical, span))
+                .is_some_and(|(_, pinned)| *pinned == live);
+            if repinned {
+                deltas.push(PinnedChange {
+                    kind: PinnedChangeKind::Signature,
+                    status: PinnedChangeStatus::Repinned,
                     entity: owner.clone(),
                     target: canonical.clone(),
                     file: Some(file.to_string()),
                     detail: format!(
-                        "signature of `{canonical}` changed and is re-locked in `{LOCK_REL_PATH}`"
+                        "signature of `{canonical}` changed and is repinned in `{PINS_REL_PATH}`"
                     ),
                 });
             } else {
@@ -855,7 +825,7 @@ impl GitRepo<'_> {
             .filter(|entry| entry.mode.is_blob_or_symlink())
             .filter_map(|entry| {
                 let path = std::str::from_utf8(entry.filepath.as_slice()).ok()?;
-                strip_repo_prefix(path, prefix.as_deref()).map(str::to_owned)
+                strip_repo_prefix(path, prefix.as_deref().unwrap_or_default()).map(str::to_owned)
             })
             .collect();
         Ok(BoundWorkspace::for_revision_snapshot(graph, index, files))
@@ -916,7 +886,6 @@ impl<'a> BoundWorkspace<'a> {
     pub(crate) fn check_import_boundaries(
         &self,
         file: &str,
-        forbidden_map: &BTreeMap<EntityKey, BTreeMap<EntityKey, ForbiddenOrigin>>,
         owners: &BTreeSet<&EntityKey>,
         lines: &BTreeSet<usize>,
         imports: &mut ForbiddenImports,
@@ -927,7 +896,6 @@ impl<'a> BoundWorkspace<'a> {
             file,
             spans.iter().filter(|span| span.is_import()),
             owners,
-            forbidden_map,
             None,
         ) {
             imports.insert(&diagnostic, boundary);
@@ -936,7 +904,6 @@ impl<'a> BoundWorkspace<'a> {
 
         let graph = self.graph();
         for &source in owners {
-            let forbids = forbidden_map.get(source);
             let uses: BTreeSet<_> = graph
                 .outgoing(source)
                 .iter()
@@ -946,6 +913,7 @@ impl<'a> BoundWorkspace<'a> {
             if uses.is_empty() {
                 continue;
             }
+            let forbids = graph.component_forbids(source);
             let mut reported = BTreeSet::new();
             for span in spans
                 .iter()
@@ -953,7 +921,7 @@ impl<'a> BoundWorkspace<'a> {
             {
                 for (target, precedence) in self.import_components(span) {
                     if target == source
-                        || forbids.is_some_and(|map| map.contains_key(target))
+                        || forbids.origin(target).is_some()
                         || !precedence.is_primary()
                         || uses.contains(target)
                     {

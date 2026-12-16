@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "ael-ast"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ael-testkit",
  "anyhow",
@@ -38,7 +38,7 @@ dependencies = [
 
 [[package]]
 name = "ael-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ael-engine",
  "ael-model",
@@ -51,6 +51,7 @@ dependencies = [
  "clap",
  "close_fds",
  "fs-err",
+ "getrandom 0.4.4",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -68,11 +69,12 @@ dependencies = [
  "tempfile",
  "tokio",
  "walkdir 3.1.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "ael-engine"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ael-ast",
  "ael-kcl",
@@ -99,11 +101,12 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
  "walkdir 3.1.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "ael-kcl"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ael-model",
  "ael-testkit",
@@ -122,11 +125,12 @@ dependencies = [
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "walkdir 3.1.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "ael-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "derive_more",
  "hegeltest",
@@ -142,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "ael-testkit"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "gix",
  "tempfile",
@@ -150,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "ael-wasm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ael-engine",
  "ael-kcl",

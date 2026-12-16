@@ -1,8 +1,6 @@
 # AEL change review (`{{ base }}..{{ head }}`)
-{%- if let Some(gate) = gate_line %}
 
-**Gate:** {{ gate }}
-{%- endif %}
+Status: {{ status }}{% if let Some(verdict) = gate %} | **Gate:** {{ verdict }}{% endif %}
 {%- if !breaking_changes.is_empty() %}
 
 ## Breaking changes
@@ -19,10 +17,10 @@
   - after:  {{ ctc.after }}
 {%- endfor %}
 {%- endif %}
-{%- if !locked_changes.is_empty() %}
+{%- if !pinned_changes.is_empty() %}
 
-## Locked changes — review required
-{% for d in locked_changes %}
+## Pinned changes — review required
+{% for d in pinned_changes %}
 - **[{{ d.badge }}]** {{ d.kind }} `{{ d.target_short }}` on `{{ d.entity }}`{% if let Some(file) = d.file %} (`{{ file }}`){% endif %} — {{ d.detail }}
 {%- endfor %}
 {%- endif %}
@@ -50,7 +48,7 @@ _No semantic AEL changes._
 {%- endfor %}
 {%- endfor %}
 {%- endif %}
-{%- if !impacted_invariants.is_empty() || !impacted_decisions.is_empty() %}
+{%- if self.has_impact() %}
 
 ## Impacted invariants & decisions
 {% for inv in impacted_invariants %}
@@ -62,7 +60,7 @@ _No semantic AEL changes._
 {%- endif %}
 
 ## Code reconciliation & drift
-{%- if non_invariant_drift.is_empty() && invariant_groups.is_empty() && waived_drift.is_empty() %}
+{%- if self.drift_is_clean() %}
 
 - Clean: no unmapped files or boundary violations detected.
 {%- else %}
@@ -90,7 +88,8 @@ _No semantic AEL changes._
 
 ### Waived in this diff
 {% for w in waived_drift %}
-- `[{{ w.change_id }}]` `{{ w.diagnostic.rule }}`{% if let Some(entity) = w.diagnostic.entity %} on `{{ entity }}`{% endif %} — {{ w.reason }} ({{ w.diagnostic.message }})
+- `[{{ w.change_id }}]` `{{ w.diagnostic.rule }}`
+  {%- if let Some(entity) = w.diagnostic.entity %} on `{{ entity }}`{% endif %} — {{ w.reason }} ({{ w.diagnostic.message }})
 {%- endfor %}
 {%- endif %}
 {%- endif %}

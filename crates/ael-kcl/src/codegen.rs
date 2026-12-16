@@ -11,7 +11,8 @@ use walkdir::WalkDir;
 
 use crate::layout::{
     KclManifest, PreparedWorkspace, WorkspaceLayout, ensure_gen_dir, ensure_real_dir,
-    ensure_real_dir_chain, is_staging_tmp_name, reject_symlinks_under, write_if_changed,
+    ensure_real_dir_chain, is_redirect, is_staging_tmp_name, normalize_lexical,
+    reject_symlinks_under, write_if_changed,
 };
 
 /// KCL edition pinned by embedded ontology and generated packages.
@@ -42,8 +43,8 @@ pub const ONTOLOGY_FILES: &[(&str, &str)] = &[
 /// Embedded `(pack_id, relative_path, content)` tuples from `schema/packs/`.
 pub const PACK_FILES: &[(PackId, &str, &str)] = &[(
     PackId::Security,
-    "security/bind.k",
-    include_str!("../../../schema/packs/security/bind.k"),
+    "security/label.k",
+    include_str!("../../../schema/packs/security/label.k"),
 )];
 
 /// Write all embedded ontology files into `dir`, creating nested subpackage directories if needed
@@ -93,7 +94,7 @@ pub fn materialize_packs(
         let pack_subdir = packs_dir.join(pack.as_ref());
         if !enabled_packs.contains(pack) {
             match fs::symlink_metadata(&pack_subdir) {
-                Ok(meta) if meta.file_type().is_symlink() => {
+                Ok(meta) if is_redirect(&meta) => {
                     bail!(
                         "refusing to write through symlink {}",
                         pack_subdir.display()
@@ -199,7 +200,7 @@ pub(crate) fn prune_gen_dir(
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
             Err(err) => return Err(err.into()),
         };
-        if entry.file_type().is_symlink() || meta.file_type().is_symlink() {
+        if entry.file_type().is_symlink() || is_redirect(&meta) {
             bail!("refusing to write through symlink {}", path.display());
         }
         let rel = path.strip_prefix(gen_dir).unwrap_or(path);
@@ -276,7 +277,7 @@ impl WorkspaceLayout {
     ) -> Result<BTreeMap<String, PathBuf>> {
         let paths = self.manifest.dep_paths();
         let (materialize_ael, materialize_packs_dep) =
-            materialized_gen_dirs(&self.manifest, enabled_packs);
+            self.manifest.materialized_gen_dirs(enabled_packs);
 
         prune_gen_dir(
             gen_dir,
@@ -364,32 +365,20 @@ pub(crate) fn resolve_contained_dep_path(
     }
 }
 
-fn normalize_lexical(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other.as_os_str()),
-        }
+impl KclManifest {
+    /// Whether the compiler owns `.gen/ael` and `.gen/packs`.
+    pub(crate) fn materialized_gen_dirs(&self, enabled_packs: &BTreeSet<PackId>) -> (bool, bool) {
+        let generated = |name: &str| {
+            self.dependencies
+                .get(name)
+                .and_then(|dep| dep.path())
+                .is_some_and(|path| is_gen_subpath(path, name))
+        };
+        (
+            generated("ael"),
+            !enabled_packs.is_empty() || generated("packs"),
+        )
     }
-    out
-}
-
-/// Whether the compiler owns `.gen/ael` and `.gen/packs` for `manifest`.
-pub(crate) fn materialized_gen_dirs(
-    manifest: &KclManifest,
-    enabled_packs: &BTreeSet<PackId>,
-) -> (bool, bool) {
-    let paths = manifest.dep_paths();
-    let ael = paths.get("ael").is_some_and(|p| is_gen_subpath(p, "ael"));
-    let packs = !enabled_packs.is_empty()
-        || paths
-            .get("packs")
-            .is_some_and(|p| is_gen_subpath(p, "packs"));
-    (ael, packs)
 }
 
 pub(crate) fn is_gen_subpath(path: &Path, subdir: &str) -> bool {

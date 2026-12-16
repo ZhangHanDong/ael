@@ -1,5 +1,5 @@
 // The Tufte margin's card: what grounds one entity, beside the passage being read. Its code (each
-// anchor's purpose over its live source, with the lock it is recorded under), its verifiers,
+// anchor's purpose over its live source, with the pin it is recorded under), its verifiers,
 // the dependencies it forbids, its extension fields, what references it and its trust. A
 // reference here moves the reader's place to that entity. It fetches the context envelope to
 // resolve the anchors.
@@ -98,7 +98,7 @@ function Code({ detail, binding }: { detail: ShowEntityDetail; binding: MergedIm
               file={a.file}
               start={a.start}
               end={a.end}
-              locked={a.locked}
+              pinned={a.pinned}
             />
             {snippet && (
               <div className="min-w-0 overflow-x-auto bg-panel px-2 py-1.5">
@@ -173,6 +173,7 @@ export function GroundingCard({
   const hasCode =
     binding !== undefined && (binding.code?.length ?? 0) + (binding.owns?.length ?? 0) > 0;
   const verifiers = binding?.verified_by ?? [];
+  const gaps = binding?.unverified ?? [];
   return (
     <article
       aria-label={`Grounding of ${title.text}`}
@@ -225,6 +226,17 @@ export function GroundingCard({
       {verifiers.length > 0 && (
         <Part label="Verified by">
           <Verifiers verifiers={verifiers} />
+        </Part>
+      )}
+      {gaps.length > 0 && (
+        <Part label={verifiers.length > 0 ? 'Unverified gaps (partial)' : 'Unverified gaps'}>
+          <ul className="flex flex-col gap-1.5">
+            {gaps.map((gap) => (
+              <li key={gap.reason} className="t-note break-words text-secondary">
+                {gap.reason}
+              </li>
+            ))}
+          </ul>
         </Part>
       )}
       {forbids.length > 0 && (

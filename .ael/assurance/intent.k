@@ -3,7 +3,7 @@ import ael.ref
 
 # Each argument identifies the observable result that supports this scope.
 
-impl.Bind(ref.requirement("agent_hook_and_cli_distribution")) {
+impl.Bind(ref.requirement("agent_feedback")) {
     obligations = [
         impl.Obligation("installation") {
             property = "Setup preserves local skill changes and existing agent integrations and can install effective agent and Git hooks."
@@ -32,7 +32,7 @@ impl.Bind(ref.requirement("agent_hook_and_cli_distribution")) {
             ]
         }
         impl.Obligation("distribution") {
-            property = "Four platform packages stage locally and the host launcher preserves exit and signal behavior."
+            property = "Five platform packages stage locally and the host launcher preserves exit and signal behavior."
             scopes = ["local_staging"]
             requires = [
                 impl.Verify {
@@ -50,7 +50,7 @@ impl.Bind(ref.requirement("deterministic_verification")) {
     verified_by = [impl.file("scripts/assurance/plan.json")]
     obligations = [
         impl.Obligation("diagnostics") {
-            property = "The deterministic check distinguishes forbidden imports, locked signature edits and labeled critical-section edits."
+            property = "The deterministic check distinguishes forbidden imports, pinned signature edits and labeled critical-section edits."
             scopes = ["architecture_and_locks"]
             requires = [
                 impl.Verify {
@@ -59,12 +59,12 @@ impl.Bind(ref.requirement("deterministic_verification")) {
                     argument = "Match the forbidden edge to its declaring component in a real Rust fixture."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("grounding_lock_end_to_end_drift_and_readonly_lockfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("grounding_pin_end_to_end_drift_and_readonly_pinfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
-                    argument = "Compare the verdicts for format-only, signature and label edits using a lock generated from the fixture."
+                    argument = "Compare the verdicts for format-only, signature and label edits using a pin generated from the fixture."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("base_protected_pin_handles_test_only_edits_fake_repin_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
                     argument = "Attempt to replace bound tests or their stored hashes and inspect the base-relative diagnostics."
                 }
@@ -94,7 +94,7 @@ impl.Bind(ref.requirement("deterministic_verification")) {
     ]
 }
 
-impl.Bind(ref.requirement("live_and_browser_workbench")) {
+impl.Bind(ref.requirement("explore_workspace")) {
     obligations = [
         impl.Obligation("transport") {
             property = "The live daemon, exported workspace and in-browser compilation all render navigable system maps through their respective transports."
@@ -126,7 +126,7 @@ impl.Bind(ref.requirement("live_and_browser_workbench")) {
     ]
 }
 
-impl.Bind(ref.requirement("meet_in_the_middle_onboarding")) {
+impl.Bind(ref.requirement("author_workspace")) {
     obligations = [
         impl.Obligation("scan") {
             property = "Scan reports preserve escaped paths, identify build units and summarize co-change without treating bulk commits as ordinary evidence."
@@ -150,16 +150,16 @@ impl.Bind(ref.requirement("meet_in_the_middle_onboarding")) {
             ]
         }
         impl.Obligation("reconciliation") {
-            property = "Reconciliation distinguishes transitive forbidden edges, overlapping ownership and per-edge precision in the selected drafts."
+            property = "Boundary vetting distinguishes transitive forbidden edges, overlapping ownership and per-edge precision in the selected drafts."
             scopes = ["unmatched_edges"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("reconcile_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity", file = "crates/ael-engine/src/reconcile.rs")
+                    verifier = impl.symbol("vet_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity", file = "crates/ael-engine/src/vet.rs")
                     method = "cargo_test"
                     argument = "Use an indirect C include to check that forbidden dependency semantics agree with check."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("reconcile_flags_sibling_catchall_overlap_and_uses_per_edge_precision", file = "crates/ael-engine/src/reconcile.rs")
+                    verifier = impl.symbol("vet_flags_sibling_catchall_overlap_and_uses_per_edge_precision", file = "crates/ael-engine/src/vet.rs")
                     method = "cargo_test"
                     argument = "Introduce competing ownership and inspect precision and overlap results."
                 }
@@ -168,7 +168,7 @@ impl.Bind(ref.requirement("meet_in_the_middle_onboarding")) {
     ]
 }
 
-impl.Bind(ref.requirement("per_file_edit_contracts")) {
+impl.Bind(ref.requirement("edit_guidance")) {
     obligations = [
         impl.Obligation("file") {
             property = "A prospective file resolves ownership. Operations and verifiers are scoped to the requested file and its anchor purpose remains visible."
@@ -205,10 +205,10 @@ impl.Bind(ref.requirement("per_file_edit_contracts")) {
     ]
 }
 
-impl.Bind(ref.requirement("read_only_spec_trust_model")) {
+impl.Bind(ref.constraint("review_authority")) {
     obligations = [
         impl.Obligation("base") {
-            property = "Routine unaccepted spec edits yield status 3 and base-protected verifiers cannot be bypassed with index flags or a fake relock."
+            property = "Routine unaccepted spec edits yield status 3 and base-protected verifiers cannot be bypassed with index flags or a fake repin."
             scopes = ["committed_spec_and_tests"]
             requires = [
                 impl.Verify {
@@ -222,9 +222,9 @@ impl.Bind(ref.requirement("read_only_spec_trust_model")) {
                     argument = "Exercise hidden worktree changes and untracked configuration against the committed baseline."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("base_protected_pin_handles_test_only_edits_fake_repin_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
-                    argument = "Modify a protected verifier and try to mask it by replacing its lock entry."
+                    argument = "Modify a protected verifier and try to mask it by replacing its pin entry."
                 }
             ]
         }
@@ -257,7 +257,7 @@ impl.Bind(ref.constraint("rust_ui_schema_lockstep")) {
     ]
 }
 
-impl.Bind(ref.constraint("unix_only_native_workspace")) {
+impl.Bind(ref.constraint("unix_native_paths")) {
     obligations = [
         impl.Obligation("native") {
             property = "On the executing Unix host the native paths enforce private socket directories and reject symlink and FIFO spec targets."
@@ -283,7 +283,7 @@ impl.Bind(ref.constraint("unix_only_native_workspace")) {
     ]
 }
 
-impl.Bind(ref.constraint("wasi_pure_rust_boundary")) {
+impl.Bind(ref.constraint("portable_compilation")) {
     obligations = [
         impl.Obligation("dependencies") {
             property = "The resolved WASI production tree excludes native AST, Git and async server packages and the release module has no socket imports."
@@ -311,12 +311,12 @@ impl.Bind(ref.flow("check_pipeline")) {
                     argument = "Follow a Rust cross-crate import from parsed source to a forbidden edge diagnostic."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("grounding_lock_end_to_end_drift_and_readonly_lockfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("grounding_pin_end_to_end_drift_and_readonly_pinfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
                     argument = "Run grounding and check through signature, label and formatting changes."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("base_protected_pin_handles_test_only_edits_fake_repin_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
                     argument = "Exercise the protected verifier baseline before evaluating test-only edits."
                 }
@@ -325,21 +325,21 @@ impl.Bind(ref.flow("check_pipeline")) {
     ]
 }
 
-impl.Bind(ref.flow("spec_lock_and_diff_flow")) {
+impl.Bind(ref.flow("evidence_review")) {
     obligations = [
         impl.Obligation("relock") {
-            property = "A changed anchored signature fails until relocked and the revision comparison then reports a reviewable change."
+            property = "A changed anchored signature fails until repinned and the revision comparison then reports a reviewable change."
             scopes = ["signature_review"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("changed_signature_of_an_anchored_symbol_fails_until_it_is_locked", file = "crates/ael-cli/tests/doc_examples.rs")
+                    verifier = impl.symbol("changed_signature_of_an_anchored_symbol_fails_until_it_is_pinned", file = "crates/ael-cli/tests/doc_examples.rs")
                     method = "cargo_test"
-                    argument = "Exercise the documented CLI sequence of signature edit, failed check, lock and successful check."
+                    argument = "Exercise the documented CLI sequence of signature edit, failed check, pin and successful check."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("diff_lists_a_relocked_signature_as_review_required_and_an_unlocked_one_as_a_blocker", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("diff_lists_a_repinned_signature_as_review_required_and_an_unpinned_one_as_a_blocker", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
-                    argument = "Compare revision results for the unlocked and deliberately relocked versions."
+                    argument = "Compare revision results for the unpinned and deliberately repinned versions."
                 }
             ]
         }
@@ -357,7 +357,7 @@ impl.Bind(ref.flow("spec_lock_and_diff_flow")) {
     ]
 }
 
-impl.Bind(ref.flow("workbench_browser_compile_flow")) {
+impl.Bind(ref.flow("browser_compilation")) {
     obligations = [
         impl.Obligation("end_to_end") {
             property = "A pinned tree and raw file responses yield a validated in-memory bundle and a rendered remote component without live workspace requests."

@@ -13,16 +13,10 @@ export interface CiOptions {
   base?: string;
 }
 
-export interface DiffAnalysis {
-  contractTextChanged: boolean;
-  lockedChanges: boolean;
-}
-
-export function analyzeDiffOutput(diffOut: string): DiffAnalysis {
-  return {
-    contractTextChanged: diffOut.includes('Contract text changed — review required'),
-    lockedChanges: diffOut.includes('Locked changes — review required'),
-  };
+export function diffArtifact(exitCode: number, body: string | undefined, diagnostics: string) {
+  if (exitCode === 0 && body === '') return { status: 'clean', exitCode };
+  if ((exitCode === 0 || exitCode === 1) && body) return { status: 'review', exitCode, body };
+  return { status: 'unavailable', exitCode, diagnostics: diagnostics.slice(0, 4000) };
 }
 
 function runInherited(cmd: string[], cwd: string, env: Record<string, string | undefined> = {}): void {
@@ -234,6 +228,9 @@ function runCi(root: string, opts: CiOptions): void {
       console.log('==> build ael binary');
       runInherited(['cargo', 'build', '--bin', 'ael'], root);
     }
+
+    console.log('==> Pi extension against the AEL binary');
+    runInherited(['node', 'npm/scripts/pi-extension.test.mjs'], root, { AEL_BIN: debugBin });
   }
 
   const aelBin = opts.specOnly
@@ -249,47 +246,53 @@ function runCi(root: string, opts: CiOptions): void {
     );
   }
 
-  console.log(`==> self-spec check & lock verification (base: ${base})`);
-  // `--yes` accepts a pull request's `.ael/` change. Code owners review those changes separately.
-  runInherited([aelBin, 'check', '--yes', '--strict', '--base', base], root);
-
   const baseOid = capture(['git', 'rev-parse', `${base}^{commit}`], root).stdout.trim();
   const headOid = capture(['git', 'rev-parse', 'HEAD^{commit}'], root).stdout.trim();
 
-  if (baseOid !== headOid) {
-    console.log(`==> semantic & lock diff (${base}..HEAD)`);
-    const diffRes = capture([aelBin, 'diff', '--base', base, 'HEAD', '--fail-on-breaking'], root);
-    const diffOut = diffRes.stdout.trimEnd();
+  let diffExit = 0;
+  const artifact = process.env.AEL_DIFF_OUT;
+  if (artifact || baseOid !== headOid) {
+    console.log(`==> semantic & pin diff (${base}..HEAD)`);
+    const projection = path.join(os.tmpdir(), `ael-review-${crypto.randomUUID()}.md`);
+    const { stdout, stderr, exitCode } = capture(
+      [aelBin, 'diff', '--base', base, 'HEAD', '--fail-on-breaking', '--pr-comment-out', projection],
+      root
+    );
+    diffExit = exitCode;
+    const diffOut = stdout.trimEnd();
     if (diffOut) console.log(diffOut);
-    if (diffRes.stderr.trim()) console.error(diffRes.stderr.trimEnd());
+    if (stderr.trim()) console.error(stderr.trimEnd());
 
-    if (process.env.AEL_DIFF_OUT) {
-      fs.mkdirSync(path.dirname(process.env.AEL_DIFF_OUT), { recursive: true });
-      fs.writeFileSync(process.env.AEL_DIFF_OUT, `${diffOut}\n`);
-      fs.writeFileSync(`${process.env.AEL_DIFF_OUT}.status`, `${diffRes.exitCode}\n`);
+    const body = fs.existsSync(projection) ? fs.readFileSync(projection, 'utf8') : undefined;
+    if (body !== undefined) fs.unlinkSync(projection);
+    const result = diffArtifact(exitCode, body, stderr.trim() || diffOut);
+    if (artifact) {
+      fs.mkdirSync(path.dirname(artifact), { recursive: true });
+      fs.writeFileSync(artifact, JSON.stringify(result));
     }
+    if (result.status === 'review') console.log('::warning::AEL diff requires review');
     if (process.env.GITHUB_STEP_SUMMARY && diffOut) {
       fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${diffOut}\n`);
     }
-
-    const analysis = analyzeDiffOutput(diffOut);
-    if (analysis.contractTextChanged) {
-      console.log('::warning::AEL diff detected contract text changes (review required)');
-    }
-    if (analysis.lockedChanges) {
-      console.log('::warning::AEL diff detected locked changes (review required)');
-    }
-    if (diffRes.exitCode !== 0 && process.env.AEL_DIFF_NONFATAL !== '1') {
-      process.exit(diffRes.exitCode);
-    }
   }
 
+  console.log(`==> self-spec check & pin verification (base: ${base})`);
+  // `--allow-spec-edit` accepts a pull request's `.ael/` change. Code owners review those changes separately.
+  runInherited([aelBin, 'check', '--allow-spec-edit', '--strict', '--base', base], root);
+
+  if (diffExit !== 0 && process.env.AEL_DIFF_NONFATAL !== '1') process.exit(diffExit);
   if (opts.specOnly || !opts.ui) return;
 
   console.log('==> ui typecheck, lint & live-engine tests');
   runInherited(['bun', 'run', '--cwd', 'ui', 'typecheck'], root);
   runInherited(['bun', 'run', '--cwd', 'ui', 'lint'], root);
-  runInherited(['bun', 'run', '--cwd', 'ui', 'test'], root);
+  runInherited(['bun', 'run', '--cwd', 'ui', 'test:discovery'], root);
+  runInherited(['bun', 'run', '--cwd', 'ui', 'check:dead'], root, { AEL_BIN: aelBin });
+  runInherited(['bun', 'run', '--cwd', 'ui', 'test:unit'], root, {
+    AEL_LIVE_CAPTURES: undefined,
+    AEL_BIN: '/absent',
+  });
+  runInherited(['bun', 'run', '--cwd', 'ui', 'test', '--', '--project', 'live', '--project', 'wasi'], root);
 
   if (opts.e2e) {
     console.log('==> ui playwright e2e');
@@ -303,7 +306,7 @@ if (import.meta.main) {
     .description('Run the Rust, script, AEL and browser checks')
     .option('--no-ui', 'Skip the UI and browser checks')
     .option('--no-e2e', 'Skip the Playwright e2e suite while iterating')
-    .option('--spec-only', 'Run only the spec, lock, and semantic-diff checks', false)
+    .option('--spec-only', 'Run only the spec, pin, and semantic-diff checks', false)
     .option('--worktree', 'Snapshot uncommitted changes into a throwaway commit in a detached worktree', false)
     .option('--base <rev>', 'Base revision for the semantic diff (default: AEL_BASE or merge-base with main)')
     .parse(process.argv);

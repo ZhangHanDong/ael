@@ -1,5 +1,5 @@
 //! Pins the examples in `README.md` and in the workflow guide to the binary, and the behaviour
-//! that the README and the guides promise about the spec and the lock.
+//! that the README and the guides promise about the spec and the pins.
 //!
 //! How an example is read:
 //! - A fenced block is a file when it names a path, either with `title="<path>"` on the fence or
@@ -310,7 +310,7 @@ fn run_quick_start(repo: &TestRepo) {
     for expected in [
         "ael setup",
         "ael hook install",
-        "ael reconcile",
+        "ael vet",
         "ael check",
         "ael serve",
     ] {
@@ -321,18 +321,15 @@ fn run_quick_start(repo: &TestRepo) {
     }
     let (setup_out, setup_status) = printed(
         repo.root(),
-        "ael setup --yes --mode agent --skills all && ael hook install all",
+        "ael setup --non-interactive --skills all && ael hook install all",
     );
     assert_eq!(setup_status, 0, "quick start setup failed:\n{setup_out}");
     repo.write(".ael/system.k", QUICK_START_SYSTEM_K);
     let (out, status) = printed(
         repo.root(),
-        "ael reconcile && ael lock && ael check --strict && git add .ael && git commit -m 'Add AEL spec'",
+        "ael vet && ael pin && ael check --strict && git add .ael && git commit -m 'Add AEL spec'",
     );
-    assert_eq!(
-        status, 0,
-        "quick start reconcile/lock/commit failed:\n{out}"
-    );
+    assert_eq!(status, 0, "quick start vet/pin/commit failed:\n{out}");
 }
 
 #[test]
@@ -350,7 +347,7 @@ fn readme_quick_start_runs_top_to_bottom() {
     }
 }
 
-/// A repository where the quick start has run: a committed, locked spec and installed hooks.
+/// A repository where the quick start has run: a committed, pinned spec and installed hooks.
 fn repo_after_the_quick_start() -> TestRepo {
     let repo = repo_with_committed_sources();
     run_quick_start(&repo);
@@ -375,24 +372,27 @@ fn spec_change_after_the_quick_start_needs_acceptance() {
 
     let (refused, status) = printed(repo.root(), "ael check </dev/null");
     assert_eq!(status, 3, "{refused}");
-    let (accepted, status) = printed(repo.root(), "ael check --yes </dev/null");
+    let (accepted, status) = printed(repo.root(), "ael check --allow-spec-edit </dev/null");
     assert_eq!(status, 0, "{accepted}");
 
     let commit = "commit -qam 'Edit the spec' </dev/null";
     let (refused, status) = printed(repo.root(), &format!("git {commit}"));
     assert_ne!(status, 0, "{refused}");
-    let (accepted, status) = printed(repo.root(), &format!("git -c ael.architect=true {commit}"));
+    let (accepted, status) = printed(
+        repo.root(),
+        &format!("git -c ael.allowSpecEdit=true {commit}"),
+    );
     assert_eq!(status, 0, "{accepted}");
 }
 
 #[test]
-fn a_needs_lock_warning_fails_a_strict_check_until_the_lock_is_written() {
+fn a_needs_pin_warning_fails_a_strict_check_until_the_pin_is_written() {
     let repo = repo_with_committed_sources();
     let (output, status) = printed(repo.root(), "ael init");
     assert_eq!(status, 0, "{output}");
     repo.write(".ael/system.k", QUICK_START_SYSTEM_K);
 
-    // An authored spec passes a plain check, but strict fails on the missing lock.
+    // An authored spec passes a plain check, but strict fails on the missing pin.
     let (plain, status) = printed(repo.root(), "ael check");
     assert_eq!(status, 0, "{plain}");
     let (strict, status) = printed(repo.root(), "ael check --strict");
@@ -404,11 +404,11 @@ fn a_needs_lock_warning_fails_a_strict_check_until_the_lock_is_written() {
     let [finding] = findings.as_slice() else {
         panic!("expected one finding:\n{strict}")
     };
-    assert!(finding.contains("drift/needs-lock"), "{finding}");
-    let (locked, status) = printed(repo.root(), "ael lock && ael check --strict");
-    assert_eq!(status, 0, "{locked}");
+    assert!(finding.contains("pin/needs-update"), "{finding}");
+    let (pinned, status) = printed(repo.root(), "ael pin && ael check --strict");
+    assert_eq!(status, 0, "{pinned}");
 
-    // A newly bound verifier is the same contract on a locked corpus.
+    // A newly bound verifier is the same contract on a pinned corpus.
     let repo = repo_after_the_quick_start();
     repo.write(
         "src/http/routes.test.ts",
@@ -418,52 +418,51 @@ fn a_needs_lock_warning_fails_a_strict_check_until_the_lock_is_written() {
     let bound = fs::read_to_string(&spec).expect("read spec")
         + "\nimpl.Bind(ref.component(\"http\")) {\n    verified_by = [impl.file(\"src/http/routes.test.ts\")]\n}\n";
     fs::write(&spec, bound).expect("bind the verifier");
-    let (strict, status) = printed(repo.root(), "ael check --yes --strict </dev/null");
+    let (strict, status) = printed(
+        repo.root(),
+        "ael check --allow-spec-edit --strict </dev/null",
+    );
     assert_eq!(status, 1, "{strict}");
-    assert!(strict.contains("drift/needs-lock"), "{strict}");
-    assert_eq!(status_of(&repo, "ael lock"), 0);
-    assert_eq!(status_of(&repo, "ael check --yes --strict"), 0);
+    assert!(strict.contains("pin/needs-update"), "{strict}");
+    assert_eq!(status_of(&repo, "ael pin"), 0);
+    assert_eq!(status_of(&repo, "ael check --allow-spec-edit --strict"), 0);
 }
 
 #[test]
-fn workflow_guide_shows_what_ael_lock_prints_after_a_verifier_edit() {
+fn workflow_guide_shows_what_ael_pin_prints_after_a_verifier_edit() {
     let repo = repo_after_the_quick_start();
     repo.write("src/storage/wal.test.ts", WEAKENED_TEST);
 
-    let (files, commands) = assert_example(repo.root(), &section(WORKFLOW_GUIDE, "## Locking"));
-    assert_eq!(
-        (files, commands),
-        (0, 1),
-        "the section shows one `ael lock`"
-    );
+    let (files, commands) = assert_example(repo.root(), WORKFLOW_GUIDE);
+    assert_eq!((files, commands), (0, 1), "the guide shows one `ael pin`");
 }
 
 #[test]
-fn weakened_locked_test_fails_until_its_new_lock_is_accepted() {
+fn weakened_pinned_test_fails_until_its_new_pin_is_accepted() {
     let repo = repo_after_the_quick_start();
     repo.write("src/storage/wal.test.ts", WEAKENED_TEST);
     assert_eq!(status_of(&repo, "ael check"), 1);
     assert_eq!(
-        status_of(&repo, "ael check --yes"),
+        status_of(&repo, "ael check --allow-spec-edit"),
         1,
-        "`--yes` accepts no drift"
+        "`--allow-spec-edit` accepts no drift"
     );
 
-    assert_eq!(status_of(&repo, "ael lock"), 0);
+    assert_eq!(status_of(&repo, "ael pin"), 0);
     assert_eq!(
         status_of(&repo, "ael check"),
         3,
-        "the new lock is a spec change"
+        "the new pin is a spec change"
     );
-    assert_eq!(status_of(&repo, "ael check --yes"), 0);
+    assert_eq!(status_of(&repo, "ael check --allow-spec-edit"), 0);
 
-    let commit = "git -c ael.architect=true commit -qam 'Lock the edited test'";
+    let commit = "git -c ael.allowSpecEdit=true commit -qam 'Pin the edited test'";
     assert_eq!(status_of(&repo, commit), 0);
     assert_eq!(status_of(&repo, "ael check"), 0);
 }
 
 #[test]
-fn changed_signature_of_an_anchored_symbol_fails_until_it_is_locked() {
+fn changed_signature_of_an_anchored_symbol_fails_until_it_is_pinned() {
     let repo = repo_after_the_quick_start();
     repo.write(
         "src/storage/wal.ts",
@@ -471,13 +470,13 @@ fn changed_signature_of_an_anchored_symbol_fails_until_it_is_locked() {
     );
     assert_eq!(status_of(&repo, "ael check"), 1);
     assert_eq!(
-        status_of(&repo, "ael check --yes"),
+        status_of(&repo, "ael check --allow-spec-edit"),
         1,
-        "`--yes` accepts no drift"
+        "`--allow-spec-edit` accepts no drift"
     );
 
-    assert_eq!(status_of(&repo, "ael lock"), 0);
-    assert_eq!(status_of(&repo, "ael check --yes"), 0);
+    assert_eq!(status_of(&repo, "ael pin"), 0);
+    assert_eq!(status_of(&repo, "ael check --allow-spec-edit"), 0);
 }
 
 /// A repository whose `HEAD` spells a spec field in a way this `ael` does not know, as after a
@@ -487,7 +486,7 @@ fn repo_upgrading_past_a_renamed_field() -> (TestRepo, String) {
     let (output, status) = printed(repo.root(), "ael init");
     assert_eq!(status, 0, "{output}");
     repo.write(".ael/system.k", QUICK_START_SYSTEM_K);
-    let (output, status) = printed(repo.root(), "ael lock");
+    let (output, status) = printed(repo.root(), "ael pin");
     assert_eq!(status, 0, "{output}");
 
     let spec = repo.path(".ael/system.k");
@@ -504,7 +503,7 @@ fn diff_refuses_a_base_whose_spec_does_not_compile_and_check_still_runs() {
     let (repo, _) = repo_upgrading_past_a_renamed_field();
 
     let (refused, status) = printed(repo.root(), "ael diff --base HEAD");
-    assert_eq!(status, 70, "{refused}");
+    assert_eq!(status, 1, "{refused}");
     assert!(
         refused.contains("refusing to diff: base revision"),
         "{refused}"
@@ -513,7 +512,7 @@ fn diff_refuses_a_base_whose_spec_does_not_compile_and_check_still_runs() {
 
     let (checked, status) = printed(
         repo.root(),
-        "ael check --yes --strict --base HEAD </dev/null",
+        "ael check --allow-spec-edit --strict --base HEAD </dev/null",
     );
     assert_eq!(status, 0, "{checked}");
 }
@@ -526,7 +525,7 @@ fn change_that_deprecates_needs_a_base_that_compiles() {
             "import ael.change\nimport ael.ref\n\nchange.Change(\"retire_append\") {{\n    title = \"Retire append\"\n    statement = \"Move callers off append.\"\n    rationale = \"A batch call replaces it.\"\n    base = \"{base}\"\n    deprecates = [ref.component(\"storage\").operation(\"append\")]\n}}\n"
         )
     };
-    let check = format!("ael check --yes --strict --base {old} </dev/null");
+    let check = format!("ael check --allow-spec-edit --strict --base {old} </dev/null");
 
     repo.spec("changes/retire_append.k", &change(&old));
     let (refused, status) = printed(repo.root(), &check);
@@ -537,4 +536,47 @@ fn change_that_deprecates_needs_a_base_that_compiles() {
     repo.spec("changes/retire_append.k", &change(&upgraded));
     let (checked, status) = printed(repo.root(), &check);
     assert_eq!(status, 0, "{checked}");
+}
+
+#[test]
+fn handbook_ledger_walkthrough() {
+    let repo = initialized_repo(&[
+        ("src/ledger/posting.rs", "pub struct Ledger;\n"),
+        ("src/accounts/balance.rs", "pub fn read_balance() {}\n"),
+        ("src/api/http.rs", "pub fn put_entry() {}\n"),
+        (
+            "tests/settlement.rs",
+            "#[test]\nfn rejects_unbalanced_entry() {}\n",
+        ),
+    ]);
+    let run = |command: &str| {
+        let (output, status) = printed(repo.root(), command);
+        assert_eq!(status, 0, "{command}\n{output}");
+        output
+    };
+    let mut scripts = Vec::new();
+    for topic in ["onboarding", "authoring"] {
+        let chapter = run(&format!("ael doc {topic}"));
+        for block in fenced_blocks(&chapter) {
+            match block.lang.as_str() {
+                "kcl" => {
+                    repo.write(block.file_path().expect("named KCL file"), &block.body);
+                }
+                "sh" => scripts.push(block.body),
+                lang => panic!("untested {lang} example"),
+            }
+        }
+    }
+    run("ael pin && ael check --strict");
+    let output: String = scripts.iter().map(|script| run(script)).collect();
+    for fact in [
+        "# AEL vet",
+        "# System map",
+        "# Edit contract",
+        "# Operation `operation.ledger::post_entry` — Post entry",
+        "JournalIoError",
+        "assumption.fsync_persists_to_media",
+    ] {
+        assert!(output.contains(fact), "missing {fact} in {output}");
+    }
 }

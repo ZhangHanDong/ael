@@ -6,7 +6,7 @@ import { keyOf } from '../ael/keys';
 import type {
   AgentDiagnostic,
   AnchoredSymbolDto,
-  AnchorLockKind,
+  AnchorPinKind,
   ResolvedAnchor,
   Rule,
   Severity,
@@ -60,8 +60,8 @@ export interface SourceAnchor {
   start: number;
   end: number;
   purpose?: string;
-  /** Locked in `.ael/ael.lock`, and as what. */
-  locked?: AnchorLockKind;
+  /** Pinned in `.ael/ael.pins`, and as what. */
+  pinned?: AnchorPinKind;
   /** Modified against HEAD. */
   dirty: boolean;
 }
@@ -99,7 +99,7 @@ const byPlace = (a: SourceAnchor, b: SourceAnchor) =>
 
 /**
  * The anchors bound into `file`: the engine's resolved anchors there, then any symbol the edit
- * contract anchors that they leave out (one per entity). A label anchor is a `label`; a lock, or
+ * contract anchors that they leave out (one per entity). A label anchor is a `label`; a pin, or
  * a binding under `verified_by`, makes a `verifier`; everything else is `code`.
  */
 export function sourceAnchors(
@@ -108,8 +108,7 @@ export function sourceAnchors(
   contract: readonly AnchoredSymbolDto[],
   detailOf: (key: string) => Pick<ShowEntityDetail, 'impl_binding'> | undefined,
 ): SourceAnchor[] {
-  const out: SourceAnchor[] = [];
-  const seen = new Set<string>();
+  const anchors = new Map<string, SourceAnchor>();
   const id = (entity: string, symbol: string, start: number) => `${entity} ${symbol} ${start}`;
   for (const a of resolved) {
     if (a.file !== file) continue;
@@ -118,20 +117,19 @@ export function sourceAnchors(
     const name = label ? a.qualified : anchorName(a.anchor);
     const kind: AnchorKind = label
       ? 'label'
-      : a.locked === 'verifier' || bindsVerifier(detailOf(entity), file, name)
+      : a.pinned === 'verifier' || bindsVerifier(detailOf(entity), file, name)
         ? 'verifier'
         : 'code';
     const key = id(entity, a.qualified, a.start_line);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
+    if (anchors.has(key)) continue;
+    anchors.set(key, {
       entity,
       kind,
       symbol: a.qualified,
       start: a.start_line,
       end: Math.max(a.start_line, a.end_line),
       purpose: a.purpose ?? undefined,
-      locked: a.locked,
+      pinned: a.pinned,
       dirty: a.dirty,
     });
   }
@@ -140,20 +138,24 @@ export function sourceAnchors(
     const name = s.symbol.slice(s.symbol.lastIndexOf('::') + 2);
     for (const entity of s.entities) {
       const key = id(entity, s.symbol, start);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
+      const purpose = s.purposes?.[entity]?.join(' ');
+      const existing = anchors.get(key);
+      if (existing) {
+        if (existing.kind === 'code' && purpose !== undefined) existing.purpose = purpose;
+        continue;
+      }
+      anchors.set(key, {
         entity,
         kind: bindsVerifier(detailOf(entity), file, name) ? 'verifier' : 'code',
         symbol: s.symbol,
         start,
         end: Math.max(start, end),
-        purpose: s.purpose ?? undefined,
+        purpose,
         dirty: false,
       });
     }
   }
-  return out.filter((a) => a.start >= 1).sort(byPlace);
+  return [...anchors.values()].filter((a) => a.start >= 1).sort(byPlace);
 }
 
 /** The check's findings located in `file`, in line order. */

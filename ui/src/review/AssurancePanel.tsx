@@ -115,6 +115,11 @@ function Claim({
         >
           {claim.statement}
         </Link>
+        {claim.declared_gaps?.map((gap) => (
+          <Lane key={gap} label="Unverified">
+            {gap}
+          </Lane>
+        ))}
         {claim.assumptions.length > 0 && (
           <Lane label="Assumptions">{claim.assumptions.join(', ')}</Lane>
         )}

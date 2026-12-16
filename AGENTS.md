@@ -9,15 +9,15 @@ This repository dogfoods AEL. Use `ael` itself rather than relying on prose for 
 1. **Orient:** Run `ael map` to see the repository's components, forbidden dependencies, constraints, and invariants.
 2. **Before editing a file:** Run `ael contract <file>` to see its owner, forbidden imports, governing decisions, and bound tests. Use `ael inspect <id>` or `ael history <id>` when you need more detail.
 3. **After editing:** Run `ael check`.
-4. **Do not edit `.ael/` or bound tests to silence a failure.** Committed specs and bound verifiers are read-only during routine edits (`ael check` exits `3`). Never pass `--yes` yourself; if a task requires a spec or verifier change, stop and ask.
+4. **Do not edit `.ael/` or bound tests to silence a failure.** Committed specs and bound verifiers are read-only during routine edits (`ael check` exits `3`). Never pass `--allow-spec-edit` yourself; if a task requires a spec or verifier change, stop and ask.
 
 ## Repository layout
 
-- `crates/` — Unix-only Rust workspace (core crates, CLI/daemon, WASI compiler, and dev-only `ael-testkit`).
+- `crates/` — Rust workspace (core crates, CLI/daemon, WASI compiler, and dev-only `ael-testkit`).
 - `ui/` — Workbench web UI (TypeScript, Vite, Vitest, Playwright).
 - `schema/` — Built-in KCL schemas and packs.
 - `skills/` — Coding agent skill installed by `ael setup`.
-- `.ael/` — This repository's own specification and lockfile.
+- `.ael/` — This repository's own specification and pin file.
 
 ## Commands
 
@@ -25,7 +25,7 @@ Tooling is pinned by `mise.toml` and `rust-toolchain.toml` (`mise install` once;
 
 - **Rust tests:** `mise run test -- -p <crate> -E 'test(<substring>)'`
 - **UI tests:** `mise run ui-test` (builds `ael` first)
-- **CI checks:** `mise run ci` (pass `-- --no-e2e` while iterating, or `-- --spec-only` for spec/lock checks)
+- **CI checks:** `mise run ci` (pass `-- --no-e2e` while iterating, or `-- --spec-only` for spec and pin checks)
 
 ## Testing rules
 

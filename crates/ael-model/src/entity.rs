@@ -241,6 +241,11 @@ macro_rules! define_entities {
             /// All 13 canonical entity kinds in display order.
             pub const ALL: [Self; 13] = [$(Self::$variant),+];
 
+            /// Obligations whose last verifier is protected by the semantic diff gate.
+            pub const OBLIGATIONS: &'static [Self] = &[
+                Self::Requirement, Self::Invariant, Self::Constraint, Self::Operation, Self::Measure,
+            ];
+
             /// Canonical lowercase entity kind name (e.g. `"requirement"`, `"component"`).
             #[must_use]
             pub const fn as_str(self) -> &'static str {
@@ -844,6 +849,13 @@ pub enum StepTarget {
 }
 
 impl StepTarget {
+    pub(crate) fn flow_key(&self) -> Option<EntityKey> {
+        match self {
+            Self::Flow(f) => Some(f.key()),
+            _ => None,
+        }
+    }
+
     /// Return the referenced [`EntityKey`] if this step is a typed reference (not prose).
     #[must_use]
     pub fn entity_key(&self) -> Option<EntityKey> {
@@ -1752,6 +1764,13 @@ pub struct AssumptionSpec {
     pub status: AssumptionStatus,
 }
 
+/// A declared limit of the evidence for an obligation.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Gap {
+    pub reason: String,
+}
+
 /// Raw `impl.Bind(ref)` overlay record collected from KCL evaluation (`schema/ael/impl/bind.k`).
 #[serde_as]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1772,6 +1791,8 @@ pub struct ImplBinding {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[serde_as(deserialize_as = "DefaultOnNull")]
     pub obligations: Vec<crate::assurance::Obligation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unverified: Vec<Gap>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loc: Option<SourceLoc>,
 }
@@ -1792,6 +1813,8 @@ pub struct MergedImplBinding {
     pub verified_by: Vec<VerifierRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub obligations: Vec<crate::assurance::Obligation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unverified: Vec<Gap>,
 }
 
 impl MergedImplBinding {
@@ -1851,7 +1874,7 @@ impl MergedImplBinding {
     }
 }
 
-/// Raw `security.Bind(ref)` overlay record collected from KCL evaluation (`schema/packs/security/bind.k`).
+/// Raw `security.Label(ref)` overlay record collected from KCL evaluation (`schema/packs/security/label.k`).
 #[serde_as]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1891,7 +1914,6 @@ const BASE_ENTITY_FIELDS: &[&str] = &[
     "id",
     "kind",
     "subtype",
-    "aliases",
     "title",
     "statement",
     "description",
@@ -1905,9 +1927,6 @@ struct BaseEntityFields {
     id: EntityId,
     #[serde(default)]
     subtype: Option<String>,
-    #[serde(default)]
-    #[serde_as(deserialize_as = "DefaultOnNull")]
-    aliases: Vec<EntityId>,
     title: String,
     #[serde(default)]
     #[serde_as(deserialize_as = "DefaultOnNull")]
@@ -1929,8 +1948,6 @@ pub struct Entity {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "schema", schemars(required, default))]
     pub subtype: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub aliases: Vec<EntityId>,
     pub title: String,
     pub statement: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1955,9 +1972,6 @@ impl<'de> Deserialize<'de> for Entity {
             key: EntityKey,
             #[serde(default)]
             subtype: Option<String>,
-            #[serde(default)]
-            #[serde_as(deserialize_as = "DefaultOnNull")]
-            aliases: Vec<EntityId>,
             title: String,
             #[serde(default)]
             #[serde_as(deserialize_as = "DefaultOnNull")]
@@ -1985,7 +1999,6 @@ impl<'de> Deserialize<'de> for Entity {
         Ok(Self {
             key: raw.key,
             subtype: raw.subtype,
-            aliases: raw.aliases,
             title: raw.title,
             statement: raw.statement,
             description: raw.description,
@@ -2049,7 +2062,6 @@ impl Entity {
         Ok(Self {
             key,
             subtype: base.subtype,
-            aliases: base.aliases,
             title: base.title,
             statement: base.statement,
             description: base.description,
@@ -2084,17 +2096,6 @@ impl Entity {
         );
         if let Some(subtype) = &self.subtype {
             out.insert("subtype".to_string(), Value::String(subtype.clone()));
-        }
-        if !self.aliases.is_empty() {
-            out.insert(
-                "aliases".to_string(),
-                Value::Array(
-                    self.aliases
-                        .iter()
-                        .map(|a| Value::String(a.as_str().to_string()))
-                        .collect(),
-                ),
-            );
         }
         out.insert("title".to_string(), Value::String(self.title.clone()));
         if !self.statement.is_empty() {

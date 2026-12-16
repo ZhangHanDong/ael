@@ -77,7 +77,7 @@ impl.Bind(ref.component("ael_engine").operation("assess_workspace")) {
     code = [impl.symbol("Engine::assurance_sources", file = "crates/ael-engine/src/session/mod.rs")]
 }
 
-impl.Bind(ref.component("ael_wasm").operation("build_workbench_bundle")) {
+impl.Bind(ref.component("ael_wasm").operation("compile_bundle")) {
     verified_by = [impl.file("ui/src/ael/assurance-wasm.test.ts")]
     obligations = [
         impl.Obligation("inventory_counts") {

@@ -2,7 +2,8 @@
 
 The [registry](../../showcase-registry.json) pins Tokio and its example spec.
 [The local patch](overlay.patch) corrects `operation.fs::file_write`, adds two
-integration tests and locks their symbols. It leaves Tokio's implementation
+integration tests and pins their symbols. The hydration script moves the patched
+example's original pin data to `.ael/ael.pins`. It leaves Tokio's implementation
 unchanged. Recheck the patch when either pin moves.
 
 Run from the AEL repository root with the repository toolchain.
@@ -13,7 +14,8 @@ export AEL_BIN="$PWD/target/debug/ael" AEL_NO_DAEMON=1
 mkdir -p .cache
 demo=$(mktemp -d "$PWD/.cache/tokio-demo.XXXXXX")
 bash ui/scripts/hydrate-pages-demo.sh "$demo" tokio
-"$AEL_BIN" --root "$demo/tokio" check --strict --depth
+"$AEL_BIN" --root "$demo/tokio" check --strict
+"$AEL_BIN" --root "$demo/tokio" vet
 node ui/scripts/showcase/tokio/verify.mjs "$demo/tokio" "$demo/results"
 ```
 

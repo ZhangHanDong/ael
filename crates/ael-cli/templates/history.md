@@ -1,10 +1,17 @@
+{% macro rejected(items) -%}
+{%- if !items.is_empty() %}
+- **Rejected alternatives:**
+{%- for (name, reason) in items.iter() %}
+  - `{{ name }}`: {{ reason }}
+{%- endfor %}
+{%- endif %}
+{%- endmacro -%}
 {% include "compile_warning.md" -%}
 # History: `{{ report.entity }}`
-{% if let Some(sub) = report.subtype %}
+
+- **Kind:** {{ kind }}
+{%- if let Some(sub) = report.subtype %}
 - **Subtype:** `{{ sub }}`
-{%- endif %}
-{%- if !report.aliases.is_empty() %}
-- **Aliases:** {{ report.aliases|join(", ") }}
 {%- endif %}
 {%- if let Some(owner) = report.owning_component %}
 - **Owning component:** `{{ owner }}`
@@ -21,29 +28,26 @@
 {%- if let Some(rat) = report.rationale %}
 - **Rationale:** {{ rat }}
 {%- endif %}
-{%- if !report.rejected_alternatives.is_empty() %}
-- **Rejected alternatives:**
-{%- for (name, reason) in report.rejected_alternatives %}
-  - `{{ name }}`: {{ reason }}
-{%- endfor %}
+{{- rejected(report.rejected_alternatives) }}
+{%- if let Some(body) = self_tradeoff_body %}
+{{ body }}
 {%- endif %}
+{%- if self.show_governing_decisions() %}
 
 ## Governing decisions
-{% if report.governing_decisions.is_empty() %}
+{%- if report.governing_decisions.is_empty() %}
+
 _No live governing `Decision` entities._
 {%- else %}
-{% for dec in report.governing_decisions %}
+{%- for dec in report.governing_decisions %}
+
 ### `{{ dec.key }}`
 
 - **Statement:** {{ dec.statement }}
 - **Rationale:** {{ dec.rationale }}
-{%- if !dec.rejected_alternatives.is_empty() %}
-- **Rejected alternatives:**
-{%- for (name, reason) in dec.rejected_alternatives %}
-  - `{{ name }}`: {{ reason }}
+{{- rejected(dec.rejected_alternatives) }}
 {%- endfor %}
 {%- endif %}
-{% endfor %}
 {%- endif %}
 {%- if !bounds.is_empty() %}
 
@@ -78,7 +82,7 @@ _No live governing `Decision` entities._
 {% if let Some(note) = git_note %}
 _{{ note }}_
 {%- else %}
-{% for c in commits %}
+{%- for c in commits %}
 - `{{ c.short_hash }}` ({{ c.date }}, {{ c.author }}) **{{ c.event }}**{{ c.matched_names }}: {{ c.subject }}
 {%- for line in c.body_lines %}
   > {{ line }}

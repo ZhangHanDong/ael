@@ -4,10 +4,9 @@ use std::{fmt, path::PathBuf};
 
 use ael_engine::schema::RenderedContext;
 use ael_engine::{
-    CheckOptions, CheckReport, ContextOptions, ContextScope, DEFAULT_GIT_WINDOW,
-    DEFAULT_RECONCILE_LIMIT, DiffReport, DiffTarget, EditContractBatch, Engine, EngineResult,
-    GitRev, HistoryBatch, LockReport, MapReport, ReconcileOptions, ReconcileReport, RepoScan,
-    ScanOptions, ShowQuery, ShowReport, SnippetOptions,
+    CheckOptions, CheckReport, ContextOptions, ContextScope, DEFAULT_GIT_WINDOW, DiffReport,
+    DiffTarget, EditContractBatch, Engine, EngineResult, GitRev, HistoryBatch, MapReport,
+    PinReport, RepoScan, ScanOptions, ShowQuery, ShowReport, SnippetOptions, VetOptions, VetReport,
 };
 use ael_model::EntityKind;
 use clap::Args;
@@ -40,7 +39,7 @@ pub(crate) struct DaemonInfo {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ApiErrorCode {
     InvalidRepoRoot,
-    MissingCorpus,
+    MissingSpec,
     InvalidInput,
     FileNotFound,
     EntityNotFound,
@@ -60,7 +59,7 @@ impl From<ael_engine::ErrorCode> for ApiErrorCode {
     fn from(code: ael_engine::ErrorCode) -> Self {
         match code {
             ael_engine::ErrorCode::InvalidRepoRoot => Self::InvalidRepoRoot,
-            ael_engine::ErrorCode::MissingCorpus => Self::MissingCorpus,
+            ael_engine::ErrorCode::MissingSpec => Self::MissingSpec,
             ael_engine::ErrorCode::InvalidInput => Self::InvalidInput,
             ael_engine::ErrorCode::FileNotFound => Self::FileNotFound,
             ael_engine::ErrorCode::EntityNotFound => Self::EntityNotFound,
@@ -103,55 +102,25 @@ impl ApiErrorEnvelope {
     }
 }
 
-/// Request body for `POST /_cli/check`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct CliCheckRequest {
-    #[serde(flatten)]
-    pub(crate) strict: CheckFlags,
-    #[serde(default)]
-    pub(crate) base: Option<GitRev>,
-    #[serde(default)]
-    pub(crate) yes: bool,
-    #[serde(default)]
-    pub(crate) only_new: bool,
-}
-
-#[derive(Debug, Clone, Default, Args, Serialize, Deserialize)]
-pub(crate) struct CheckFlags {
-    /// Fail on warnings as well as errors.
-    #[arg(long)]
-    strict: bool,
-    /// Also report the non-blocking `depth/*` advisories (see `ael doc rules`).
-    #[arg(long)]
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    depth: bool,
-}
-
-impl CliRpc for CliCheckRequest {
+impl CliRpc for CheckOptions {
     const PATH: &'static str = "/_cli/check";
     type Response = CheckReport;
 
     fn evaluate(&self, engine: &mut Engine) -> EngineResult<CheckReport> {
-        engine.check(&CheckOptions {
-            strict: self.strict.strict,
-            base: self.base.clone(),
-            yes: self.yes,
-            only_new: self.only_new,
-            depth: self.strict.depth,
-        })
+        engine.check(self)
     }
 }
 
-/// Request body for `POST /_cli/lock`.
+/// Request body for `POST /_cli/pin`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub(crate) struct CliLockRequest {}
+pub(crate) struct CliPinRequest {}
 
-impl CliRpc for CliLockRequest {
-    const PATH: &'static str = "/_cli/lock";
-    type Response = LockReport;
+impl CliRpc for CliPinRequest {
+    const PATH: &'static str = "/_cli/pin";
+    type Response = PinReport;
 
-    fn evaluate(&self, engine: &mut Engine) -> EngineResult<LockReport> {
-        engine.lock()
+    fn evaluate(&self, engine: &mut Engine) -> EngineResult<PinReport> {
+        engine.pin()
     }
 }
 
@@ -242,6 +211,8 @@ impl CliRpc for CliHistoryRequest {
 /// Request body for `POST /_cli/context`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct CliContextRequest {
+    #[serde(default)]
+    pub(crate) compact: bool,
     pub(crate) targets: Vec<String>,
     pub(crate) snippets: bool,
     pub(crate) scope: ContextScope,
@@ -259,47 +230,26 @@ impl CliRpc for CliContextRequest {
         };
         let envelope = engine.context(&self.targets, &opts)?;
         Ok(RenderedContext {
-            markdown: crate::render::context(&envelope),
+            markdown: if self.compact {
+                crate::render::compact_context(&envelope)
+            } else {
+                crate::render::context(&envelope)
+            },
             envelope,
         })
     }
-}
-
-/// Request body for `POST /_cli/reconcile`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct CliReconcileRequest {
-    #[serde(default)]
-    pub(crate) components: Vec<String>,
-    #[serde(default)]
-    pub(crate) section: Option<String>,
-    #[serde(default)]
-    pub(crate) offset: usize,
-    #[serde(default = "default_reconcile_limit")]
-    pub(crate) limit: usize,
-    #[serde(default = "default_git_window")]
-    pub(crate) git_window: usize,
-}
-
-const fn default_reconcile_limit() -> usize {
-    DEFAULT_RECONCILE_LIMIT
 }
 
 const fn default_git_window() -> usize {
     DEFAULT_GIT_WINDOW
 }
 
-impl CliRpc for CliReconcileRequest {
-    const PATH: &'static str = "/_cli/reconcile";
-    type Response = ReconcileReport;
+impl CliRpc for VetOptions {
+    const PATH: &'static str = "/_cli/vet";
+    type Response = VetReport;
 
-    fn evaluate(&self, engine: &mut Engine) -> EngineResult<ReconcileReport> {
-        engine.reconcile(&ReconcileOptions {
-            components: self.components.clone(),
-            section: self.section.clone(),
-            offset: self.offset,
-            limit: self.limit,
-            git_window: self.git_window,
-        })
+    fn evaluate(&self, engine: &mut Engine) -> EngineResult<VetReport> {
+        engine.vet(self)
     }
 }
 
@@ -338,9 +288,9 @@ impl CliRpc for CliScanJsonlRequest {
 #[derive(Debug, Clone, Default, Args, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct ScanPath {
-    /// Scope to files under this repo-relative prefix.
+    /// Scope to files under this path, relative to the current directory or explicit --root.
     #[arg(long, value_name = "PREFIX")]
-    path: Option<String>,
+    pub(crate) path: Option<String>,
     /// Print exact paste-ready bindings for `--path` (file or small directory prefix).
     #[arg(long, requires = "path", conflicts_with_all = ["symbols", "tests", "json", "jsonl"])]
     #[serde(skip)]

@@ -98,7 +98,7 @@ impl Demo {
             plan,
         };
         demo.write("plan.json", &demo.plan);
-        demo.call(&["lock"], 0);
+        demo.call(&["pin"], 0);
         demo
     }
 
@@ -555,7 +555,7 @@ fn audit_distinguishes_a_missing_selection_from_an_incompatible_verifier_without
         "app/tests/limit.rs",
         "#[test]\nfn rejects_ninth(){std::fs::write(\"ran\", \"yes\").unwrap();}\n",
     );
-    demo.call(&["lock"], 0);
+    demo.call(&["pin"], 0);
     let mut expected = expectations();
     demo.write("expect.json", &expected);
     let complete = audit(&demo, 0);

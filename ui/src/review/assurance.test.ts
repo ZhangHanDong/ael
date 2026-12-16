@@ -91,6 +91,7 @@ function fixture(): AssuranceReport {
 }
 const checked = (assurance: AssuranceReport): CheckReport => ({
   status: 'evaluated',
+  phases: { spec_compile: 'ran', static_graph: 'ran', code_boundaries: 'ran', drift_and_pins: 'ran' },
   strict: false,
   entities: 2,
   active_changes: [],
@@ -111,6 +112,18 @@ function subject(report: AssuranceReport) {
 }
 
 describe('assurance matrix', () => {
+  it('retains declared gaps on supported cases and rejects blocked phases or omitted limits', () => {
+    const live = fixture();
+    const { claim } = subject(live);
+    claim.declared_gaps = ['Restart after a crash'];
+    const input = checked(live);
+    expect(readSnapshot(input, live)).toEqual(live);
+    expect(filterClaims(live, 'All gaps', 'restart')).toEqual([claim]);
+    expect(() => readSnapshot(checked(fixture()), live)).toThrow(/Different assurance plan/);
+    if (input.status !== 'evaluated') throw new Error('Expected an evaluated report');
+    input.phases.drift_and_pins = 'blocked';
+    expect(() => readSnapshot(input, live)).toThrow(/blocked/);
+  });
   it('filters by individual critical obligations and searches properties, scopes and verifiers', () => {
     const report = fixture();
     for (const query of ['ninth', 'FULL', 'attempt', 'cargo_test']) {

@@ -29,7 +29,7 @@ pub type EngineResult<T> = std::result::Result<T, EngineError>;
 #[strum(serialize_all = "snake_case")]
 pub enum ErrorCode {
     InvalidRepoRoot,
-    MissingCorpus,
+    MissingSpec,
     InvalidInput,
     FileNotFound,
     EntityNotFound,
@@ -69,11 +69,21 @@ pub enum EngineError {
         #[source]
         source: std::io::Error,
     },
-    /// Repository does not contain a `.ael/` specification corpus.
+    /// The repository has no workspace.
     #[error(
-        "no `.ael/` here yet: run `ael doc onboarding` and `ael scan`, then initialize `.ael/` with `ael init`"
+        "no `.ael/` here yet: run `ael setup` (or `ael init`), then follow `ael skill show init`"
     )]
-    MissingCorpus,
+    MissingSpec,
+    /// The workspace has a manifest but no authored KCL files.
+    #[error(
+        "`.ael/kcl.mod` is initialized with no `.k` files yet: follow `ael skill show init` to author `.ael/system.k` (do not re-run `ael init`)"
+    )]
+    EmptySpec,
+    /// `.ael/` directory exists but has neither `kcl.mod` nor any authored `.k` files.
+    #[error(
+        "`.ael/` exists but is not initialized yet: run `ael setup` (or `ael init`), then follow `ael skill show init`"
+    )]
+    UninitializedSpecDir,
     /// Caller supplied invalid input (e.g. invalid Git revision, unsafe `.ael/` path, or mutually
     /// exclusive query parameters).
     #[error("{0}")]
@@ -104,7 +114,9 @@ impl EngineError {
     pub const fn code(&self) -> ErrorCode {
         match self {
             Self::InvalidRepoRoot { .. } => ErrorCode::InvalidRepoRoot,
-            Self::MissingCorpus => ErrorCode::MissingCorpus,
+            Self::MissingSpec | Self::EmptySpec | Self::UninitializedSpecDir => {
+                ErrorCode::MissingSpec
+            }
             Self::InvalidInput(_) | Self::UnknownTopic(_) => ErrorCode::InvalidInput,
             Self::FileNotFound(_) => ErrorCode::FileNotFound,
             Self::EntityResolution(ResolveEntityError::NotFound(_)) => ErrorCode::EntityNotFound,
@@ -116,4 +128,12 @@ impl EngineError {
             Self::Io(_) => ErrorCode::IoError,
         }
     }
+}
+
+/// Report whether a workspace load failed only because `.ael/` holds no authored `.k` file.
+pub(crate) fn is_empty_workspace(err: &anyhow::Error) -> bool {
+    matches!(
+        err.downcast_ref::<ael_kcl::KclError>(),
+        Some(ael_kcl::KclError::EmptyWorkspace { .. })
+    )
 }

@@ -21,7 +21,7 @@ fetch "$specs" 0xff-ai/ael-examples "$(node -p "require(process.argv[1]).specSha
 node -e '
 const entries = Object.entries(require(process.argv[1]).upstreams);
 const selected = entries.filter(([, item]) => !process.argv[2] || item.showcaseId === process.argv[2]);
-if (!selected.length) throw new Error(`Unknown showcase ${process.argv[2]}`);
+if (!selected.length) throw new Error("Unknown showcase " + process.argv[2]);
 for (const [repository, { upstreamSha, overlay, showcaseId }] of selected)
   console.log(showcaseId, repository, upstreamSha, overlay.subdirectory, overlay.patch ?? "");
 ' "$registry" "${2:-}" | while read -r id repository rev spec patch; do
@@ -30,5 +30,8 @@ for (const [repository, { upstreamSha, overlay, showcaseId }] of selected)
   cp -R "$specs/$spec" "$dest/$id/.ael"
   if [[ -n "$patch" ]]; then
     git -C "$dest/$id" apply --whitespace=error "${registry%/*}/$patch"
+  fi
+  if [[ -f "$dest/$id/.ael/ael.lock" && ! -f "$dest/$id/.ael/ael.pins" ]]; then
+    mv "$dest/$id/.ael/ael.lock" "$dest/$id/.ael/ael.pins"
   fi
 done

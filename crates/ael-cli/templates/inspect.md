@@ -1,33 +1,57 @@
+{% macro detail_lines(details, indent) -%}
+{%- for detail in details.iter() %}
+{{ indent }}- {{ detail.text }}
+{%- for child in detail.children.iter() %}
+{%- if detail.ordered %}
+{{ indent }}  {{ loop.index }}. {{ child }}
+{%- else %}
+{{ indent }}  - {{ child }}
+{%- endif %}
+{%- endfor %}
+{%- endfor %}
+{%- endmacro -%}
+{% macro rows(items) -%}
+{%- for item in items.iter() %}
+- {{ item.headline }}
+{{- detail_lines(item.details, "  ") }}
+{%- endfor %}
+{%- endmacro -%}
 {% include "compile_warning.md" -%}
+{%- if let Some(root) = single_root -%}
+# {{ root.heading }}
+{%- if let Some(statement) = root.statement %}
+
+{{ statement }}
+{%- endif %}
+{%- if !root.details.is_empty() %}
+{{ detail_lines(root.details, "") }}
+{%- endif %}
+{%- else -%}
 # Context: {{ title }}
 {%- if empty_entities %}
 
 _No matching entities found._
 {%- else %}
-{%- if !must_not_violate_boundaries.is_empty() || !must_not_violate_effects.is_empty() || !invariants.is_empty() %}
+{{- rows(targets) }}
+{%- endif %}
+{%- endif %}
+{%- if !empty_entities %}
+{%- if !restrictions.is_empty() || !invariants.is_empty() %}
 
 ## Must not violate
-{% for line in must_not_violate_boundaries %}
+{%- for line in restrictions %}
 - {{ line }}
 {%- endfor %}
-{% for line in must_not_violate_effects %}
-- {{ line }}
-{%- endfor %}
-{% for inv in invariants %}
-- `{{ inv.key }}`{{ inv.category }}: {{ inv.statement }}
-{%- for detail in inv.details %}
-  - {{ detail }}
-{%- endfor %}
-{%- endfor %}
+{{- rows(invariants) }}
 {%- endif %}
 {%- if !verifiers.is_empty() %}
 
 ## Verify after editing
-{% for verifier in verifiers %}
+{%- for verifier in verifiers %}
 - `{{ verifier.target }}`{% if let Some(loc) = verifier.loc %} (`{{ loc }}`){% endif %}{{ verifier.badges }} — verifies {{ verifier.entities }}
 {%- endfor %}
 
-_Verifiers are resolved anchors, not executed by `ael` — run your test suite._
+_Run these tests separately. AEL resolves anchors only._
 {%- endif %}
 {%- if !obligations.is_empty() %}
 
@@ -41,14 +65,15 @@ _Verifiers are resolved anchors, not executed by `ael` — run your test suite._
 
 _Run `ael assurance --evidence FILE` to assess results against this plan._
 {%- endif %}
-{%- if has_anchors_or_behavior %}
+{%- if !related_anchors.is_empty() || !unresolved_anchors.is_empty() %}
 
 ## Anchors & behavior
-{%- if !related_anchors.is_empty() || !unresolved_anchors.is_empty() %}
-{% for a in related_anchors %}
-- `{{ a.anchor }}` (`{{ a.entity }}`) → `{{ a.file }}:{{ a.start_line }}-{{ a.end_line }}`{% if let Some(kind) = a.locked %} [LOCKED: {{ kind }}]{% endif %}{% if a.dirty %} [DIRTY]{% endif %}
+{%- for a in related_anchors %}
+- `{{ a.anchor }}` (`{{ a.entity }}`) → `{{ a.file }}:{{ a.start_line }}-{{ a.end_line }}`{% if let Some(kind) = a.pinned %} [PINNED: {{ kind }}]{% endif %}
+  {%- if let Some(purpose) = a.purpose %} — {{ purpose }}{% endif %}
+  {%- if a.dirty %} [DIRTY]{% endif %}
 {%- endfor %}
-{% for a in unresolved_anchors %}
+{%- for a in unresolved_anchors %}
 - `{{ a.anchor }}` (`{{ a.entity }}`) → [UNRESOLVED — symbol missing or ambiguous]
 {%- endfor %}
 {%- if let Some(legend) = anchor_legend %}
@@ -59,7 +84,7 @@ _Legend: {{ legend }}._
 {%- if !snippets.is_empty() %}
 
 ### Snippets
-{% for s in snippets %}
+{%- for s in snippets %}
 #### `{{ s.anchor }}` (`{{ s.file }}:{{ s.start_line }}-{{ s.end_line }}`{% if s.truncated %} [TRUNCATED]{% endif %})
 ```{{ self::code_fence_lang(s.file) }}
 {{ s.body.trim_end_matches('\n') }}
@@ -69,30 +94,34 @@ _Legend: {{ legend }}._
 {%- for (heading, items) in entity_sections %}
 {%- if !items.is_empty() %}
 
-### {{ heading }}
-{% for item in items.iter() %}
-- {{ item.headline }}
-{%- for detail in item.details %}
-  - {{ detail }}
-{%- endfor %}
-{%- endfor %}
+## {{ heading }}
+{{- rows(items) }}
 {%- endif %}
 {%- endfor %}
-{%- endif %}
-{%- if !rationale_items.is_empty() || !tradeoff_blocks.is_empty() || !remaining_gates.is_empty() %}
+{%- if !rationale_items.is_empty() || !remaining_gates.is_empty() %}
 
 ## Rationale
-{% for item in rationale_items %}
-- {{ item.headline }}
-{%- for detail in item.details %}
-  - {{ detail }}
-{%- endfor %}
-{%- endfor %}
-{% for block in tradeoff_blocks %}
-{{ block }}
-{%- endfor %}
-{% for gate in remaining_gates %}
+{{- rows(rationale_items) }}
+{%- for gate in remaining_gates %}
 - {{ gate }}
 {%- endfor %}
 {%- endif %}
+{%- endif %}
+{%- if let Some(view) = neighborhood %}
+{%- if !view.relations.is_empty() %}
+
+## Direct relations
+{%- for line in view.relations %}
+- {{ line }}
+{%- endfor %}
+{%- endif %}
+{%- if !view.decisions.is_empty() %}
+
+## Governing decisions
+{%- for decision in view.decisions %}
+- `{{ decision.key }}` — {{ decision.title.replace("\n", " ") }} (`ael history {{ decision.key }}`)
+{%- endfor %}
+{%- endif %}
+
+{{ view.omitted }} neighbor{% if view.omitted != 1 %}s{% endif %} omitted. Expand with `ael inspect {{ view.query }} --full`.
 {%- endif %}

@@ -1,11 +1,12 @@
 import ael.impl
 import ael.ref
 
-# Maintain the observation boundary beside each assertion. Older structural anchors stay locked.
+# Maintain the observation boundary beside each assertion. Older structural anchors stay pinned.
 
 impl.Bind(ref.invariant("context_projection_preserves_roots_and_invariants")) {
     obligations = [
         impl.Obligation("roots") {
+            critical = True
             property = "Requested roots, constraints and invariants survive projection."
             scopes = ["full_and_essential"]
             requires = [
@@ -235,18 +236,18 @@ impl.Bind(ref.invariant("kcl_plugins_disabled_in_wasm")) {
 impl.Bind(ref.invariant("non_waivable_trust_rules")) {
     obligations = [
         impl.Obligation("waivers") {
-            property = "Lock drift cannot be waived in check or diff and waiver selectors must be explicit."
+            property = "Pin drift cannot be waived in check or diff and waiver selectors must be explicit."
             scopes = ["lock_drift"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers", file = "crates/ael-model/src/tests.rs")
+                    verifier = impl.symbol("pin_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers", file = "crates/ael-model/src/tests.rs")
                     method = "cargo_test"
-                    argument = "Check the lock rules and ensure their guidance never recommends a waiver."
+                    argument = "Check the pin rules and ensure their guidance never recommends a waiver."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("non_waivable_lock_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both", file = "crates/ael-cli/src/render/tests/diff.rs")
+                    verifier = impl.symbol("non_waivable_pin_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both", file = "crates/ael-cli/src/render/tests/diff.rs")
                     method = "cargo_test"
-                    argument = "Compare check and diff with an invalid lock waiver and a valid scoped drift waiver."
+                    argument = "Compare check and diff with an invalid pin waiver and a valid scoped drift waiver."
                 }
                 impl.Verify {
                     verifier = impl.symbol("waiver_rule_is_strict_explicit_slug_only", file = "crates/ael-model/src/tests.rs")
@@ -339,9 +340,9 @@ impl.Bind(ref.invariant("spec_fs_symlink_containment")) {
             scopes = ["unix_filesystem"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("read_lock_rejects_symlinked_ael_dir_and_lockfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("read_pins_rejects_symlinked_ael_dir_and_pinfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
-                    argument = "Read a lock through a linked spec directory or final file and require a rejection."
+                    argument = "Read a pin through a linked spec directory or final file and require a rejection."
                 }
                 impl.Verify {
                     verifier = impl.symbol("spec_dir_rejects_symlinked_ael_dir_and_fifo_target", file = "crates/ael-engine/tests/it/session_and_security.rs")

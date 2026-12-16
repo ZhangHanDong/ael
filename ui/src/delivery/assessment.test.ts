@@ -51,7 +51,7 @@ describe('delivery report', () => {
     expect(assess(readDelivery(input, report).report, true).outcome).toBe('rejected');
     report.passed = true;
     input.diagnostics.push({
-      rule: 'model/schema',
+      rule: 'spec/schema',
       severity: 'error',
       loc: null,
       entity: null,

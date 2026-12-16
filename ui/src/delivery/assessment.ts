@@ -78,7 +78,7 @@ export function visibleClaims(
   return report.claims
     .filter((c) => {
       if (filter === 'task' && !selection.has(c.claim)) return false;
-      if (filter === 'attention' && c.status === supported) return false;
+      if (filter === 'attention' && c.status === supported && !c.declared_gaps?.length) return false;
       if (filter === 'supported' && c.status !== supported) return false;
       return matches.has(c) || title(c).toLowerCase().includes(term);
     })

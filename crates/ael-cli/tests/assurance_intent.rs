@@ -92,7 +92,7 @@ fn total() {
             plan: json!({"version":1,"checks":checks}),
             register: json!({"version":1,"commitments":commitments}),
         };
-        project.call(&["lock"], 0);
+        project.call(&["pin"], 0);
         save(&project.repo.path("plan.json"), &project.plan);
         save(&project.repo.path("intents.json"), &project.register);
         save(

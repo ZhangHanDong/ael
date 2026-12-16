@@ -3,7 +3,7 @@ import ael.ref
 
 # Each argument identifies the observable result that supports this scope.
 
-impl.Bind(ref.interface("kcl_ontology_schema")) {
+impl.Bind(ref.interface("workspace_format")) {
     obligations = [
         impl.Obligation("source") {
             property = "The materialized ontology is sourced from the shipped modules and its checks reject the negative declaration fixtures."
@@ -24,21 +24,21 @@ impl.Bind(ref.interface("kcl_ontology_schema")) {
     ]
 }
 
-impl.Bind(ref.interface("lockfile_format")) {
+impl.Bind(ref.interface("pin_format")) {
     obligations = [
         impl.Obligation("wire") {
-            property = "Lock entries preserve signature, verifier body and file hashes through JSON. Labeled scope changes cause drift in a real locked workspace."
+            property = "Pin entries preserve signature, verifier body and file hashes through JSON. Labeled scope changes cause drift in a real pinned workspace."
             scopes = ["signature_and_verifier_hashes"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("ael_lock_json_round_trip", file = "crates/ael-model/src/tests.rs")
+                    verifier = impl.symbol("ael_pin_json_round_trip", file = "crates/ael-model/src/tests.rs")
                     method = "cargo_test"
-                    argument = "Round-trip typed lock entries and check the exact signature representation."
+                    argument = "Round-trip typed pin entries and check the exact signature representation."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("grounding_lock_end_to_end_drift_and_readonly_lockfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("grounding_pin_end_to_end_drift_and_readonly_pinfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
-                    argument = "Lock actual symbols and labels, then exercise formatting, token changes and protected lock edits."
+                    argument = "Pin actual symbols and labels, then exercise formatting, token changes and protected pin edits."
                 }
             ]
         }

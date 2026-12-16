@@ -1,5 +1,6 @@
 //! Project skills are independent of hook configuration, including global Claude settings.
 
+use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,10 @@ pub(crate) enum Command {
     List,
     /// Print the complete embedded SKILL.md.
     Show { kind: SkillKind },
-    /// Install or refresh all three skills in this project.
+    /// Install or refresh all skills in this project.
+    ///
+    /// Installed SKILL.md files include an AEL-managed digest comment so later refreshes and
+    /// `ael skill uninstall` leave user-edited files intact.
     Install {
         /// Include Claude Code even without project configuration.
         #[arg(long)]
@@ -33,11 +37,16 @@ pub(crate) enum Command {
     },
 }
 
-#[derive(Clone, Copy, clap::ValueEnum, VariantArray, IntoStaticStr)]
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum, VariantArray, IntoStaticStr)]
 #[strum(prefix = "ael-", serialize_all = "lowercase")]
 pub(crate) enum SkillKind {
+    #[value(name = "ael-understand", alias = "understand")]
+    Understand,
+    #[value(name = "ael-init", alias = "init")]
     Init,
+    #[value(name = "ael-edit", alias = "edit")]
     Edit,
+    #[value(name = "ael-code", alias = "code")]
     Code,
 }
 
@@ -46,12 +55,13 @@ impl SkillKind {
         Self::VARIANTS.iter().copied().map(Some).chain([None])
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         self.into()
     }
 
     fn source(self) -> &'static str {
         match self {
+            Self::Understand => include_str!("../../../../skills/ael-understand/SKILL.md"),
             Self::Init => include_str!("../../../../skills/ael-init/SKILL.md"),
             Self::Edit => include_str!("../../../../skills/ael-edit/SKILL.md"),
             Self::Code => include_str!("../../../../skills/ael-code/SKILL.md"),
@@ -75,7 +85,15 @@ impl Command {
             }
             Self::Show { kind } => return Ok(out.write_all(kind.source().as_bytes())?),
             Self::Install { all, dry_run } => {
-                (SkillPlan::install(&root.canonicalize()?, all)?, dry_run)
+                let root = root.canonicalize()?;
+                let mut plan = SkillPlan::install(&root, all)?;
+                if !all && !has_claude_cue(&root) {
+                    plan.notes.push(
+                        "Skipped .claude/skills/ (no CLAUDE.md or .claude/ found); pass --all to include Claude Code."
+                            .to_owned(),
+                    );
+                }
+                (plan, dry_run)
             }
             Self::Uninstall { dry_run } => (SkillPlan::uninstall(&root.canonicalize()?)?, dry_run),
         };
@@ -94,19 +112,30 @@ impl Command {
 
 pub(crate) const CLAUDE_CUES: &[&str] = &["CLAUDE.md", ".claude"];
 
+pub(crate) fn has_claude_cue(root: &Path) -> bool {
+    CLAUDE_CUES
+        .iter()
+        .any(|cue| root.join(cue).symlink_metadata().is_ok())
+}
+
 #[derive(Clone, Copy)]
-enum SkillDestination {
+pub(crate) enum SkillDestination {
     Agents,
     ClaudeCode,
 }
 
+impl fmt::Display for SkillDestination {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Agents => "Shared (.agents/skills: Codex, Cursor, OpenCode, Pi, etc.)",
+            Self::ClaudeCode => "Claude Code (.claude/skills)",
+        })
+    }
+}
+
 impl SkillDestination {
-    fn selected(root: &Path, all: bool) -> &'static [Self] {
-        if all
-            || CLAUDE_CUES
-                .iter()
-                .any(|cue| root.join(cue).symlink_metadata().is_ok())
-        {
+    pub(crate) fn selected(root: &Path, all: bool) -> &'static [Self] {
+        if all || has_claude_cue(root) {
             &[Self::Agents, Self::ClaudeCode]
         } else {
             &[Self::Agents]
@@ -204,9 +233,13 @@ impl SkillPlan {
     }
 
     pub(crate) fn install(root: &Path, all: bool) -> Result<Self> {
+        Self::install_to(root, SkillDestination::selected(root, all))
+    }
+
+    pub(crate) fn install_to(root: &Path, destinations: &[SkillDestination]) -> Result<Self> {
         let mut plan = Self::default();
         let mut removals = Vec::new();
-        for &dest in SkillDestination::selected(root, all) {
+        for &dest in destinations {
             let mut complete = true;
             for &kind in SkillKind::VARIANTS {
                 let file = dest.read(root, kind.name())?;

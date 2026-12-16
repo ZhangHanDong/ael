@@ -11,11 +11,12 @@ import { parseArgs } from 'node:util';
 const { values } = parseArgs({
   options: {
     reference: { type: 'string' },
+    'legacy-reference': { type: 'boolean', default: false },
     sha256: { type: 'string' },
     candidate: { type: 'string' },
   },
 });
-const usage = 'usage: bootstrap.mjs --reference PATH --sha256 HEX --candidate PATH';
+const usage = 'usage: bootstrap.mjs --reference PATH [--legacy-reference] --sha256 HEX --candidate PATH';
 assert.ok(values.reference && values.candidate && values.sha256, usage);
 const reference = realpathSync(values.reference);
 const candidate = realpathSync(values.candidate);
@@ -47,7 +48,7 @@ impl.Bind(ref.requirement("quantity")) {
 }
 `;
 
-function exercise(binary) {
+function exercise(binary, pinCommand) {
   const cwd = mkdtempSync(join(tmpdir(), 'ael-bootstrap-'));
   const env = {
     ...process.env,
@@ -81,7 +82,7 @@ function exercise(binary) {
     save('.ael/system.k', spec);
     save('checks/total.txt', 'Require a combined total of 64.\n');
     save('src/lib.rs', 'pub fn balance(trial:u32)->u32 {64-trial}\n');
-    invoke(['lock'], 0);
+    invoke([pinCommand], 0);
     const assessment = (code, bundle) => {
       const flags = ['assurance', '--require-complete', '--json'];
       if (bundle) flags.push('--evidence', '-');
@@ -145,8 +146,8 @@ function exercise(binary) {
   }
 }
 
-const expected = exercise(reference);
-const observed = exercise(candidate);
+const expected = exercise(reference, values['legacy-reference'] ? 'lock' : 'pin');
+const observed = exercise(candidate, 'pin');
 assert.deepEqual(observed, expected);
 assert.equal(digest(reference), values.sha256);
 assert.equal(digest(candidate), candidateHash);

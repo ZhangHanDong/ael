@@ -1,11 +1,11 @@
 //! Typed session configuration, query enums, and report ADTs for [`crate::Engine`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use ael_model::{
-    AgentDiagnostic, Change, ChangeReport, Entity, EntityKey, EntityKind, Graph, Rule,
-    RuleCategory, Severity,
+    AgentDiagnostic, Change, ChangeReport, Entity, EntityKey, EntityKind, Rule, RuleCategory,
+    Severity,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -38,12 +38,6 @@ impl EngineConfig {
         self.base = base;
         self
     }
-
-    /// The default base revision for diffs.
-    #[must_use]
-    pub fn base_or_head(&self) -> GitRev {
-        self.base.clone().unwrap_or_else(GitRev::head)
-    }
 }
 
 /// Cache invalidation result returned by [`crate::Engine::refresh_if_stale`].
@@ -62,157 +56,27 @@ impl RefreshStatus {
 }
 
 /// Options controlling [`crate::Engine::check`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckOptions {
     /// When true, any warning (in addition to errors) fails [`CheckReport::passed`].
     pub strict: bool,
     /// Base revision to compare against. `None` uses the engine's default base, or `HEAD`.
     /// `.ael/` is read-only when the base contains `.ael/`.
     pub base: Option<GitRev>,
-    /// Accept a `.ael/` change against the base: skip `model/readonly-spec` and nothing else.
-    pub yes: bool,
-    /// Report only diagnostics the base does not have. The full check still decides
-    /// [`CheckReport::passed`].
-    pub only_new: bool,
-    /// Also report the non-blocking `depth/*` advisories.
-    pub depth: bool,
+    /// Accept a `.ael/` change against the base: skip `spec/readonly` and nothing else.
+    #[serde(default)]
+    pub allow_spec_edit: bool,
+    /// Report and evaluate only diagnostics absent from the base.
+    #[serde(default)]
+    pub incremental: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum DepthAdvisory {
-    NoTransitions { entity: EntityKey },
-    IsolatedPhase { entity: EntityKey, phase: String },
-    CatchallComponent { entity: EntityKey, glob: String },
-}
-
-fn catchall_root_prefix(glob: &str) -> Option<&str> {
-    let trimmed = glob.trim_start_matches("./");
-    if matches!(trimmed, "*" | "**") {
-        return Some("");
-    }
-    for dir in ["src", "lib", "pkg", "crates", "packages", "app"] {
-        if let Some(rest) = trimmed.strip_prefix(dir).and_then(|s| s.strip_prefix('/'))
-            && matches!(rest, "*" | "**")
-        {
-            return Some(dir);
-        }
-    }
-    None
-}
-
-impl DepthAdvisory {
-    /// Slug and one-sentence statement of every advisory, in report order. `ael doc rules`
-    /// prints this table, and [`Self::slug`] reads it.
-    pub const TABLE: [(&'static str, &'static str); 3] = [
-        (
-            "depth/no-transitions",
-            "Reported when a `State` declares `phases` but no `transitions`.",
-        ),
-        (
-            "depth/isolated-phase",
-            "Reported when a `State` has `transitions` but one of its `phases` is neither the `from` nor the `to` of any of them.",
-        ),
-        (
-            "depth/catchall-component",
-            "Reported when a top-level internal component owns a catch-all glob such as `*`, `**` or `src/**` while another component owns narrower paths beneath it.",
-        ),
-    ];
-
-    /// This advisory's slug, taken from [`Self::TABLE`].
-    #[must_use]
-    pub const fn slug(&self) -> &'static str {
-        match self {
-            Self::NoTransitions { .. } => Self::TABLE[0].0,
-            Self::IsolatedPhase { .. } => Self::TABLE[1].0,
-            Self::CatchallComponent { .. } => Self::TABLE[2].0,
-        }
-    }
-
-    pub(super) fn collect(graph: &Graph) -> Vec<Self> {
-        let mut advisories = Vec::new();
-        for entity in graph.entities.values() {
-            if entity
-                .as_component()
-                .is_some_and(|comp| comp.parent.is_none() && !comp.external)
-            {
-                for glob in graph.owned_globs(&entity.key) {
-                    let Some(root_prefix) = catchall_root_prefix(glob) else {
-                        continue;
-                    };
-                    let has_narrower_other = graph.entities.values().any(|other| {
-                        other.key != entity.key
-                            && other.as_component().is_some_and(|c| !c.external)
-                            && graph.owned_globs(&other.key).iter().any(|other_glob| {
-                                let trimmed = other_glob.trim_start_matches("./");
-                                if root_prefix.is_empty() {
-                                    catchall_root_prefix(trimmed) != Some("")
-                                } else {
-                                    trimmed
-                                        .strip_prefix(root_prefix)
-                                        .is_some_and(|rest| rest.starts_with('/'))
-                                        && catchall_root_prefix(trimmed) != Some(root_prefix)
-                                }
-                            })
-                    });
-                    if has_narrower_other {
-                        advisories.push(Self::CatchallComponent {
-                            entity: entity.key.clone(),
-                            glob: glob.clone(),
-                        });
-                    }
-                }
-            }
-            let Some(state) = entity.as_state().filter(|state| !state.phases.is_empty()) else {
-                continue;
-            };
-            if state.transitions.is_empty() {
-                advisories.push(Self::NoTransitions {
-                    entity: entity.key.clone(),
-                });
-                continue;
-            }
-            let connected: BTreeSet<_> = state
-                .transitions
-                .iter()
-                .flat_map(|transition| [&transition.from, &transition.to])
-                .collect();
-            let phases: BTreeSet<_> = state.phases.iter().collect();
-            advisories.extend(
-                phases
-                    .difference(&connected)
-                    .map(|phase| Self::IsolatedPhase {
-                        entity: entity.key.clone(),
-                        phase: (*phase).clone(),
-                    }),
-            );
-        }
-        advisories
-    }
-}
-
-impl std::fmt::Display for DepthAdvisory {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let slug = self.slug();
-        match self {
-            Self::NoTransitions { entity } => {
-                write!(f, "{slug}: {entity} declares phases but has no transitions")
-            }
-            Self::IsolatedPhase { entity, phase } => write!(
-                f,
-                "{slug}: {entity} phase {phase:?} has no incoming or outgoing transition"
-            ),
-            Self::CatchallComponent { entity, glob } => write!(
-                f,
-                "{slug}: {entity} owns top-level catch-all glob {glob:?} while other components own narrower paths beneath it; split distinct concerns into separate components instead of wrapping a directory"
-            ),
-        }
-    }
-}
-
-/// Full evaluation payload when a workspace was compiled and verified.
+/// Workspace evaluation with phase state independent of incremental filtering.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct EvaluatedCheck {
+    pub phases: ael_model::CheckPhases,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incremental_base: Option<String>,
     pub entities: usize,
     pub active_changes: Vec<Change>,
     #[serde(flatten)]
@@ -225,8 +89,6 @@ pub struct EvaluatedCheck {
     pub resolved_verifiers: usize,
     #[serde(default)]
     pub total_verifiers: usize,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub depth: Option<Vec<DepthAdvisory>>,
     /// Present only for an explicit assurance evaluation after structural checks pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assurance: Option<ael_model::assurance::AssuranceReport>,
@@ -238,7 +100,7 @@ pub struct EvaluatedCheck {
 pub enum CheckOutcome {
     /// Read-only `.ael/` check failed before/instead of full workspace evaluation.
     ReadonlySpecBlocked { diagnostics: Vec<AgentDiagnostic> },
-    /// Full workspace and code verification ran to completion.
+    /// The workspace was evaluated, possibly with blocked source checks.
     // Embed the payload so a flattened report closes over both the payload and envelope fields.
     #[schemars(with = "EvaluatedCheck")]
     Evaluated(Box<EvaluatedCheck>),
@@ -281,7 +143,7 @@ pub struct CheckReport {
     pub strict: bool,
     #[serde(flatten)]
     pub outcome: CheckOutcome,
-    /// Counts of the diagnostics the base already had, which only-new left out.
+    /// Counts of the diagnostics the base already had, omitted by `--incremental`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub known: Option<KnownFindings>,
 }
@@ -328,14 +190,14 @@ fn normalize_reexport_location(message: &str) -> String {
 
 impl CheckReport {
     /// True if this report reflects a read-only `.ael/` specification violation
-    /// (`CheckOutcome::ReadonlySpecBlocked` or any `model/readonly-spec` diagnostic).
+    /// (`CheckOutcome::ReadonlySpecBlocked` or any `spec/readonly` diagnostic).
     #[must_use]
     pub fn is_readonly_spec_violation(&self) -> bool {
         matches!(self.outcome, CheckOutcome::ReadonlySpecBlocked { .. })
             || self
                 .diagnostics()
                 .iter()
-                .any(|d| d.rule == Rule::ModelReadonlySpec)
+                .any(|d| d.rule == Rule::SpecReadonly)
     }
 
     /// Borrow full evaluation details when the check evaluated the workspace.
@@ -382,8 +244,8 @@ impl CheckReport {
                     Severity::Warning => known.warnings += 1,
                 }
                 if diag.severity == Severity::Error
-                    && diag.rule.category() == RuleCategory::Model
-                    && diag.rule != Rule::ModelReadonlySpec
+                    && diag.rule.category() == RuleCategory::Spec
+                    && diag.rule != Rule::SpecReadonly
                 {
                     known.spec_errors += 1;
                 }
@@ -393,18 +255,15 @@ impl CheckReport {
         });
     }
 
-    /// True iff the full check succeeded under this report's `strict` setting, counting
-    /// [`Self::known`] diagnostics too.
+    /// Earlier errors prevented verification, even if the baseline also had those errors.
     #[must_use]
-    pub fn passed(&self) -> bool {
-        let known = self.known.unwrap_or_default();
-        let known_fails = known.errors > 0 || (self.strict && known.warnings > 0);
-        !known_fails && self.shown_passed()
+    pub fn verification_blocked(&self) -> bool {
+        self.evaluated().is_some_and(|eval| eval.phases.blocked())
     }
 
-    /// Whether the visible findings alone pass under the current strictness.
+    /// Whether all required phases completed and the findings pass under the current strictness.
     #[must_use]
-    pub fn shown_passed(&self) -> bool {
+    pub fn passed(&self) -> bool {
         match &self.outcome {
             CheckOutcome::ReadonlySpecBlocked { .. } => false,
             CheckOutcome::Evaluated(eval) => {
@@ -412,7 +271,8 @@ impl CheckReport {
                     .diagnostics
                     .iter()
                     .any(|d| d.severity == Severity::Error);
-                !has_errors
+                !eval.phases.blocked()
+                    && !has_errors
                     && (!self.strict || eval.diagnostics.is_empty())
                     && eval.assurance.as_ref().is_none_or(|report| report.passed)
             }
@@ -488,22 +348,22 @@ pub struct SourceSlice {
     pub lines: Vec<String>,
 }
 
-/// Changes between the prior `.ael/ael.lock` and the newly written one: every added, removed,
+/// Changes between the prior `.ael/ael.pins` and the newly written one: every added, removed,
 /// or updated signature, verifier, and label, each of which needs review.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LockDelta {
+pub struct PinDelta {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
 }
 
-/// Structured report returned by [`crate::Engine::lock`].
+/// Structured report returned by [`crate::Engine::pin`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LockReport {
+pub struct PinReport {
     pub path: String,
     pub entities: usize,
     pub signatures: usize,
     pub verifiers: usize,
     pub labels: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delta: Option<LockDelta>,
+    pub delta: Option<PinDelta>,
 }

@@ -14,14 +14,21 @@ mod reports;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsStr;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt as _;
+#[cfg(unix)]
 use std::os::unix::fs::{PermissionsExt as _, symlink};
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file as symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ael_ast::{IgnoreFilter, SymbolIndex};
 use ael_model::assurance::EvidenceBundle;
-use ael_model::{AgentDiagnostic, Diagnostic, EntityKey, Lockfile, Rule, Severity, Workspace};
+use ael_model::{
+    AgentDiagnostic, CheckPhases, Diagnostic, EntityKey, PhaseState, Pinfile, Rule, Severity,
+    Workspace,
+};
 use anyhow::{Context as _, anyhow, ensure};
 use gix::objs::tree::EntryKind;
 use tempfile::TempDir;
@@ -36,28 +43,34 @@ use crate::git::{DiffTarget, GitBehaviorReport, GitRepo, GitRev, resolve_commit_
 use crate::history::HistoryReport;
 use crate::ignore::{collect_git_behavior_files, is_cochanged_test_candidate};
 use crate::manifests::ManifestFacts;
-use crate::reconcile::{ReconcileOptions, ReconcileReport};
 use crate::scan::{
     RepoScan, ScanOptions, render_scan_jsonl, sibling_test_files, test_to_prod_import_links,
 };
 use crate::session::cache::{CheckInputs, GitRevCache, LiveCache};
 use crate::spec_fs::SpecDir;
+use crate::vet::{VetOptions, VetReport};
 
 pub use self::reports::{
-    CheckOptions, CheckOutcome, CheckReport, DepthAdvisory, EngineConfig, EvaluatedCheck,
-    FindingId, KnownFindings, LockDelta, LockReport, RefreshStatus, ShowEntityDetail, ShowQuery,
-    ShowReport, SourceSlice, binding_guidance, split_reexport_location,
+    CheckOptions, CheckOutcome, CheckReport, EngineConfig, EvaluatedCheck, FindingId,
+    KnownFindings, PinDelta, PinReport, RefreshStatus, ShowEntityDetail, ShowQuery, ShowReport,
+    SourceSlice, binding_guidance, split_reexport_location,
 };
 
 pub(crate) const MAX_SOURCE_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_CHECK_BASELINES: usize = 8;
 type ChangeBaseResolutions = BTreeMap<GitRev, Result<String, String>>;
 
+/// Inputs specific to evaluating the exported Git tree for an incremental check.
+struct BaselineInputs<'a> {
+    pins: anyhow::Result<Option<Pinfile>>,
+    change_bases: &'a mut ChangeBaseResolutions,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CheckBaselineKey {
     base: GitRev,
     strict: bool,
-    yes: bool,
+    allow_spec_edit: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -178,7 +191,7 @@ impl Engine {
             .refresh_spec(&self.config.repo_root, &self.ael_dir)
         {
             Ok(reloaded) => reloaded,
-            Err(EngineError::MissingCorpus) => false,
+            Err(err) if err.code() == crate::error::ErrorCode::MissingSpec => false,
             Err(err) => return Err(err),
         };
         let ignore = effective_ignore_filter(
@@ -196,7 +209,7 @@ impl Engine {
     /// Run full workspace verification, code drift checks, active change/waiver evaluation,
     /// and read-only `.ael/` enforcement against the base.
     ///
-    /// `.ael/` is read-only when the base contains `.ael/`, unless [`CheckOptions::yes`] accepts
+    /// `.ael/` is read-only when the base contains `.ael/`, unless [`CheckOptions::allow_spec_edit`] accepts
     /// the change. With no explicit base, a repository without commits (or a directory outside
     /// Git) has no base, so the read-only and base comparisons are skipped.
     ///
@@ -212,21 +225,14 @@ impl Engine {
         // Resolve the base to an immutable OID once so read-only enforcement, drift checks, and
         // baseline evaluation inspect the same commit. Only an implicit `HEAD` may be absent.
         let pinned_base =
-            if explicit_base.is_some() || git.has_drift_head().map_err(EngineError::Git)? {
+            if explicit_base.is_some() || git.has_drift_head().map_err(revision_lookup_error)? {
                 let oid = git.resolve_rev(&base).map_err(revision_lookup_error)?;
                 Some(GitRev::from_resolved_oid(oid))
             } else {
                 None
             };
-        let mut report =
-            self.evaluate_check(opts.strict, opts.yes, &base, pinned_base.as_ref(), None)?;
-        if opts.depth
-            && let CheckOutcome::Evaluated(eval) = &mut report.outcome
-        {
-            let workspace = self.live.workspace().expect("evaluated workspace");
-            eval.depth = Some(DepthAdvisory::collect(&workspace.graph));
-        }
-        if opts.only_new {
+        let mut report = self.evaluate_check(opts, &base, pinned_base.as_ref(), None)?;
+        if opts.incremental {
             let baseline = self.check_baseline(opts, pinned_base.as_ref(), &report)?;
             report.retain_new_diagnostics(&baseline);
         }
@@ -251,7 +257,7 @@ impl Engine {
     /// Projection of the cached inputs of the last assessment, without refreshing the source index.
     ///
     /// # Errors
-    /// Returns an error before a check or when the lock or file anchors are unreadable.
+    /// Returns an error before a check or when the pins or file anchors are unreadable.
     pub fn assurance_sources(&self) -> EngineResult<AssuranceSources> {
         self.live.assurance_sources(self.repo_root())
     }
@@ -319,7 +325,7 @@ impl Engine {
         let key = CheckBaselineKey {
             base: pinned.clone(),
             strict: opts.strict,
-            yes: opts.yes,
+            allow_spec_edit: opts.allow_spec_edit,
         };
         if let Some(cached) = self.check_baselines.iter().find(|cached| cached.key == key)
             && cached.is_current()
@@ -332,15 +338,13 @@ impl Engine {
         let mut change_bases = BTreeMap::new();
         let diagnostics = if baseline_root.is_dir() {
             let mut baseline = Self::new(EngineConfig::new(baseline_root))?;
-            match baseline.evaluate_check(
-                opts.strict,
-                opts.yes,
-                pinned,
-                Some(pinned),
-                Some(&mut change_bases),
-            ) {
+            let inputs = BaselineInputs {
+                pins: GitRepo::new(self.repo_root()).read_revision_pins(pinned),
+                change_bases: &mut change_bases,
+            };
+            match baseline.evaluate_check(opts, pinned, Some(pinned), Some(inputs)) {
                 Ok(base_report) => base_report.into_diagnostics(),
-                Err(EngineError::MissingCorpus) => Vec::new(),
+                Err(err) if err.code() == crate::error::ErrorCode::MissingSpec => Vec::new(),
                 Err(err) => return Err(err),
             }
         } else {
@@ -374,23 +378,22 @@ impl Engine {
 
     fn evaluate_check(
         &mut self,
-        strict: bool,
-        yes: bool,
+        opts: &CheckOptions,
         base: &GitRev,
         pinned_base: Option<&GitRev>,
-        mut change_bases: Option<&mut ChangeBaseResolutions>,
+        mut baseline: Option<BaselineInputs<'_>>,
     ) -> EngineResult<CheckReport> {
         let git = GitRepo::new(&self.config.repo_root);
         let make_readonly_blocked = |diags: &[Diagnostic]| CheckReport {
-            strict,
+            strict: opts.strict,
             outcome: CheckOutcome::ReadonlySpecBlocked {
                 diagnostics: Diagnostic::enrich_standalone(diags),
             },
             known: None,
         };
 
-        // `--yes` accepts a `.ael/` change against the base and nothing else.
-        let (prv_diags, sources) = match pinned_base.filter(|_| !yes) {
+        // `--allow-spec-edit` accepts a `.ael/` change against the base and nothing else.
+        let (prv_diags, sources) = match pinned_base.filter(|_| !opts.allow_spec_edit) {
             Some(pinned) => {
                 let verify = || {
                     git.check_readonly_spec_at(pinned, base)
@@ -442,10 +445,11 @@ impl Engine {
         let git_cache = &mut self.git_cache;
 
         let mut change_report = change::evaluate_changes_with_base_loader(ws, &mut diags, |rev| {
-            let workspace = if let Some(bases) = change_bases.as_deref_mut()
+            let workspace = if let Some(inputs) = baseline.as_mut()
                 && gix::ObjectId::from_hex(rev.as_str().as_bytes()).is_err()
             {
-                let oid = bases
+                let oid = inputs
+                    .change_bases
                     .entry(rev.clone())
                     .or_insert_with(|| git.resolve_rev(rev).map_err(|err| format!("{err:#}")));
                 oid.as_ref().map_err(Clone::clone).and_then(|oid| {
@@ -468,10 +472,14 @@ impl Engine {
             })
         });
 
-        let mut code_verified = false;
+        let mut phases = CheckPhases {
+            spec_compile: PhaseState::Ran,
+            static_graph: PhaseState::Ran,
+            code_boundaries: PhaseState::Blocked,
+            drift_and_pins: PhaseState::Blocked,
+        };
         let mut forbidden_imports = None;
         if !diags.iter().any(|d| d.severity == Severity::Error) {
-            code_verified = true;
             let cached_base = if let Some(pinned) = pinned_base {
                 git_cache
                     .ensure_index(repo_root, pinned.as_str(), effective_ignore)
@@ -485,12 +493,23 @@ impl Engine {
                 display_rev: base,
                 cached_index: cached_base,
             };
+            let pins = match baseline {
+                Some(inputs) => inputs.pins,
+                None => SpecDir::new(repo_root).read_pins(),
+            };
             let code_outcome = bound.verify_code_detailed(
                 &base,
                 effective_ignore,
+                pins,
                 resolved_verifiers == total_verifiers,
                 Some(clean_sources),
             );
+            phases.code_boundaries = if code_outcome.source_checked {
+                PhaseState::Ran
+            } else {
+                PhaseState::Inapplicable
+            };
+            phases.drift_and_pins = PhaseState::Ran;
             let mut code_diags = code_outcome.diagnostics;
             let code_waivers = ws.apply_waivers(&mut code_diags);
             change_report.waived.extend(code_waivers.waived);
@@ -506,8 +525,7 @@ impl Engine {
             forbidden_imports = Some(code_outcome.forbidden_imports);
 
             diags.extend(code_diags);
-        }
-        if !code_verified {
+        } else {
             // Do not flag waivers as unused when code verification was skipped due to earlier errors.
             change_report.unused_waivers.clear();
         }
@@ -534,7 +552,7 @@ impl Engine {
                         .map(|entity| {
                             if matches!(
                                 raw.rule,
-                                Rule::DriftNeedsLock | Rule::DriftSignatureChanged
+                                Rule::PinNeedsUpdate | Rule::DriftSignatureChanged
                             ) {
                                 bound.anchor_governing_decisions(entity)
                             } else {
@@ -560,8 +578,12 @@ impl Engine {
         let coverage_label = bound.coverage_label();
 
         Ok(CheckReport {
-            strict,
+            strict: opts.strict,
             outcome: CheckOutcome::Evaluated(Box::new(EvaluatedCheck {
+                phases,
+                incremental_base: opts.incremental.then(|| {
+                    pinned_base.map_or_else(|| "none".to_owned(), |oid| format!("{base} ({oid})"))
+                }),
                 entities: ws.graph.entities.len(),
                 active_changes: ws.active_changes.clone(),
                 change_report,
@@ -570,7 +592,6 @@ impl Engine {
                 coverage_label,
                 resolved_verifiers,
                 total_verifiers,
-                depth: None,
                 assurance: None,
             })),
             known: None,
@@ -608,15 +629,7 @@ impl Engine {
                     .graph
                     .entities
                     .values()
-                    .map(|entity| ShowEntityDetail {
-                        entity: entity.clone(),
-                        impl_binding: ws.graph.impl_bindings.get(&entity.key).cloned(),
-                        security_binding: ws.graph.security_bindings.get(&entity.key).cloned(),
-                        bounds: ws.graph.bounds_for(&entity.key),
-                        tradeoffs: ws.graph.tradeoffs_for(&entity.key),
-                        outgoing: ws.graph.outgoing(&entity.key).to_vec(),
-                        incoming: ws.graph.incoming(&entity.key).to_vec(),
-                    })
+                    .map(|entity| ShowEntityDetail::from_graph(&ws.graph, entity))
                     .collect();
                 Ok(ShowReport::Query {
                     query: String::new(),
@@ -635,12 +648,12 @@ impl Engine {
         let ws = self
             .live
             .ensure_workspace(&self.config.repo_root, &self.ael_dir)?;
-        let lock_status = match SpecDir::new(&self.config.repo_root).read_lock() {
-            Ok(Some(_)) => crate::map::MapLockStatus::Present,
-            Ok(None) => crate::map::MapLockStatus::Missing,
-            Err(_) => crate::map::MapLockStatus::Unreadable,
+        let pin_status = match SpecDir::new(&self.config.repo_root).read_pins() {
+            Ok(Some(_)) => crate::map::MapPinStatus::Present,
+            Ok(None) => crate::map::MapPinStatus::Missing,
+            Err(_) => crate::map::MapPinStatus::Unreadable,
         };
-        Ok(crate::map::MapReport::from_workspace(ws, lock_status))
+        Ok(crate::map::MapReport::from_workspace(ws, pin_status))
     }
 
     /// Build [`crate::contract::EditContractBatch`] edit contracts for one or more paths in a
@@ -656,8 +669,8 @@ impl Engine {
             .live
             .ensure_loaded(&self.config.repo_root, &self.ael_dir)?;
         let bound = BoundWorkspace::new(&self.config.repo_root, &ws.graph, index);
-        let lock = SpecDir::new(&self.config.repo_root)
-            .read_lock()
+        let pin = SpecDir::new(&self.config.repo_root)
+            .read_pins()
             .ok()
             .flatten();
         let corpus_status = if ws.compile_error_messages().is_empty() {
@@ -667,7 +680,7 @@ impl Engine {
         };
         Ok(crate::contract::EditContractBatch::for_paths_with_status(
             &bound,
-            lock.as_ref(),
+            pin.as_ref(),
             paths,
             corpus_status,
         ))
@@ -723,31 +736,40 @@ impl Engine {
             .ensure_loaded(&self.config.repo_root, &self.ael_dir)?;
         let bound =
             BoundWorkspace::new(&self.config.repo_root, &ws.graph, index).with_path_ignore(ignore);
-        let lock = SpecDir::new(&self.config.repo_root)
-            .read_lock()
+        let pin = SpecDir::new(&self.config.repo_root)
+            .read_pins()
             .ok()
             .flatten();
         Ok(ContextBuilder::new(&bound, *opts)
-            .with_lockfile(lock.as_ref())
+            .with_pinfile(pin.as_ref())
             .with_compile_errors(ws.compile_error_messages())
             .build(queries))
     }
 
-    /// Compute an alias-aware semantic diff and code-drift report between `base` and `head`.
+    /// Compute a rename-aware semantic diff and code-drift report between `base` and `head`.
     ///
     /// # Errors
     /// Returns an error if Git export, KCL compilation, or drift analysis fails.
     pub fn diff(&mut self, base: &GitRev, head: &DiffTarget) -> EngineResult<DiffReport> {
-        let live_ignore = if matches!(head, DiffTarget::Worktree) {
-            let (_, _, ignore) = self
-                .live
-                .ensure_loaded(&self.config.repo_root, &self.ael_dir)?;
-            Some(ignore.clone())
-        } else {
-            None
-        };
-
         let git = GitRepo::new(&self.config.repo_root);
+        let mut missing = None;
+        if matches!(head, DiffTarget::Worktree) {
+            match self
+                .live
+                .refresh_spec(&self.config.repo_root, &self.ael_dir)
+            {
+                Ok(_) => {}
+                Err(err) if err.code() == crate::error::ErrorCode::MissingSpec => {
+                    if base.as_str() == "HEAD"
+                        && !git.has_drift_head().map_err(revision_lookup_error)?
+                    {
+                        return Err(err);
+                    }
+                    missing = Some(err);
+                }
+                Err(err) => return Err(err),
+            }
+        }
         let base_oid = git.resolve_rev(base).map_err(revision_lookup_error)?;
         let head_oid = match head {
             DiffTarget::Revision(rev) => Some(git.resolve_rev(rev).map_err(revision_lookup_error)?),
@@ -757,50 +779,47 @@ impl Engine {
         self.git_cache
             .ensure_workspace(&self.config.repo_root, &base_oid)
             .map_err(EngineError::Git)?;
-        if let Some(msg) = self
+        let base_workspace = self
             .git_cache
             .workspace(&base_oid)
-            .expect("base workspace loaded")
-            .compile_error_summary()
-        {
+            .expect("base workspace loaded");
+        if let Some(msg) = base_workspace.compile_error_summary() {
             return Err(EngineError::Compile(anyhow!(
                 "refusing to diff: base revision `{base}` has `.ael/` compile error(s):\n{msg}"
             )));
         }
-        let effective_ignore = match head_oid.as_deref() {
+        if let Some(err) = missing
+            && base_workspace.graph.entities.is_empty()
+        {
+            return Err(err);
+        }
+        // A deleted spec is an empty diff target only. Never cache it as a loaded workspace.
+        let empty = Workspace::default();
+        let target = match head_oid.as_deref() {
             Some(oid) => {
                 self.git_cache
                     .ensure_workspace(&self.config.repo_root, oid)
                     .map_err(EngineError::Git)?;
-                let ws_b = self
-                    .git_cache
-                    .workspace(oid)
-                    .expect("head workspace loaded");
-                if let Some(msg) = ws_b.compile_error_summary() {
-                    return Err(EngineError::Compile(anyhow!(
-                        "refusing to diff: head target `{head}` has `.ael/` compile error(s):\n{msg}"
-                    )));
-                }
-                let ignore = effective_ignore_filter(&ws_b.ignore);
                 self.git_cache
-                    .ensure_index(&self.config.repo_root, oid, &ignore)
-                    .map_err(EngineError::Git)?;
-                ignore
+                    .workspace(oid)
+                    .expect("head workspace loaded")
             }
-            None => {
-                if let Some(msg) = self
-                    .live
-                    .workspace()
-                    .expect("live workspace loaded")
-                    .compile_error_summary()
-                {
-                    return Err(EngineError::Compile(anyhow!(
-                        "refusing to diff: head target `{head}` has `.ael/` compile error(s):\n{msg}"
-                    )));
-                }
-                live_ignore.expect("worktree live ignore loaded")
-            }
+            None => self.live.workspace().unwrap_or(&empty),
         };
+        if let Some(msg) = target.compile_error_summary() {
+            return Err(EngineError::Compile(anyhow!(
+                "refusing to diff: head target `{head}` has `.ael/` compile error(s):\n{msg}"
+            )));
+        }
+        let effective_ignore = effective_ignore_filter(&target.ignore);
+        if let Some(oid) = head_oid.as_deref() {
+            self.git_cache
+                .ensure_index(&self.config.repo_root, oid, &effective_ignore)
+                .map_err(EngineError::Git)?;
+        } else {
+            self.live
+                .ensure_index(&self.config.repo_root, &effective_ignore);
+        }
 
         self.git_cache
             .ensure_index(&self.config.repo_root, &base_oid, &effective_ignore)
@@ -815,7 +834,7 @@ impl Engine {
                 .git_cache
                 .workspace(oid)
                 .expect("head workspace loaded"),
-            None => self.live.workspace().expect("live workspace loaded"),
+            None => self.live.workspace().unwrap_or(&empty),
         };
         let before_index = self
             .git_cache
@@ -856,7 +875,7 @@ impl Engine {
             ws_a,
             ws_b,
             drift_res.findings,
-            drift_res.locked_changes,
+            drift_res.pinned_changes,
             |findings| {
                 after_bound.dedup_signature_diagnostics(findings);
                 drift_res
@@ -925,20 +944,17 @@ impl Engine {
         report
     }
 
-    /// Reconcile the live `.ael/` draft against live AST imports and Git co-change.
+    /// Vet the live `.ael/` draft against live AST imports and Git co-change.
     ///
     /// Works on any compiling `.ael/` draft, including empty workspaces (zero `.k` files) or
     /// partial ownership-only drafts. Never aborts on `bind/unowned-file` or `arch/forbidden-dep`.
     ///
     /// # Errors
-    /// Returns [`EngineError::MissingCorpus`] when `.ael/` is absent, [`EngineError::Compile`]
-    /// when `.ael/` fails to compile, or [`EngineError::InvalidInput`] on unknown `--component`
-    /// or `--section`.
-    pub fn reconcile(&mut self, opts: &ReconcileOptions) -> EngineResult<ReconcileReport> {
-        if !self.ael_dir.is_dir() {
-            return Err(EngineError::MissingCorpus);
-        }
-        let has_k_files = ael_dir_has_k_files(&self.ael_dir);
+    /// Returns [`EngineError::Compile`] for invalid specs or [`EngineError::InvalidInput`]
+    /// for unknown components or sections. A missing spec is treated as an empty draft.
+    pub fn vet(&mut self, opts: &VetOptions) -> EngineResult<VetReport> {
+        let has_k_files = self.ael_dir.is_dir()
+            && ael_kcl::has_authored_files(&self.ael_dir).map_err(EngineError::Compile)?;
         let custom_ignore =
             ael_kcl::load_ignore_patterns(&self.ael_dir).map_err(EngineError::Compile)?;
         let custom_ignore_filter = IgnoreFilter::new(custom_ignore.clone());
@@ -948,32 +964,30 @@ impl Engine {
             .filter(|file| ignore.is_ignored(file))
             .count();
 
-        if !has_k_files {
-            let all_files = {
-                let index = self.live.ensure_index(&self.config.repo_root, &ignore);
-                collect_git_behavior_files(&self.config.repo_root, index, &custom_ignore_filter)
-            };
-            let git = self.cached_git_behavior(&all_files, opts.git_window);
-            let index = self.live.ensure_index(&self.config.repo_root, &ignore);
-            return ReconcileReport::build_empty(index, ignored_files, &git, opts);
-        }
-
-        let all_files = {
+        let index = if has_k_files {
             let (ws, index, _) = self
                 .live
                 .ensure_loaded(&self.config.repo_root, &self.ael_dir)?;
             if let Some(summary) = ws.compile_error_summary() {
                 return Err(EngineError::Compile(anyhow!(summary)));
             }
-            collect_git_behavior_files(&self.config.repo_root, index, &custom_ignore_filter)
+            index
+        } else {
+            self.live.ensure_index(&self.config.repo_root, &ignore)
         };
+        let all_files =
+            collect_git_behavior_files(&self.config.repo_root, index, &custom_ignore_filter);
         let git = self.cached_git_behavior(&all_files, opts.git_window);
+        if !has_k_files {
+            let index = self.live.ensure_index(&self.config.repo_root, &ignore);
+            return VetReport::build_empty(index, ignored_files, &git, opts);
+        }
         let (ws, index, effective_ignore) = self
             .live
             .ensure_loaded(&self.config.repo_root, &self.ael_dir)?;
         let bound = BoundWorkspace::new(&self.config.repo_root, &ws.graph, index)
             .with_path_ignore(effective_ignore);
-        ReconcileReport::build(
+        VetReport::build(
             ws,
             &bound,
             index,
@@ -990,32 +1004,10 @@ impl Engine {
     /// # Errors
     /// Returns an error if `.ael/kcl.mod` exists and cannot be parsed, or `--section` is invalid.
     pub fn scan_report(&mut self, opts: &ScanOptions) -> EngineResult<RepoScan> {
-        let custom_ignore =
-            ael_kcl::load_ignore_patterns(&self.ael_dir).map_err(EngineError::Compile)?;
-        let custom_ignore_filter = IgnoreFilter::new(custom_ignore.clone());
-        let ignore = effective_ignore_filter(&custom_ignore);
-        let mut manifests = ManifestFacts::discover(&self.config.repo_root);
-        let all_files = {
-            let index = self.live.ensure_index(&self.config.repo_root, &ignore);
-            collect_git_behavior_files(&self.config.repo_root, index, &custom_ignore_filter)
-        };
-        let git = self.cached_git_behavior(&all_files, opts.git_window);
-
-        if self.ael_dir.is_dir()
-            && ael_dir_has_k_files(&self.ael_dir)
-            && let Ok((ws, index, _)) = self
-                .live
-                .ensure_loaded(&self.config.repo_root, &self.ael_dir)
-            && ws.compile_error_summary().is_none()
-        {
-            manifests.add_nested_units(&self.config.repo_root, index);
-            let bound = BoundWorkspace::new(&self.config.repo_root, &ws.graph, index);
-            return RepoScan::build(index, &manifests, &git, Some(&bound), &custom_ignore, opts);
-        }
-
-        let index = self.live.ensure_index(&self.config.repo_root, &ignore);
-        manifests.add_nested_units(&self.config.repo_root, index);
-        RepoScan::build(index, &manifests, &git, None, &custom_ignore, opts)
+        self.with_scan_inputs(opts.git_window, |root, index, git, bound, ignores| {
+            let manifests = scan_manifests(root, index);
+            RepoScan::build(index, &manifests, git, bound, ignores.patterns(), opts)
+        })
     }
 
     /// Stream normalized relational rows (`--jsonl`) for ad-hoc agent slicing.
@@ -1023,38 +1015,52 @@ impl Engine {
     /// # Errors
     /// Returns an error if `.ael/kcl.mod` exists and cannot be parsed.
     pub fn scan_jsonl(&mut self, opts: &ScanOptions) -> EngineResult<String> {
-        let custom_ignore =
-            ael_kcl::load_ignore_patterns(&self.ael_dir).map_err(EngineError::Compile)?;
-        let custom_ignore_filter = IgnoreFilter::new(custom_ignore.clone());
-        let ignore = effective_ignore_filter(&custom_ignore);
-        let mut manifests = ManifestFacts::discover(&self.config.repo_root);
+        self.with_scan_inputs(opts.git_window, |root, index, git, bound, _| {
+            let manifests = scan_manifests(root, index);
+            Ok(render_scan_jsonl(index, &manifests, git, bound, opts))
+        })
+    }
+
+    fn with_scan_inputs<R>(
+        &mut self,
+        git_window: usize,
+        render: impl FnOnce(
+            &Path,
+            &SymbolIndex,
+            &GitBehaviorReport,
+            Option<&BoundWorkspace<'_>>,
+            &IgnoreFilter,
+        ) -> EngineResult<R>,
+    ) -> EngineResult<R> {
+        let custom_ignore = IgnoreFilter::new(
+            ael_kcl::load_ignore_patterns(&self.ael_dir).map_err(EngineError::Compile)?,
+        );
+        let ignore = effective_ignore_filter(custom_ignore.patterns());
         let all_files = {
             let index = self.live.ensure_index(&self.config.repo_root, &ignore);
-            collect_git_behavior_files(&self.config.repo_root, index, &custom_ignore_filter)
+            collect_git_behavior_files(&self.config.repo_root, index, &custom_ignore)
         };
-        let git = self.cached_git_behavior(&all_files, opts.git_window);
+        let git = self.cached_git_behavior(&all_files, git_window);
 
         if self.ael_dir.is_dir()
-            && ael_dir_has_k_files(&self.ael_dir)
+            && ael_kcl::has_authored_files(&self.ael_dir).unwrap_or(false)
             && let Ok((ws, index, _)) = self
                 .live
                 .ensure_loaded(&self.config.repo_root, &self.ael_dir)
             && ws.compile_error_summary().is_none()
         {
-            manifests.add_nested_units(&self.config.repo_root, index);
             let bound = BoundWorkspace::new(&self.config.repo_root, &ws.graph, index);
-            return Ok(render_scan_jsonl(
+            return render(
+                &self.config.repo_root,
                 index,
-                &manifests,
                 &git,
                 Some(&bound),
-                opts,
-            ));
+                &custom_ignore,
+            );
         }
 
         let index = self.live.ensure_index(&self.config.repo_root, &ignore);
-        manifests.add_nested_units(&self.config.repo_root, index);
-        Ok(render_scan_jsonl(index, &manifests, &git, None, opts))
+        render(&self.config.repo_root, index, &git, None, &custom_ignore)
     }
 
     /// Render paste-ready anchors for an existing repository file or small directory prefix.
@@ -1069,151 +1075,125 @@ impl Engine {
         include_internal: bool,
         git_window: usize,
     ) -> EngineResult<String> {
-        let root = self.config.repo_root.clone();
+        let root = &self.config.repo_root;
         let norm = ael_ast::normalize_repo_path(path)
             .trim_end_matches('/')
             .to_owned();
         let disk_path = root.join(&norm);
         let is_dir = disk_path.is_dir();
         if !is_dir {
-            SpecDir::new(&root)
-                .resolve_local_file_with_canon(&root, &norm)
+            SpecDir::new(root)
+                .resolve_local_file_with_canon(root, &norm)
                 .map_err(EngineError::InvalidInput)?;
         }
 
-        let patterns =
-            ael_kcl::load_ignore_patterns(&self.ael_dir).map_err(EngineError::Compile)?;
-        let custom_ignore_filter = IgnoreFilter::new(patterns.clone());
-        let ignore = effective_ignore_filter(&patterns);
-        let all_files = {
-            let index = self.live.ensure_index(&root, &ignore);
-            collect_git_behavior_files(&root, index, &custom_ignore_filter)
-        };
-        let git = self.cached_git_behavior(&all_files, git_window);
+        self.with_scan_inputs(git_window, |_, index, git, bound, custom_ignore_filter| {
+            let target_files: Vec<String> = if is_dir {
+                let mut matched: Vec<String> = index
+                    .parsed_files()
+                    .filter(|f| {
+                        *f == norm.as_str()
+                            || f.strip_prefix(norm.as_str())
+                                .is_some_and(|rest| rest.starts_with('/'))
+                    })
+                    .map(str::to_owned)
+                    .collect();
+                matched.sort();
+                matched.truncate(20);
+                matched
+            } else {
+                vec![norm]
+            };
 
-        let has_valid_spec = self.ael_dir.is_dir()
-            && ael_dir_has_k_files(&self.ael_dir)
-            && self
-                .live
-                .ensure_loaded(&root, &self.ael_dir)
-                .ok()
-                .is_some_and(|(ws, _, _)| ws.compile_error_summary().is_none());
+            let test_imports = test_to_prod_import_links(index);
+            let mut prod_to_importing_tests: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (test_file, prods) in test_imports {
+                for prod in prods {
+                    prod_to_importing_tests
+                        .entry(prod)
+                        .or_default()
+                        .push(test_file.clone());
+                }
+            }
 
-        let (index, bound_owners): (&SymbolIndex, BTreeMap<String, Vec<String>>) = if has_valid_spec
-        {
-            let (ws, index, _) = self.live.ensure_loaded(&root, &self.ael_dir)?;
-            let bound = BoundWorkspace::new(&root, &ws.graph, index);
-            let mut owners_map = BTreeMap::new();
-            for f in index.parsed_files().chain(index.verification_files()) {
+            let mut rendered = String::new();
+            for (i, file) in target_files.iter().enumerate() {
+                if is_dir {
+                    if i > 0 {
+                        rendered.push('\n');
+                    }
+                    rendered.push_str(&format!("# {file}\n"));
+                }
+                // Unindexed files must not acquire owners from fallback glob matches.
                 let owners: Vec<String> = bound
-                    .file_components(f)
+                    .filter(|_| {
+                        is_dir
+                            || index.contains_file(file)
+                            || index.verification_files().any(|f| f == file)
+                    })
                     .into_iter()
+                    .flat_map(|bound| bound.file_components(file))
                     .map(ToString::to_string)
                     .collect();
-                if !owners.is_empty() {
-                    owners_map.insert(f.to_owned(), owners);
-                }
-            }
-            (index, owners_map)
-        } else {
-            (self.live.ensure_index(&root, &ignore), BTreeMap::new())
-        };
-
-        let target_files: Vec<String> = if is_dir {
-            let mut matched: Vec<String> = index
-                .parsed_files()
-                .filter(|f| {
-                    *f == norm.as_str()
-                        || f.strip_prefix(norm.as_str())
-                            .is_some_and(|rest| rest.starts_with('/'))
-                })
-                .map(str::to_owned)
-                .collect();
-            matched.sort();
-            matched.truncate(20);
-            matched
-        } else {
-            vec![norm.clone()]
-        };
-
-        let test_imports = test_to_prod_import_links(index);
-        let mut prod_to_importing_tests: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (test_file, prods) in test_imports {
-            for prod in prods {
-                prod_to_importing_tests
-                    .entry(prod)
-                    .or_default()
-                    .push(test_file.clone());
-            }
-        }
-
-        let mut rendered = String::new();
-        for (i, file) in target_files.iter().enumerate() {
-            if is_dir {
-                if i > 0 {
-                    rendered.push('\n');
-                }
-                rendered.push_str(&format!("# {file}\n"));
-            }
-            let owners = bound_owners.get(file).map_or(&[][..], Vec::as_slice);
-            let importing_tests = prod_to_importing_tests
-                .get(file)
-                .cloned()
-                .unwrap_or_default();
-            let sibling_tests = sibling_test_files(index, file);
-            let mut cochanged_tests = Vec::new();
-            if git.status.has_usable_history() {
-                for pair in &git.cochanges {
-                    if &pair.file_a == file
-                        && !index.contains_file(&pair.file_b)
-                        && is_cochanged_test_candidate(&pair.file_b, &custom_ignore_filter)
-                    {
-                        cochanged_tests.push(pair.file_b.clone());
-                    } else if &pair.file_b == file
-                        && !index.contains_file(&pair.file_a)
-                        && is_cochanged_test_candidate(&pair.file_a, &custom_ignore_filter)
-                    {
-                        cochanged_tests.push(pair.file_a.clone());
+                let importing_tests = prod_to_importing_tests
+                    .get(file)
+                    .cloned()
+                    .unwrap_or_default();
+                let sibling_tests = sibling_test_files(index, file);
+                let mut cochanged_tests = Vec::new();
+                if git.status.has_usable_history() {
+                    for pair in &git.cochanges {
+                        if &pair.file_a == file
+                            && !index.contains_file(&pair.file_b)
+                            && is_cochanged_test_candidate(&pair.file_b, custom_ignore_filter)
+                        {
+                            cochanged_tests.push(pair.file_b.clone());
+                        } else if &pair.file_b == file
+                            && !index.contains_file(&pair.file_a)
+                            && is_cochanged_test_candidate(&pair.file_a, custom_ignore_filter)
+                        {
+                            cochanged_tests.push(pair.file_a.clone());
+                        }
                     }
                 }
+                let links = crate::anchor_recipe::AnchorTestLinks {
+                    importing_tests,
+                    cochanged_tests,
+                    sibling_tests,
+                };
+                rendered.push_str(&crate::anchor_recipe::render_scan(
+                    index,
+                    file,
+                    name,
+                    include_internal,
+                    &owners,
+                    &links,
+                ));
             }
-            let links = crate::anchor_recipe::AnchorTestLinks {
-                importing_tests,
-                cochanged_tests,
-                sibling_tests,
-            };
-            rendered.push_str(&crate::anchor_recipe::render_scan(
-                index,
-                file,
-                name,
-                include_internal,
-                owners,
-                &links,
-            ));
-        }
-        Ok(rendered)
+            Ok(rendered)
+        })
     }
 
-    /// Recompute and atomically write `.ael/ael.lock` for all currently bound `code` symbol
+    /// Recompute and atomically write `.ael/ael.pins` for all currently bound `code` symbol
     /// signatures, verifiers, and `@ael-label` anchors.
     ///
-    /// The new lock is a `.ael/` change, so the next check against a base that contains `.ael/`
+    /// The new pin file is a `.ael/` change, so the next check against a base that contains `.ael/`
     /// needs it accepted.
     ///
     /// # Errors
-    /// Returns an error if `.ael/` is missing or fails to compile, or atomic lockfile I/O fails.
-    pub fn lock(&mut self) -> EngineResult<LockReport> {
+    /// Returns an error if `.ael/` is missing or fails to compile, or atomic pinfile I/O fails.
+    pub fn pin(&mut self) -> EngineResult<PinReport> {
         let (ws, index, _) = self
             .live
             .ensure_loaded(&self.config.repo_root, &self.ael_dir)?;
         if let Some(msg) = ws.compile_error_summary() {
             return Err(EngineError::Compile(anyhow!(
-                "refusing to update `.ael/ael.lock` with incomplete spec:\n{msg}"
+                "refusing to update `.ael/ael.pins` with incomplete spec:\n{msg}"
             )));
         }
         let bound = BoundWorkspace::new(&self.config.repo_root, &ws.graph, index);
         // Narrow preflight: verify candidate workspace soundness (`bind/broken-anchor` and
-        // `bind/missing-verifier`) without reading the prior lockfile so corrupt lockfiles recover
+        // `bind/missing-verifier`) without reading the prior pinfile so corrupt pinfiles recover
         // cleanly.
         let anchor_errors: Vec<String> = bound
             .verify_anchors()
@@ -1233,47 +1213,53 @@ impl Engine {
                 .map(|n| format!("\n  - ... and {n} more anchor/verifier error(s)"))
                 .unwrap_or_default();
             return Err(EngineError::Compile(anyhow!(
-                "refusing to update `.ael/ael.lock` with unresolved anchors or verifiers:\n{}{extra}",
+                "refusing to update `.ael/ael.pins` with unresolved anchors or verifiers:\n{}{extra}",
                 shown.join("\n")
             )));
         }
         let spec_dir = SpecDir::new(&self.config.repo_root);
-        let prior_lock = spec_dir.read_lock().ok().flatten();
-        let lock = bound.compute_lock();
-        let delta = compute_lock_delta(prior_lock.as_ref(), &lock);
-        spec_dir.write_lock(&lock).map_err(EngineError::Io)?;
-        Ok(LockReport {
-            path: drift::LOCK_REL_PATH.to_string(),
-            entities: lock.entities.len(),
-            signatures: lock.total_signatures(),
-            verifiers: lock.total_verifiers(),
-            labels: lock.total_labels(),
+        let prior_pin = match spec_dir.read_pins() {
+            Ok(pin) => pin,
+            Err(err) if SpecDir::is_legacy_lock_error(&err) => {
+                return Err(EngineError::InvalidInput(format!("{err:#}")));
+            }
+            Err(_) => None,
+        };
+        let pin = bound.compute_pins();
+        let delta = PinDelta::between(prior_pin.as_ref(), &pin);
+        spec_dir.write_pins(&pin).map_err(EngineError::Io)?;
+        Ok(PinReport {
+            path: drift::PINS_REL_PATH.to_string(),
+            entities: pin.entities.len(),
+            signatures: pin.total_signatures(),
+            verifiers: pin.total_verifiers(),
+            labels: pin.total_labels(),
             delta: Some(delta),
         })
     }
 
-    /// True when `.ael/ael.lock` exists and equals what `ael lock` would write now.
+    /// True when `.ael/ael.pins` exists and equals what `ael pin` would write now.
     ///
     /// # Errors
-    /// Returns an error if `.ael/` is missing or fails to compile, or if `.ael/ael.lock` cannot
+    /// Returns an error if `.ael/` is missing or fails to compile, or if `.ael/ael.pins` cannot
     /// be read or parsed.
-    pub fn lock_is_current(&mut self) -> EngineResult<bool> {
+    pub fn pins_are_current(&mut self) -> EngineResult<bool> {
         let (ws, index, _) = self
             .live
             .ensure_loaded(&self.config.repo_root, &self.ael_dir)?;
         if let Some(msg) = ws.compile_error_summary() {
             return Err(EngineError::Compile(anyhow!(
-                "cannot compare `.ael/ael.lock` with an incomplete spec:\n{msg}"
+                "cannot compare `.ael/ael.pins` with an incomplete spec:\n{msg}"
             )));
         }
-        let Some(lock) = SpecDir::new(&self.config.repo_root)
-            .read_lock()
+        let Some(pin) = SpecDir::new(&self.config.repo_root)
+            .read_pins()
             .map_err(EngineError::Io)?
         else {
             return Ok(false);
         };
         let bound = BoundWorkspace::new(&self.config.repo_root, &ws.graph, index);
-        Ok(bound.compute_lock() == lock)
+        Ok(bound.compute_pins() == pin)
     }
 
     /// Return compact Git branch, HEAD OID, and dirty state for this workspace.
@@ -1394,9 +1380,12 @@ impl Engine {
 }
 
 fn revision_lookup_error(err: anyhow::Error) -> EngineError {
-    if gix::error::classify(err.as_ref())
-        .any(|cause| cause.error().is::<gix::revision::spec::parse::Error>())
-    {
+    let is_user = |cause: &(dyn std::error::Error + 'static)| {
+        cause.is::<crate::git::InvalidGitRevision>()
+            || cause.is::<gix::revision::spec::parse::Error>()
+            || cause.is::<gix::discover::upwards::Error>()
+    };
+    if err.chain().any(is_user) || gix::error::classify(err.as_ref()).any(|c| is_user(c.error())) {
         EngineError::InvalidInput(format!("{err:#}"))
     } else {
         EngineError::Git(err)
@@ -1415,7 +1404,7 @@ fn snapshot_check_base(root: &Path, pinned: &GitRev) -> anyhow::Result<(TempDir,
     // the original repository's other refs. Evaluation only reads Git metadata.
     fs::write(
         git_dir.join("commondir"),
-        repo.common_dir().as_os_str().as_bytes(),
+        repo.common_dir().as_os_str().as_encoded_bytes(),
     )?;
     fs::write(git_dir.join("HEAD"), format!("{pinned}\n"))?;
     let mut index = repo.index_from_tree(&tree.id)?;
@@ -1435,6 +1424,7 @@ fn snapshot_check_base(root: &Path, pinned: &GitRev) -> anyhow::Result<(TempDir,
         ensure!(
             path.split(|byte| *byte == b'/').all(|part| {
                 !part.is_empty()
+                    && (!cfg!(windows) || !part.iter().any(|b| matches!(b, b'\\' | b':')))
                     && part != b"."
                     && part != b".."
                     && !part.eq_ignore_ascii_case(b".git")
@@ -1442,13 +1432,14 @@ fn snapshot_check_base(root: &Path, pinned: &GitRev) -> anyhow::Result<(TempDir,
             "unsafe path in trusted-base Git tree: {}",
             entry.filepath
         );
-        let dest = worktree.join(OsStr::from_bytes(path));
+        let dest = worktree.join(git_os_str(path)?);
         fs::create_dir_all(dest.parent().expect("Git tree entry has a parent"))?;
         let blob = repo.find_blob(entry.oid)?;
         if kind == EntryKind::Link {
             links.push((dest, blob.detach().data));
         } else {
             fs::write(&dest, &blob.data)?;
+            #[cfg(unix)]
             if kind == EntryKind::BlobExecutable {
                 fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))?;
             }
@@ -1456,7 +1447,7 @@ fn snapshot_check_base(root: &Path, pinned: &GitRev) -> anyhow::Result<(TempDir,
     }
 
     for (link, target) in &links {
-        symlink(OsStr::from_bytes(target), link)?;
+        symlink(git_os_str(target)?, link)?;
     }
     for (link, _) in links {
         // Keep external or dangling tracked links observable without exposing their targets.
@@ -1471,107 +1462,86 @@ fn snapshot_check_base(root: &Path, pinned: &GitRev) -> anyhow::Result<(TempDir,
     Ok((snapshot, git.repo_prefix(&repo).unwrap_or_default()))
 }
 
-fn compute_lock_delta(prior: Option<&Lockfile>, next: &Lockfile) -> LockDelta {
-    let mut delta = LockDelta::default();
-    let mut all_entities: BTreeSet<&EntityKey> = BTreeSet::new();
-    if let Some(p) = prior {
-        all_entities.extend(p.entities.keys());
-    }
-    all_entities.extend(next.entities.keys());
-
-    for entity in all_entities {
-        let old = prior.and_then(|p| p.entities.get(entity));
-        let new = next.entities.get(entity);
-
-        record_lock_map_changes(
-            "signature",
-            entity,
-            old.map(|e| &e.signatures),
-            new.map(|e| &e.signatures),
-            &mut delta,
-        );
-        record_lock_map_changes(
-            "verifier",
-            entity,
-            old.map(|e| &e.verifier_symbols),
-            new.map(|e| &e.verifier_symbols),
-            &mut delta,
-        );
-        record_lock_map_changes(
-            "verifier file",
-            entity,
-            old.map(|e| &e.verifier_files),
-            new.map(|e| &e.verifier_files),
-            &mut delta,
-        );
-        record_lock_map_changes(
-            "label",
-            entity,
-            old.map(|e| &e.labels),
-            new.map(|e| &e.labels),
-            &mut delta,
-        );
-    }
-
-    delta
+fn git_os_str(bytes: &[u8]) -> anyhow::Result<&OsStr> {
+    #[cfg(unix)]
+    return Ok(OsStr::from_bytes(bytes));
+    #[cfg(windows)]
+    Ok(OsStr::new(std::str::from_utf8(bytes)?))
 }
 
-fn record_lock_map_changes<V: PartialEq>(
-    kind: &str,
-    entity: &EntityKey,
-    old: Option<&BTreeMap<String, V>>,
-    new: Option<&BTreeMap<String, V>>,
-    delta: &mut LockDelta,
-) {
-    let mut keys: BTreeSet<&String> = BTreeSet::new();
-    if let Some(m) = old {
-        keys.extend(m.keys());
+impl PinDelta {
+    pub(crate) fn between(prior: Option<&Pinfile>, next: &Pinfile) -> Self {
+        let mut delta = Self::default();
+        let mut all_entities: BTreeSet<&EntityKey> = BTreeSet::new();
+        if let Some(p) = prior {
+            all_entities.extend(p.entities.keys());
+        }
+        all_entities.extend(next.entities.keys());
+
+        for entity in all_entities {
+            let old = prior.and_then(|p| p.entities.get(entity));
+            let new = next.entities.get(entity);
+
+            delta.record_map_changes(
+                "signature",
+                entity,
+                old.map(|e| &e.signatures),
+                new.map(|e| &e.signatures),
+            );
+            delta.record_map_changes(
+                "verifier",
+                entity,
+                old.map(|e| &e.verifier_symbols),
+                new.map(|e| &e.verifier_symbols),
+            );
+            delta.record_map_changes(
+                "verifier file",
+                entity,
+                old.map(|e| &e.verifier_files),
+                new.map(|e| &e.verifier_files),
+            );
+            delta.record_map_changes(
+                "label",
+                entity,
+                old.map(|e| &e.labels),
+                new.map(|e| &e.labels),
+            );
+        }
+
+        delta
     }
-    if let Some(m) = new {
-        keys.extend(m.keys());
-    }
-    for k in keys {
-        match (old.and_then(|m| m.get(k)), new.and_then(|m| m.get(k))) {
-            (None, Some(_)) => {
-                delta
-                    .items
-                    .push(format!("{kind} `{k}` on `{entity}` (added)"));
-            }
-            (Some(_), None) => {
-                delta
-                    .items
-                    .push(format!("{kind} `{k}` on `{entity}` (removed)"));
-            }
-            (Some(a), Some(b)) if a != b => {
-                delta
-                    .items
-                    .push(format!("{kind} `{k}` on `{entity}` (updated)"));
-            }
-            _ => {}
+
+    fn record_map_changes<V: PartialEq>(
+        &mut self,
+        kind: &str,
+        entity: &EntityKey,
+        old: Option<&BTreeMap<String, V>>,
+        new: Option<&BTreeMap<String, V>>,
+    ) {
+        let mut keys: BTreeSet<&String> = BTreeSet::new();
+        if let Some(m) = old {
+            keys.extend(m.keys());
+        }
+        if let Some(m) = new {
+            keys.extend(m.keys());
+        }
+        for k in keys {
+            let change = match (old.and_then(|m| m.get(k)), new.and_then(|m| m.get(k))) {
+                (None, Some(_)) => "added",
+                (Some(_), None) => "removed",
+                (Some(a), Some(b)) if a != b => "updated",
+                _ => continue,
+            };
+            self.items
+                .push(format!("{kind} `{k}` on `{entity}` ({change})"));
         }
     }
 }
 
-fn ael_dir_has_k_files(dir: &Path) -> bool {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        let path = entry.path();
-        if kind.is_file() && path.extension().is_some_and(|ext| ext == "k") {
-            return true;
-        }
-        if kind.is_dir()
-            && !matches!(entry.file_name().to_str(), Some(".gen" | ".git"))
-            && ael_dir_has_k_files(&path)
-        {
-            return true;
-        }
-    }
-    false
+fn scan_manifests(root: &Path, index: &SymbolIndex) -> ManifestFacts {
+    let mut manifests = ManifestFacts::discover(root);
+    manifests.add_nested_units(root, index);
+    manifests
 }
 
 #[cfg(test)]

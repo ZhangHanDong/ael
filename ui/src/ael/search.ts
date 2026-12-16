@@ -6,11 +6,11 @@
 // failing the route.
 
 import { z } from 'zod';
-import { THEMES, type Theme } from '../theme/theme';
+import { THEMES } from '../theme/theme';
 import { parseKey } from './keys';
 import { ContextScope } from './schema';
 
-export { THEMES, type Theme };
+export { THEMES };
 
 export const DENSITIES = ['headline', 'prose', 'full'] as const;
 export type Density = (typeof DENSITIES)[number];
@@ -20,13 +20,13 @@ export const ORDERS = ['layer', 'component', 'file'] as const;
 export type Order = (typeof ORDERS)[number];
 
 /** Annotations every subject can show. They mark what is on screen and never filter it. */
-export const MARKS = ['health', 'diff', 'locked'] as const;
+export const MARKS = ['health', 'diff', 'pinned'] as const;
 export type Mark = (typeof MARKS)[number];
 
 export const MARK_LABEL: Record<Mark, string> = {
   health: 'Health',
   diff: 'Diff',
-  locked: 'Locked',
+  pinned: 'Pinned',
 };
 
 /** Graph overlays: what the atlas draws over its topology. They never move a node. */

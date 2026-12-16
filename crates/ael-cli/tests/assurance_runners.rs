@@ -163,7 +163,7 @@ fuzz_target!(|data: &[u8]| {
     for count in data { assert_eq!(counter::admits(*count), *count <= 7); }
 });
 "#);
-    cli(&repo, &["lock"], 0);
+    cli(&repo, &["pin"], 0);
     repo
 }
 
@@ -281,7 +281,7 @@ fn real_bounded_runners_and_a_surviving_fault() {
         "tests/cap.rs",
         "#[test]\nfn rejects_ninth() { assert!(counter::admits(7)); }\n",
     );
-    cli(&repo, &["lock"], 0);
+    cli(&repo, &["pin"], 0);
     write_plan(&repo, &checks[3..]);
     let weak = report(cli(
         &repo,

@@ -1,4 +1,4 @@
-//! Directory-fd contained `.ael/` specification, lockfile, and repo-local file operations.
+//! Directory-fd contained `.ael/` specification, pinfile, and repo-local file operations.
 //!
 //! Callers construct a [`SpecDir`] rooted at the repository directory and a validated [`SpecPath`]
 //! before calling [`SpecDir::write_k`] or [`SpecDir::delete_k`]. On Unix, every path component
@@ -9,7 +9,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 
-use ael_model::Lockfile;
+use ael_model::Pinfile;
 use anyhow::{Context, Result, ensure};
 use derive_more::Display;
 use serde::Serialize;
@@ -17,11 +17,24 @@ use serde_with::DeserializeFromStr;
 
 use crate::error::{EngineError, EngineResult};
 
-/// Repository-relative path to the structural lockfile.
-pub const LOCK_REL_PATH: &str = ".ael/ael.lock";
+/// Repository-relative path to the structural pinfile.
+pub const PINS_REL_PATH: &str = ".ael/ael.pins";
 
-/// Lockfile filename inside `.ael/`.
-pub(crate) const LOCK_FILENAME: &str = "ael.lock";
+/// Repository-relative path to the legacy 0.2.0 lockfile.
+pub const LEGACY_PINS_REL_PATH: &str = ".ael/ael.lock";
+
+/// Pinfile filename inside `.ael/`.
+pub(crate) const PINS_FILENAME: &str = "ael.pins";
+
+/// Legacy 0.2.0 lockfile filename inside `.ael/`.
+pub(crate) const LEGACY_PINS_FILENAME: &str = "ael.lock";
+
+/// `.ael/ael.lock` exists without `.ael/ael.pins`: the 0.2.0 lockfile has not been migrated.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "legacy `{LEGACY_PINS_REL_PATH}` found without `{PINS_REL_PATH}`; run `git mv {LEGACY_PINS_REL_PATH} {PINS_REL_PATH}` (the format is compatible; do not run `ael pin` before renaming)"
+)]
+pub(crate) struct UnmigratedLegacyLock;
 
 /// Validated `.ael/`-relative `.k` specification path guaranteed free of traversal,
 /// absolute roots, and `.gen`/`.git` components.
@@ -52,7 +65,7 @@ impl SpecPath {
         }
         if trimmed.ends_with('/') || trimmed.ends_with('\\') {
             return Err(EngineError::InvalidInput(format!(
-                "architect spec tools may only modify `.k` files under `.ael/`, got `{rel_path}`"
+                "spec tools may only modify `.k` files under `.ael/`, got `{rel_path}`"
             )));
         }
         let rel = Path::new(trimmed);
@@ -94,7 +107,7 @@ impl SpecPath {
         };
         if Path::new(file_name).extension().and_then(|e| e.to_str()) != Some("k") {
             return Err(EngineError::InvalidInput(format!(
-                "architect spec tools may only modify `.k` files under `.ael/`, got `{rel_path}`"
+                "spec tools may only modify `.k` files under `.ael/`, got `{rel_path}`"
             )));
         }
 
@@ -169,7 +182,7 @@ impl<'a> SpecDir<'a> {
         platform::delete_spec_file(self.repo_root, path.segments(), path.as_str())
     }
 
-    /// Read a controlled regular file directly under `.ael/` (e.g. `ael.lock`) using
+    /// Read a controlled regular file directly under `.ael/` (e.g. `ael.pins`) using
     /// dirfd-contained `O_DIRECTORY | O_NOFOLLOW` traversal.
     ///
     /// Returns `Ok(None)` if `.ael/` or `.ael/<filename>` does not exist, and errors if `.ael/` or
@@ -186,7 +199,7 @@ impl<'a> SpecDir<'a> {
         platform::read_spec_file(self.repo_root, filename)
     }
 
-    /// Atomically write `content` to a controlled file path under `.ael/` (e.g. `ael.lock`)
+    /// Atomically write `content` to a controlled file path under `.ael/` (e.g. `ael.pins`)
     /// while preventing symlink escapes.
     pub(crate) fn write_raw(
         &self,
@@ -197,31 +210,43 @@ impl<'a> SpecDir<'a> {
         platform::write_spec_file(self.repo_root, segments, rel_path, content)
     }
 
-    /// Read `.ael/ael.lock` if present, refusing symlinked `.ael/` or escaping lockfiles.
-    ///
-    /// # Errors
-    /// Returns an error if `.ael/` or `.ael/ael.lock` is a symlink or escapes `.ael/`, cannot be
-    /// read, or fails JSON deserialization.
-    pub fn read_lock(&self) -> Result<Option<Lockfile>> {
-        let Some(raw) = self.read_raw(LOCK_FILENAME)? else {
-            return Ok(None);
-        };
-        let lock: Lockfile =
-            serde_json::from_str(&raw).with_context(|| format!("parsing `{LOCK_REL_PATH}`"))?;
-        Ok(Some(lock))
+    /// True when `err` was returned by [`Self::read_pins`] because legacy `.ael/ael.lock`
+    /// exists without `.ael/ael.pins`.
+    #[must_use]
+    pub fn is_legacy_lock_error(err: &anyhow::Error) -> bool {
+        err.chain().any(|cause| cause.is::<UnmigratedLegacyLock>())
     }
 
-    /// Atomically write `.ael/ael.lock` inside `.ael/` using dirfd-contained symlink-safe I/O.
+    /// Read `.ael/ael.pins` if present, refusing symlinked `.ael/`, escaping pinfiles, or
+    /// unmigrated legacy `.ael/ael.lock` files.
+    ///
+    /// # Errors
+    /// Returns an error if `.ael/` or `.ael/ael.pins` is a symlink or escapes `.ael/`, if
+    /// `.ael/ael.lock` exists without `.ael/ael.pins`, if the pinfile cannot be read, or if it
+    /// fails JSON deserialization.
+    pub fn read_pins(&self) -> Result<Option<Pinfile>> {
+        let Some(raw) = self.read_raw(PINS_FILENAME)? else {
+            if self.read_raw(LEGACY_PINS_FILENAME)?.is_some() {
+                return Err(UnmigratedLegacyLock.into());
+            }
+            return Ok(None);
+        };
+        let pin: Pinfile =
+            serde_json::from_str(&raw).with_context(|| format!("parsing `{PINS_REL_PATH}`"))?;
+        Ok(Some(pin))
+    }
+
+    /// Atomically write `.ael/ael.pins` inside `.ael/` using dirfd-contained symlink-safe I/O.
     ///
     /// # Errors
     /// Returns an error if `.ael/` is missing/symlinked, serialization fails, or atomic write
     /// fails.
-    pub fn write_lock(&self, lock: &Lockfile) -> Result<PathBuf> {
-        let mut json = serde_json::to_string_pretty(lock).context("serializing `.ael/ael.lock`")?;
+    pub fn write_pins(&self, pin: &Pinfile) -> Result<PathBuf> {
+        let mut json = serde_json::to_string_pretty(pin).context("serializing `.ael/ael.pins`")?;
         json.push('\n');
-        let segments = [LOCK_FILENAME.to_string()];
-        self.write_raw(&segments, LOCK_FILENAME, &json)?;
-        Ok(self.repo_root.join(LOCK_REL_PATH))
+        let segments = [PINS_FILENAME.to_string()];
+        self.write_raw(&segments, PINS_FILENAME, &json)?;
+        Ok(self.repo_root.join(PINS_REL_PATH))
     }
 
     /// Resolve a repository-relative regular file path safely contained inside `repo_root`.
@@ -294,9 +319,13 @@ impl<'a> SpecDir<'a> {
     }
 }
 
-#[cfg(not(unix))]
-compile_error!("ael requires a Unix target for O_NOFOLLOW/dirfd containment");
+#[cfg(windows)]
+#[path = "windows.rs"]
+pub mod windows;
+#[cfg(windows)]
+use windows as platform;
 
+#[cfg(unix)]
 mod platform {
     use std::fs;
     use std::io::{Read as _, Write as _};
@@ -439,6 +468,25 @@ mod platform {
         Ok(Some(content))
     }
 
+    fn existing_regular_mode(parent: &OwnedFd, name: &str, rel_path: &str) -> Result<Option<Mode>> {
+        match statat(parent, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(st) => {
+                let ft = FileType::from_raw_mode(st.st_mode);
+                ensure!(
+                    ft != FileType::Symlink,
+                    "target escapes `.ael/` via symlink: `{rel_path}`"
+                );
+                ensure!(
+                    ft == FileType::RegularFile,
+                    "target `.ael/{rel_path}` is not a regular file"
+                );
+                Ok(Some(Mode::from_raw_mode(st.st_mode & 0o7777)))
+            }
+            Err(Errno::NOENT) => Ok(None),
+            Err(err) => Err(err).with_context(|| format!("stat `.ael/{rel_path}`")),
+        }
+    }
+
     pub fn write_spec_file(
         repo_root: &Path,
         segments: &[String],
@@ -450,24 +498,8 @@ mod platform {
             .context("rel_path must point to a `.k` file")?;
         let parent_fd = open_ael_parent_fd(repo_root, dir_segments, true, rel_path)?;
 
-        let mode = match statat(&parent_fd, file_name.as_str(), AtFlags::SYMLINK_NOFOLLOW) {
-            Ok(st) => {
-                let ft = FileType::from_raw_mode(st.st_mode);
-                ensure!(
-                    ft != FileType::Symlink,
-                    "target escapes `.ael/` via symlink: `{rel_path}`"
-                );
-                ensure!(
-                    ft == FileType::RegularFile,
-                    "target `.ael/{rel_path}` is not a regular file"
-                );
-                st.st_mode & 0o7777
-            }
-            Err(Errno::NOENT) => 0o644,
-            Err(err) => {
-                return Err(err).with_context(|| format!("stat `.ael/{rel_path}`"));
-            }
-        };
+        let mode = existing_regular_mode(&parent_fd, file_name, rel_path)?
+            .unwrap_or_else(|| Mode::from_raw_mode(0o644));
 
         let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let tmp_name = format!(".{file_name}.{}.{seq}.tmp", std::process::id());
@@ -487,7 +519,7 @@ mod platform {
             tmp_file
                 .sync_all()
                 .with_context(|| format!("syncing `.ael/{rel_path}`"))?;
-            fchmod(&tmp_file, Mode::from_raw_mode(mode))
+            fchmod(&tmp_file, mode)
                 .with_context(|| format!("setting permissions on `.ael/{rel_path}`"))?;
             drop(tmp_file);
             renameat(
@@ -512,24 +544,8 @@ mod platform {
             .context("rel_path must point to a `.k` file")?;
         let parent_fd = open_ael_parent_fd(repo_root, dir_segments, false, rel_path)?;
 
-        match statat(&parent_fd, file_name.as_str(), AtFlags::SYMLINK_NOFOLLOW) {
-            Ok(st) => {
-                let ft = FileType::from_raw_mode(st.st_mode);
-                ensure!(
-                    ft != FileType::Symlink,
-                    "target escapes `.ael/` via symlink: `{rel_path}`"
-                );
-                ensure!(
-                    ft == FileType::RegularFile,
-                    "target `.ael/{rel_path}` is not a regular file"
-                );
-            }
-            Err(Errno::NOENT) => {
-                bail!("spec file `.ael/{rel_path}` does not exist");
-            }
-            Err(err) => {
-                return Err(err).with_context(|| format!("stat `.ael/{rel_path}`"));
-            }
+        if existing_regular_mode(&parent_fd, file_name, rel_path)?.is_none() {
+            bail!("spec file `.ael/{rel_path}` does not exist");
         }
 
         unlinkat(&parent_fd, file_name.as_str(), AtFlags::empty())

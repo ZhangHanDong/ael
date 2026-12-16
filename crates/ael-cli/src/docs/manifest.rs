@@ -16,8 +16,8 @@ pub(super) fn render() -> String {
 
 - `[package]`: KCL package metadata. `ael init` infers `name` from `Cargo.toml`, `package.json`, `go.mod`, `pyproject.toml`, or the directory name.
 - `[dependencies]`: Generated ontology in `.ael/.gen/` (gitignored; materialized by `ael init` and `ael check`).
-- `[ael] packs`: Optional packs. `"security"` enables `import packs.security as security` and `security.Bind(...)`. An unknown pack name fails compilation, and the error lists the packs that exist.
-- `[ael] ignore`: Repo-relative globs excluded from production ownership (`bind/unowned-file`) and drift indexing.
+- `[ael] packs`: Optional packs. `"security"` enables `import packs.security as security` and `security.Label(...)`. An unknown pack name fails compilation, and the error lists the packs that exist.
+- `[ael] ignore`: Repo-relative globs skip production ownership checks (`bind/unowned-file`) and drift indexing. Matching test files stay indexed for `impl.Bind.verified_by`. Excluded directories below are never indexed.
 
 ## Ignored by default
 
@@ -27,7 +27,7 @@ These globs are left out of production ownership but stay indexed repo-wide for 
 
 ## Globs & barrel files
 
-- Paths are repo-relative with `/` separators and no leading `./` or `/`.
+- `ignore` and `owns` globs use repo-relative paths with `/` separators, even on Windows. Omit leading `./` or `/`.
 - `*` matches within one path segment (`src/*.rs` is non-recursive); `**` matches any depth. An `owns` glob matching zero files fails `bind/broken-anchor`.
 - Put vendored, fixture, or generated directories in `[ael] ignore`. `ael init` adds each of these directories wherever it appears: {auto_ignores}. It also adds TypeScript `.d.ts` files and Vite, Vitest and ESLint config files. Keep pure re-export barrels (`src/lib.rs`, `mod.rs`, `index.ts`, `__init__.py`) and C umbrella headers owned when possible. Ignored pure barrels and headers still route imports for verification. See `ael doc languages` for language-specific routing.
 "#

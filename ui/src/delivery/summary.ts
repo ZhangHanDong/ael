@@ -14,6 +14,7 @@ export function outstanding(report: AssuranceReport, review: Assessment, { phras
     [c.conflicting_scopes, t('检查结果矛盾的场景', 'Cases with conflicting results')],
     [c.refuted_scopes, t('发现反例的场景', 'Cases with counterexamples')],
     [c.critical_gaps, t('关键缺口', 'Critical gaps')],
+    [report.claims.reduce((n, item) => n + (item.declared_gaps?.length ?? 0), 0), t('已注明的未覆盖项', 'Declared limits')],
     [c.undeclared_claims, t('未定义验证场景的要求', 'Requirements without cases')],
     [c.stale_records, t('已过期的记录', 'Outdated records')],
     [q.challenged, t('有争议前提的要求', 'Requirements with disputed assumptions')],
@@ -63,6 +64,7 @@ export function summaryText(
       ...review.taskClaims.flatMap((c) => [
         '',
         `${state[c.status]} · ${example ? c.claim : c.statement}`,
+        ...(c.declared_gaps ?? []).map((gap) => `  ${t('尚未覆盖', 'Not covered')} · ${gap}`),
         ...c.obligations.map((o) => {
           const entry = exampleCase(example, c.claim, o.id, words);
           const result = entry && o.status === 'verified_within_scope' ? ` ${entry.result}` : '';
@@ -81,7 +83,11 @@ export function summaryText(
             'First five open requirements by priority (see the report for all)',
           )
         : t('全项目待处理', 'Open across the project'),
-      ...gaps.slice(0, 5).map((c) => `${state[c.status]} · ${c.statement}`),
+      ...gaps.slice(0, 5).map((c) =>
+        c.status === 'verified_within_scope' && c.declared_gaps?.length
+          ? `${t('尚未覆盖', 'Not covered')} · ${c.declared_gaps.join(' ')}`
+          : `${state[c.status]} · ${c.statement}`,
+      ),
     );
   return `${lines.join('\n')}\n`;
 }

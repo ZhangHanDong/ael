@@ -72,7 +72,7 @@ impl.Bind(ref.requirement("limit")) {
             repo,
             outside: tempfile::tempdir().unwrap(),
         };
-        s.call(&["lock"], 0);
+        s.call(&["pin"], 0);
         s.plan(json!([Self::case(), Self::lint()]));
         s
     }
@@ -186,7 +186,7 @@ impl.Bind(ref.component("consumer")) { owns = [impl.glob("consumer/src/**")] }
             .unwrap()
             .success()
     );
-    project.call(&["lock"], 0);
+    project.call(&["pin"], 0);
     let mut lint = Project::lint();
     lint["runner"]["package"] = json!("consumer");
     project.plan(json!([Project::case(), lint]));
@@ -281,7 +281,7 @@ fn invalid_bindings_or_readonly_conflicts_stop_before_execution() {
     project.plan(json!([case, case]));
     project.call(&args, 2);
     project.plan(json!([Project::case()]));
-    project.repo.commit("Lock the fixture");
+    project.repo.commit("Pin the fixture");
     project.repo.spec("extra.k", "# Not reviewed\n");
     project.call(&args, 3);
     assert!(!project.repo.path("results").exists());
@@ -343,7 +343,7 @@ fn rejects_ninth() {
             r#"scopes = ["saturated", "also_saturated", "different_input", "separate"]"#,
         ),
     );
-    project.call(&["lock"], 0);
+    project.call(&["pin"], 0);
     let mut cases = Vec::new();
     for scope in ["saturated", "also_saturated", "different_input", "separate"] {
         let mut case = Project::case();

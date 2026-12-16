@@ -57,11 +57,11 @@ This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://githu
 
 AEL is versioned alongside the code itself, living under `.ael/`. You can think of it as a typed [KCL](https://kcl-lang.io) overlay where components, boundaries, invariants, and design decisions bind directly to code via file globs, AST symbols, `@ael-label` sections, and test verifiers.
 
-- **Clear system understanding:** Inspect how a codebase is put together—its system map, forbidden boundaries, health checks, and `.ael/` specs—side by side in a live, source-bound Workbench (`ael serve`), or read decision history (`ael history`) and structured contract diffs (`ael diff`).
-- **Automatic drift checks:** `ael check` verifies the spec directly against syntax trees with zero LLM calls. Whenever an edit breaks a boundary, changes a locked signature, drops an anchor, or touches a bound test, the check fails and tells you what broke and why—without letting an agent quietly edit `.ael/` to make the error go away.
+- **Explore the system.** Open the Workbench (`ael serve`) to see the system map, forbidden dependencies, health checks, and spec side by side. Read decision history with `ael history` and review contract changes with `ael diff`.
+- **Check for drift.** `ael check` compares the spec with syntax trees using zero LLM calls. It reports broken boundaries, changed signatures, missing anchors, and changes to bound tests.
+- **Before an edit**, `ael contract <file>` shows your agent the rules and decisions that apply to that file.
+- **Draft a spec with your agent.** `ael setup` installs guidance for drafting, revising, and working within a specification.
 - **Evidence and coverage.** Declare the properties and scenarios each verifier must check. `ael check assurance --evidence run.json` reports supported cases, gaps, counterexamples and stale results against the current source tree. [Declare obligations](handbook/authoring.md#evidence-and-coverage) and [collect or replay evidence](handbook/assurance.md).
-- **Per-file rules for coding agents:** Before editing, `ael contract <file>` prints the rules and prior decisions for that file, addressing the core problem with prose Markdown docs: drift, verbosity, and the fact that prose cannot fail a build.
-- **Drafted with your agent, not by hand:** `ael setup` installs three skills that guide your coding agent through drafting a specification, revising it, and working within its boundaries.
 
 Run `mise run assurance` on a reviewed checkout to compare AEL's plan with the [checklist](scripts/assurance/expectations.json) and [source commitments](scripts/assurance/intents.json), collect evidence and replay the declared scopes. Open **Intent coverage** in the Workbench to see the 29 critical obligations and their 54 required checks. **Verification quality** and **Independent approval** show what a report establishes and what still needs review.
 
@@ -98,9 +98,9 @@ Use `ael assurance intent --plan scripts/assurance/plan.json --intents scripts/a
    ael setup
    ```
 
-   `ael setup` scans your repository, initializes `.ael/kcl.mod`, installs the agent skills, summarizes what it found, and prints a ready-to-paste prompt for your coding agent. To run `ael check` automatically, install hooks separately with `ael hook install claude-code` or `ael hook install git-pre-commit`.
+   `ael setup` scans your repository, initializes `.ael/kcl.mod`, installs the agent skills, summarizes what it found, and prints a ready-to-paste prompt for your coding agent. To run `ael check` automatically, install hooks separately with `ael hook install claude-code` or `ael hook install git-pre-commit`. For Pi, run `ael hook install pi` in the project or `ael hook install pi --global` for all sessions (available from source and in the upcoming rc.2). Pi is opt-in and excluded from `ael hook install all`.
 
-2. **Hand the prompt to your coding agent.** Your agent drafts `.ael/` from the codebase, reconciles it against live imports and Git history (`ael reconcile`), and checks it (`ael check`).
+2. **Hand the prompt to your coding agent.** Your agent drafts `.ael/` from the codebase, reconciles it against live imports and Git history (`ael vet`), and checks it (`ael check`).
 
 3. **Open the Workbench** to inspect the system map, forbidden boundaries, and `.ael/` specs side by side, review what was drafted, and commit `.ael/`:
 
@@ -108,20 +108,36 @@ Use `ael assurance intent --plan scripts/assurance/plan.json --intents scripts/a
    ael serve
    ```
 
-> Hooks invoke `ael` from `PATH`, so install it globally rather than running through `npx`.
+> Hooks invoke `ael` from `PATH`. On **Windows**, download `ael-x86_64-pc-windows-msvc.zip` from [GitHub Releases](https://github.com/0xff-ai/ael/releases).
+>
+> [npm distribution is paused](https://github.com/0xff-ai/ael/discussions/113) pending appeal of GHSA-mjm7-prwf-rx4m. Get `v0.3.0-rc.1` from GitHub Releases or run `curl -fsSL https://ael.sh | AEL_VERSION=v0.3.0-rc.1 sh`. Use the same methods for `v0.3.0-rc.2` once published.
 
 ### Agent skills
 
-Run `ael skill list` anywhere. Use `ael skill show init` for the first meaningful specification, `ael skill show edit` to revise or review one, and `ael skill show code` to implement changes under existing contracts. Each command prints the complete workflow shipped with your CLI.
+Start with `ael setup`. If your CLI predates the `ael skill` command, setup installs the bundled skill automatically. Run `ael doc` for your installed version.
 
-`ael skill install` refreshes all three skills under `.agents/skills/` and also under `.claude/skills/` when the project has `CLAUDE.md` or `.claude/`. Use `--all` for both. Setup accepts `--skills auto|all|none` and defaults to `auto`. Hooks are managed separately.
+On builds with skill management, run `ael skill list` anywhere. Use `ael skill show understand` to explore a repository, `ael skill show init` for the first meaningful specification, `ael skill show edit` to revise or review one, and `ael skill show code` to implement changes under existing contracts. Each command prints the complete workflow shipped with your CLI.
 
-Preview with `ael skill install --dry-run` or `ael skill uninstall --dry-run`. Installation retires an unchanged legacy `ael` skill only after all three replacements are in place. Uninstall removes unchanged AEL-managed project copies from both directories. Edited and externally managed files stay in place. Run `ael doctor` to find conflicts or a legacy global Claude skill that needs manual review.
+`ael skill install` refreshes all four skills under `.agents/skills/` and also under `.claude/skills/` when the project has `CLAUDE.md` or `.claude/`. Use `--all` for both. Interactive `ael setup` prompts for skill targets; pass `--skills auto|all|none` to skip the prompt (`--non-interactive` defaults to `auto`). Hooks are managed separately.
+
+Review changes with `ael skill install --dry-run` or `ael skill uninstall --dry-run`. Installation retires an unchanged legacy `ael` skill only after all four replacements are in place. Uninstall removes only unchanged AEL-managed project copies. Edited and externally managed files stay in place. Run `ael doctor` to find conflicts or a legacy global Claude skill that needs manual review.
 
 <details>
 <summary>Upstream distribution and manual setup</summary>
 
 The npm package `@0xff-ai/ael` and the installer at [ael.sh](https://ael.sh) follow upstream releases. Build this fork for the features described above. The fork's CLI embeds its [three agent skills](skills/).
+
+**Container** (Linux amd64 and arm64, starting with the upcoming RC): `docker run --rm ghcr.io/0xff-ai/ael:next --version`. Stable releases use `latest`. Mount only trusted repositories. The image disables the daemon and accepts Git repositories owned by any user.
+
+**Externally managed agent skills:** `npx skills add 0xff-ai/ael`
+
+**From source** (requires Rust 1.95+ and [Bun](https://bun.sh) for the embedded Workbench UI):
+
+```sh
+git clone https://github.com/0xff-ai/ael.git && cd ael
+bun install --cwd ui && bun run --cwd ui build
+cargo install --path crates/ael-cli
+```
 
 **Manual setup:** run `ael doc onboarding` for the manual workflow and `ael doc authoring` for risk tiers and entity sizing.
 
@@ -175,19 +191,17 @@ int aeProcessEvents(void) {
 }
 ```
 
-`ael check` fails immediately, naming the violated boundary, the decision behind it, and the already-rejected alternative:
+`ael check` names the violated boundary, explains the decision behind it, and suggests a fix.
 
 ```console
 $ ael check
-ael check: 3 entities | 0 active changes | 1 errors, 0 warnings
-coverage:  3/3 public C symbols covered by component ownership or explicit anchors (100%)
-  [ERROR] arch/forbidden-dep: `src/ae.c` (component.event_loop) imports `connection.h` (component.networking), which is forbidden by `component.event_loop` [per: decision.threaded_io_not_execution] (src/ae.c:1)
-    decision decision.threaded_io_not_execution: Use optional I/O threads only for socket reads, parsing, and reply writes behind main-loop barriers.
-      rationale: Socket syscalls dominate CPU at high connection counts; keeping command execution on the main loop preserves lock-free atomicity.
-      rejected_alternatives: per_thread_event_loops: Separate loops per thread would require cross-thread command handoff and locks on the client list.
-    fix_in_code: Eliminate the direct `uses`, `calls`, `reads`, `writes`, or source import into the forbidden component, routing through an allowed intermediary if needed.
-    escalate_hint: Escalate if the dependency is structurally required and a `forbids` edge or `Change` waiver must be revised. Do not re-propose already-rejected alternatives: per_thread_event_loops.
-    doc: ael doc arch/forbidden-dep
+ael check: 3 entities | 0 active changes | 1 error, 0 warnings
+coverage:  3/3 public C symbols covered by component ownership or explicit anchors
+[ERROR] arch/forbidden-dep  src/ae.c:1: `src/ae.c` (component.event_loop) imports `connection.h` (component.networking), which is forbidden by `component.event_loop` [per: decision.threaded_io_not_execution]
+  fix: Eliminate the direct `uses`, `calls`, `reads`, `writes`, or source import into the forbidden component, routing through an allowed intermediary if needed.
+  ask: Escalate if the dependency is structurally required and a `forbids` edge or `Change` waiver must be revised.
+why: decision.threaded_io_not_execution — Use optional I/O threads only for socket reads, parsing, and reply writes behind main-loop barriers. Socket syscalls dominate CPU at high connection counts; keeping command execution on the main loop preserves lock-free atomicity.
+Explain a rule with ael doc <rule>.
 $ echo $?
 1
 ```
@@ -201,15 +215,15 @@ $ ael contract src/ae.c
 
 owner `component.event_loop` (`src/ae*`) | source | boundaries enforced
 
-## Must not import
-- `component.networking` — declared by `component.event_loop` (per decision.threaded_io_not_execution)
+## This file
+No file-local bindings.
 
-## Verify after editing
-No verifier covers this file or its component.
+## Its component
+- Must not import `component.networking` (per decision.threaded_io_not_execution)
 
-Decision: `decision.threaded_io_not_execution` (via `component.event_loop`)
+**Decisions** `decision.threaded_io_not_execution`. See `ael history <id>`.
 
-History: `ael history component.event_loop`
+Expand an ID with `ael inspect <id>`. Run bound tests separately, then `ael check`.
 ```
 
 </details>
@@ -222,7 +236,7 @@ The day-to-day loop is three commands:
 
 1. **Orient before editing:** `ael contract <file>` prints the component owner, forbidden imports, governing decisions, and verifiers for that file.
 2. **Verify after editing:** `ael check` validates `.ael/` and compares it against your source ASTs deterministically.
-3. **Lock and review changes:** `ael lock` updates `.ael/ael.lock` when locked signatures or bound tests intentionally change; CI reports the differences for code owners to review.
+3. **Pin and review changes:** `ael pin` updates `.ael/ael.pins` when pinned signatures or bound tests intentionally change; CI reports the differences for code owners to review.
 
 ### Spec layers
 
@@ -260,9 +274,9 @@ See `ael doc overview` for `.ael/` directory layout and multi-file subsystem spl
 
 ## Trust model
 
-Once `.ael/` is committed, it is read-only. Editing `.ael/` makes `ael check` exit `3` until explicitly accepted (via `[y/N]`, `ael check --yes`, or `git -c ael.architect=true commit`). Bound tests are protected the same way: changing one fails until `ael lock` rewrites `.ael/ael.lock`, which itself requires spec acceptance.
+Once `.ael/` is committed, it is read-only. Editing `.ael/` makes `ael check` exit `3` until explicitly accepted (via `[y/N]`, `ael check --allow-spec-edit`, or `git -c ael.allowSpecEdit=true commit`). Bound tests are protected the same way: changing one fails until `ael pin` rewrites `.ael/ael.pins`, which itself requires spec acceptance.
 
-Local acceptance is self-declared—an agent with shell access can pass `--yes`. Real enforcement happens in review: run `ael check --yes --strict` in CI against the target branch's merge base, and protect `.ael/` and `.github/` with `CODEOWNERS`. Run `ael doc workflow` for the CI setup.
+Local acceptance is self-declared. An agent with shell access can pass `--allow-spec-edit`. Real enforcement happens in review: run `ael check --allow-spec-edit --strict` in CI against the target branch's merge base, and protect `.ael/` and `.github/` with `CODEOWNERS`. Run `ael doc workflow` for the CI setup.
 
 ## Scope and limits
 
@@ -270,21 +284,21 @@ Local acceptance is self-declared—an agent with shell access can pass `--yes`.
 
 - **Execution is opt-in.** `ael check` resolves and hashes bound verifiers. `ael assurance audit` finds missing selections and mismatches with reviewed intent. `ael assurance collect` executes a reviewed local plan. `ael assurance verify` replays saved results. `ael assurance gate` requires complete coverage, an approved plan and two signatures.
 - **Does not prove prose.** `statement`, `pre`, and `post` are reviewed by people and agents, not formally proved.
-- **Locks signatures, not bodies.** Editing a locked function's body passes unless covered by `@ael-label` or a bound test.
+- **AEL pins function signatures.** Editing the body alone passes unless covered by `@ael-label` or a bound test.
 - **Static imports only.** Dependencies passed dynamically at runtime are not seen.
 - **Evidence has a scope.** A resolved verifier alone earns no behavioral coverage. AEL checks imported records against reviewed obligations and the current revision. Your CI must authenticate the producers, reviewers and artifacts.
 
 ## Language support
 
-Architecture modeling (`.ael/`), file-level bindings (`impl.file`, `impl.glob`), `@ael-label` sections, and Git churn/co-change work in **any language**. Built-in language support adds static import boundaries, symbol resolution, and signature locking:
+Architecture modeling (`.ael/`), file-level bindings (`impl.file`, `impl.glob`), `@ael-label` sections, and Git churn/co-change work in **any language**. Built-in language support adds static import boundaries, symbol resolution, and signature pinning:
 
-| Language | Enforcement maturity |
-| --- | --- |
-| **Rust** | Battle-tested |
-| **TypeScript / JavaScript** | Battle-tested (ESM/TS) |
-| **C** | Usable (with header caveats) |
-| **Python** | Experimental |
-| **Go** | Experimental |
+| Language | Coverage | Notes |
+| --- | --- | --- |
+| **Rust** | Symbols, signatures, static imports | Macro-generated items may need file anchors |
+| **TypeScript / JavaScript** | Symbols, signatures, static imports | ESM and workspace resolution |
+| **C** | Symbols, signatures, static imports | Header and macro limitations |
+| **Python** | Symbols, signatures, static imports | Experimental, enabled by default |
+| **Go** | Symbols, signatures, static imports | Experimental, enabled by default |
 
 Run `ael doc languages` for per-language import resolution and anchor rules.
 

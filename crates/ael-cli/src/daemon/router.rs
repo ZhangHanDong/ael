@@ -11,7 +11,7 @@ use ael_engine::contract::ItemErrorCode;
 use ael_engine::schema::RenderedDiff;
 use ael_engine::{
     CheckOptions, DEFAULT_HISTORY_COMMIT_LIMIT, DiffTarget, EditContractItem, Engine, EngineConfig,
-    EngineError, GitRev, ShowQuery,
+    EngineError, GitRev, ShowQuery, VetOptions,
 };
 use ael_model::ResolveEntityError;
 use axum::body::Body;
@@ -27,9 +27,9 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
 use super::protocol::{
-    ApiErrorEnvelope, CliAnchorScanRequest, CliCheckRequest, CliContextRequest,
-    CliContractsRequest, CliDiffRequest, CliHistoryRequest, CliLockRequest, CliMapRequest,
-    CliReconcileRequest, CliRpc, CliScanJsonlRequest, CliScanRequest, CliShowRequest, DaemonInfo,
+    ApiErrorEnvelope, CliAnchorScanRequest, CliContextRequest, CliContractsRequest, CliDiffRequest,
+    CliHistoryRequest, CliMapRequest, CliPinRequest, CliRpc, CliScanJsonlRequest, CliScanRequest,
+    CliShowRequest, DaemonInfo,
 };
 
 type EngineSlot = Arc<Mutex<Option<Engine>>>;
@@ -175,8 +175,8 @@ pub(crate) fn build_uds_router(state: Arc<DaemonState>) -> Router {
     Router::new()
         .route("/_daemon/health", get(daemon_health))
         .route("/_daemon/shutdown", post(daemon_shutdown))
-        .route(CliCheckRequest::PATH, post(cli_rpc::<CliCheckRequest>))
-        .route(CliLockRequest::PATH, post(cli_rpc_unit::<CliLockRequest>))
+        .route(CheckOptions::PATH, post(cli_rpc::<CheckOptions>))
+        .route(CliPinRequest::PATH, post(cli_rpc_unit::<CliPinRequest>))
         .route(CliDiffRequest::PATH, post(cli_rpc::<CliDiffRequest>))
         .route(CliShowRequest::PATH, post(cli_rpc::<CliShowRequest>))
         .route(CliMapRequest::PATH, post(cli_rpc_unit::<CliMapRequest>))
@@ -186,10 +186,7 @@ pub(crate) fn build_uds_router(state: Arc<DaemonState>) -> Router {
         )
         .route(CliContextRequest::PATH, post(cli_rpc::<CliContextRequest>))
         .route(CliHistoryRequest::PATH, post(cli_rpc::<CliHistoryRequest>))
-        .route(
-            CliReconcileRequest::PATH,
-            post(cli_rpc::<CliReconcileRequest>),
-        )
+        .route(VetOptions::PATH, post(cli_rpc::<VetOptions>))
         .route(CliScanRequest::PATH, post(cli_rpc::<CliScanRequest>))
         .route(
             CliScanJsonlRequest::PATH,
@@ -546,6 +543,7 @@ async fn context_response(
         markdown,
     } = query;
     let request = CliContextRequest {
+        compact: false,
         targets,
         snippets,
         scope,
@@ -1042,7 +1040,9 @@ impl ApiRejection {
                 StatusCode::CONFLICT
             }
             EngineError::InvalidRepoRoot { .. }
-            | EngineError::MissingCorpus
+            | EngineError::MissingSpec
+            | EngineError::EmptySpec
+            | EngineError::UninitializedSpecDir
             | EngineError::Compile(_)
             | EngineError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -1399,7 +1399,7 @@ mod tests {
         assert_eq!(rendered["envelope"]["roots"][0]["id"], "fixture");
         let markdown = rendered["markdown"].as_str().unwrap();
         assert!(
-            markdown.starts_with("# Context: component.fixture"),
+            markdown.starts_with("# Component `component.fixture`"),
             "{markdown}"
         );
     }
@@ -1500,15 +1500,7 @@ mod tests {
                 match i % 4 {
                     0 => {
                         let resp: Value = c
-                            .post_json_rpc(
-                                "/_cli/check",
-                                &CliCheckRequest {
-                                    strict: Default::default(),
-                                    base: None,
-                                    yes: false,
-                                    only_new: false,
-                                },
-                            )
+                            .post_json_rpc("/_cli/check", &CheckOptions::default())
                             .await
                             .unwrap();
                         assert_eq!(resp["status"], "evaluated");

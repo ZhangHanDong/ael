@@ -17,8 +17,8 @@ use crate::model::{
 };
 use crate::paths::{dir_of, normalize_rel_path, normalize_repo_path};
 use crate::query::{
-    DeclSpec, SpanBuilder, compile_query, extract_comment_labels_from_tree, has_child_text,
-    node_header_before, parse_tree, path_is_test_or_bench, path_module_parts, strip_quotes,
+    DeclSpec, SpanBuilder, compile_query, has_child_text, node_header_before, parse_tree,
+    path_is_test_or_bench, path_module_parts, strip_quotes,
 };
 
 const SYMBOLS_SCM: &str = include_str!("../../queries/typescript/symbols.scm");
@@ -35,20 +35,13 @@ impl TypeScriptLang {
         source: &str,
         include_labels: bool,
     ) -> (Vec<SymbolSpan>, Vec<LabelSpan>, TypeScriptModule) {
-        let lang = Self;
         let path = Path::new(file);
-        let Some(tree) = parse_tree(&lang.ts_language(path), source) else {
-            return (Vec::new(), Vec::new(), TypeScriptModule::default());
-        };
-        let symbols = lang.extract_symbols_from_tree(path, source, &tree);
-        let root = tree.root_node();
-        let labels = if include_labels {
-            extract_comment_labels_from_tree(root, path, source, lang.comment_node_kinds())
-        } else {
-            Vec::new()
-        };
-        let module = TypeScriptModule::extract(root, file, source.as_bytes());
-        (symbols, labels, module)
+        super::extract_indexed(&Self, path, source, include_labels, |tree| {
+            (
+                Self.extract_symbols_from_tree(path, source, tree),
+                TypeScriptModule::extract(tree.root_node(), file, source.as_bytes()),
+            )
+        })
     }
 
     fn query_for(&self, path: &Path) -> &'static Query {
@@ -83,6 +76,7 @@ impl LanguageSpec for TypeScriptLang {
     fn extract_symbols_from_tree(&self, path: &Path, source: &str, tree: &Tree) -> Vec<SymbolSpan> {
         let mut out = SpanBuilder::new(path, ts_module(path), source);
 
+        let mut functions = BTreeSet::new();
         let path_is_test = ts_path_is_test(path);
         let query = self.query_for(path);
         let src = source.as_bytes();
@@ -122,12 +116,12 @@ impl LanguageSpec for TypeScriptLang {
             };
 
             if tag == "method" {
-                extract_ts_method(node, name_node, path_is_test, &mut out);
+                extract_ts_method(node, name_node, &mut out);
                 continue;
             }
 
             if tag == "field" {
-                extract_ts_field(node, name_node, path_is_test, &mut out);
+                extract_ts_field(node, name_node, &mut out);
                 continue;
             }
 
@@ -156,6 +150,11 @@ impl LanguageSpec for TypeScriptLang {
                         ts_statement_is_type_only(node, src)
                     };
                     let bindings = ts_bindings(node, src);
+                    let named_imports = if tag == "import" {
+                        ts_named_imports(node, src)
+                    } else {
+                        Vec::new()
+                    };
                     let type_only_names = match &bindings {
                         Some(TypeScriptBindings::Import(names)) if !type_only => {
                             let values = ts_import_names(node, src, true);
@@ -176,6 +175,7 @@ impl LanguageSpec for TypeScriptLang {
                             raw: spec,
                             normalized,
                             bindings,
+                            named_imports,
                             type_only_names,
                             type_only,
                         }
@@ -195,7 +195,7 @@ impl LanguageSpec for TypeScriptLang {
             };
 
             if tag == "var_decl" {
-                extract_ts_var_decl(node, exported, path_is_test, &mut out);
+                extract_ts_var_decl(node, exported, &mut functions, &mut out);
                 continue;
             }
 
@@ -203,28 +203,22 @@ impl LanguageSpec for TypeScriptLang {
                 continue;
             };
 
-            let (kind, body, is_test) = match tag {
-                "function" => (
-                    DeclKind::Function,
-                    node.child_by_field_name("body"),
-                    path_is_test || name.starts_with("test_"),
-                ),
-                "class" => (DeclKind::Class, node.child_by_field_name("body"), false),
-                "interface" => (DeclKind::Interface, node.child_by_field_name("body"), false),
-                "type_alias" => (
-                    DeclKind::TypeAlias,
-                    node.child_by_field_name("value"),
-                    false,
-                ),
-                "enum" => (DeclKind::Enum, node.child_by_field_name("body"), false),
+            let (kind, body) = match tag {
+                "function" => (DeclKind::Function, node.child_by_field_name("body")),
+                "class" => (DeclKind::Class, node.child_by_field_name("body")),
+                "interface" => (DeclKind::Interface, node.child_by_field_name("body")),
+                "type_alias" => (DeclKind::TypeAlias, node.child_by_field_name("value")),
+                "enum" => (DeclKind::Enum, node.child_by_field_name("body")),
                 _ => continue,
             };
 
+            if kind == DeclKind::Function {
+                functions.insert(name.to_owned());
+            }
             let sig = node_header_before(node, src, body);
             out.push_decl(
                 DeclSpec::new(node, kind, name)
                     .public(exported)
-                    .test(is_test)
                     .signature(sig),
             );
         }
@@ -257,6 +251,7 @@ pub(crate) fn resolve_request(ctx: &ImportResolveCtx<'_>, import: &ImportRef) ->
             bindings,
             type_only_names,
             type_only,
+            ..
         } => (
             raw,
             normalized,
@@ -426,6 +421,31 @@ fn ts_import_names<'a>(
         }
     }
     names
+}
+
+fn ts_named_imports(node: Node<'_>, src: &[u8]) -> Vec<String> {
+    let mut cursor = node.walk();
+    let Some(clause) = node
+        .named_children(&mut cursor)
+        .find(|child| child.kind() == "import_clause")
+    else {
+        return Vec::new();
+    };
+    let mut cursor = clause.walk();
+    let Some(named) = clause
+        .named_children(&mut cursor)
+        .find(|child| child.kind() == "named_imports")
+    else {
+        return Vec::new();
+    };
+    let mut cursor = named.walk();
+    named
+        .named_children(&mut cursor)
+        .filter_map(|specifier| {
+            let name = specifier.child_by_field_name("name")?;
+            ts_export_name(name, src).map(str::to_owned)
+        })
+        .collect()
 }
 
 fn ts_bindings(node: Node<'_>, src: &[u8]) -> Option<TypeScriptBindings> {
@@ -1335,18 +1355,20 @@ fn ts_module(path: &Path) -> String {
     parts.join("::")
 }
 
-fn ts_path_is_test(path: &Path) -> bool {
+#[must_use]
+pub fn ts_path_is_test(path: &Path) -> bool {
     if path_is_test_or_bench(path) {
         return true;
     }
     path.file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|name| {
-            name.ends_with(".test.ts")
-                || name.ends_with(".spec.ts")
-                || name.ends_with(".test.tsx")
-                || name.ends_with(".spec.tsx")
+        .and_then(|name| {
+            LanguageId::TypeScript
+                .extensions()
+                .iter()
+                .find_map(|ext| name.strip_suffix(ext)?.strip_suffix('.'))
         })
+        .is_some_and(|stem| stem.ends_with(".test") || stem.ends_with(".spec"))
 }
 
 fn ts_top_level_exported(node: Node<'_>) -> Option<bool> {
@@ -1364,7 +1386,7 @@ fn ts_top_level_exported(node: Node<'_>) -> Option<bool> {
 fn extract_ts_var_decl(
     node: Node<'_>,
     exported: bool,
-    path_is_test: bool,
+    functions: &mut BTreeSet<String>,
     out: &mut SpanBuilder<'_>,
 ) {
     let src = out.source();
@@ -1389,14 +1411,12 @@ fn extract_ts_var_decl(
             continue;
         };
         let val = child.child_by_field_name("value");
-        if let Some(val) =
-            val.filter(|v| matches!(v.kind(), "arrow_function" | "function_expression"))
-        {
-            let sig = node_header_before(child, src, val.child_by_field_name("body"));
+        if let Some(fn_val) = val.and_then(|v| ts_callable_initializer(v, src, functions)) {
+            functions.insert(name.to_owned());
+            let sig = node_header_before(child, src, fn_val.child_by_field_name("body"));
             out.push_decl(
                 DeclSpec::new(child, DeclKind::Function, name)
                     .public(exported)
-                    .test(path_is_test || name.starts_with("test_"))
                     .signature(sig),
             );
         } else {
@@ -1415,41 +1435,48 @@ fn extract_ts_var_decl(
     }
 }
 
-fn extract_ts_method(
+struct ClassMember<'a> {
+    class_name: &'a str,
+    name: &'a str,
+    public: bool,
+}
+
+fn class_member<'a>(
     member: Node<'_>,
     name_node: Option<Node<'_>>,
-    path_is_test: bool,
-    out: &mut SpanBuilder<'_>,
-) {
-    let src = out.source();
-    let Some(class_body) = member.parent().filter(|p| p.kind() == "class_body") else {
-        return;
-    };
-    let Some(class_node) = class_body
+    src: &'a [u8],
+) -> Option<ClassMember<'a>> {
+    let body = member.parent().filter(|p| p.kind() == "class_body")?;
+    let class = body
         .parent()
-        .filter(|p| matches!(p.kind(), "class_declaration" | "abstract_class_declaration"))
+        .filter(|p| matches!(p.kind(), "class_declaration" | "abstract_class_declaration"))?;
+    let exported = ts_top_level_exported(class)?;
+    let class_name = class.child_by_field_name("name")?.utf8_text(src).ok()?;
+    let name = name_node?.utf8_text(src).ok()?;
+    let private = name.starts_with('#')
+        || has_child_text(member, src, "accessibility_modifier", |t| {
+            matches!(t, "private" | "protected")
+        });
+    Some(ClassMember {
+        class_name,
+        name,
+        public: exported && !private,
+    })
+}
+
+fn extract_ts_method(member: Node<'_>, name_node: Option<Node<'_>>, out: &mut SpanBuilder<'_>) {
+    let src = out.source();
+    let Some(ClassMember {
+        class_name,
+        name: mname,
+        public,
+    }) = class_member(member, name_node, src)
     else {
-        return;
-    };
-    let Some(class_exported) = ts_top_level_exported(class_node) else {
-        return;
-    };
-    let Some(class_name) = class_node
-        .child_by_field_name("name")
-        .and_then(|n| n.utf8_text(src).ok())
-    else {
-        return;
-    };
-    let Some(mname) = name_node.and_then(|n| n.utf8_text(src).ok()) else {
         return;
     };
     if mname == "constructor" {
         return;
     }
-    let is_private = mname.starts_with('#')
-        || has_child_text(member, src, "accessibility_modifier", |t| {
-            matches!(t, "private" | "protected")
-        });
     let is_setter = has_ts_keyword_child(member, src, "set");
     let qualified = if is_setter {
         format!("{class_name}::set_{mname}")
@@ -1460,8 +1487,7 @@ fn extract_ts_method(
     out.push_decl(
         DeclSpec::new(member, DeclKind::Method, mname)
             .qualified(qualified)
-            .public(class_exported && !is_private)
-            .test(path_is_test || mname.starts_with("test_"))
+            .public(public)
             .signature(sig),
     );
 }
@@ -1472,42 +1498,18 @@ fn has_ts_keyword_child(node: Node<'_>, src: &[u8], kw: &str) -> bool {
         .any(|c| !c.is_named() && c.utf8_text(src) == Ok(kw))
 }
 
-fn extract_ts_field(
-    member: Node<'_>,
-    name_node: Option<Node<'_>>,
-    path_is_test: bool,
-    out: &mut SpanBuilder<'_>,
-) {
+fn extract_ts_field(member: Node<'_>, name_node: Option<Node<'_>>, out: &mut SpanBuilder<'_>) {
     let src = out.source();
-    let Some(class_body) = member.parent().filter(|p| p.kind() == "class_body") else {
-        return;
-    };
-    let Some(class_node) = class_body
-        .parent()
-        .filter(|p| matches!(p.kind(), "class_declaration" | "abstract_class_declaration"))
+    let Some(ClassMember {
+        class_name,
+        name: fname,
+        public,
+    }) = class_member(member, name_node, src)
     else {
         return;
     };
-    let Some(class_exported) = ts_top_level_exported(class_node) else {
-        return;
-    };
-    let Some(class_name) = class_node
-        .child_by_field_name("name")
-        .and_then(|n| n.utf8_text(src).ok())
-    else {
-        return;
-    };
-    let Some(fname) = name_node.and_then(|n| n.utf8_text(src).ok()) else {
-        return;
-    };
-    let is_private = fname.starts_with('#')
-        || has_child_text(member, src, "accessibility_modifier", |t| {
-            matches!(t, "private" | "protected")
-        });
     let val = member.child_by_field_name("value");
-    let (kind, body) = if let Some(fn_val) =
-        val.filter(|v| matches!(v.kind(), "arrow_function" | "function_expression"))
-    {
+    let (kind, body) = if let Some(fn_val) = val.and_then(|v| ts_fn_value_node(v, src)) {
         (DeclKind::Method, fn_val.child_by_field_name("body"))
     } else {
         (DeclKind::Static, None)
@@ -1516,10 +1518,155 @@ fn extract_ts_field(
     out.push_decl(
         DeclSpec::new(member, kind, fname)
             .qualified(format!("{class_name}::{fname}"))
-            .public(class_exported && !is_private)
-            .test(path_is_test && kind == DeclKind::Method && fname.starts_with("test_"))
+            .public(public)
             .signature(sig),
     );
+}
+
+fn is_ts_fn_expr(node: Node<'_>) -> bool {
+    matches!(
+        node.kind(),
+        "arrow_function" | "function_expression" | "generator_function"
+    )
+}
+
+// A bare wrapper taking one callable is a common higher-order function pattern.
+// Member calls such as items.map(callback) usually produce data instead.
+fn ts_callable_initializer<'tree>(
+    value: Node<'tree>,
+    src: &[u8],
+    functions: &BTreeSet<String>,
+) -> Option<Node<'tree>> {
+    let mut node = unwrap_transparent_ts_expr(value);
+    if let Some(body) = ts_effect_fn_expr(node, src) {
+        return Some(body);
+    }
+    while node.kind() == "call_expression"
+        && node.child_by_field_name("function")?.kind() == "identifier"
+    {
+        let args = node.child_by_field_name("arguments")?;
+        if args.named_child_count() != 1 {
+            return None;
+        }
+        node = unwrap_transparent_ts_expr(first_ts_child(args)?);
+    }
+    (is_ts_fn_expr(node)
+        || (node.kind() == "identifier" && functions.contains(node.utf8_text(src).ok()?)))
+    .then_some(node)
+}
+
+fn ts_fn_value_node<'tree>(val: Node<'tree>, src: &[u8]) -> Option<Node<'tree>> {
+    if is_ts_fn_expr(val) {
+        return Some(val);
+    }
+    ts_effect_fn_expr(val, src)
+}
+
+fn ts_effect_fn_expr<'tree>(node: Node<'tree>, src: &[u8]) -> Option<Node<'tree>> {
+    if node.kind() != "call_expression" {
+        return None;
+    }
+    let callee = node.child_by_field_name("function")?;
+    let curried = callee.kind() == "call_expression";
+    let member = if curried {
+        callee.child_by_field_name("function")?
+    } else {
+        callee
+    };
+    if member.kind() != "member_expression"
+        || member.child_by_field_name("object")?.utf8_text(src).ok()? != "Effect"
+    {
+        return None;
+    }
+    let property = member
+        .child_by_field_name("property")?
+        .utf8_text(src)
+        .ok()?;
+    if property != "fn" && (curried || property != "fnUntraced") {
+        return None;
+    }
+    // An inner call with a body already defines a function. The outer call invokes it.
+    if curried {
+        let config = first_ts_child(callee.child_by_field_name("arguments")?)?;
+        if is_ts_fn_expr(unwrap_transparent_ts_expr(config)) {
+            return None;
+        }
+    }
+    let args = node.child_by_field_name("arguments")?;
+    let mut cursor = args.walk();
+    let mut args = args.named_children(&mut cursor).filter(|n| !n.is_extra());
+    let first = unwrap_transparent_ts_expr(args.next()?);
+    // The { self } overload puts the body second. Later callbacks are pipeline steps.
+    let body = if curried && first.kind() == "object" {
+        unwrap_transparent_ts_expr(args.next()?)
+    } else {
+        first
+    };
+    is_ts_fn_expr(body).then_some(body)
+}
+
+fn ts_member_chain<'a>(mut node: Node<'_>, src: &'a [u8]) -> Option<Vec<&'a str>> {
+    let mut parts = Vec::new();
+    loop {
+        match node.kind() {
+            "identifier" => {
+                parts.push(node.utf8_text(src).ok()?);
+                parts.reverse();
+                return Some(parts);
+            }
+            "member_expression" => {
+                let prop = node.child_by_field_name("property")?;
+                if prop.kind() != "property_identifier" {
+                    return None;
+                }
+                parts.push(prop.utf8_text(src).ok()?);
+                node = node.child_by_field_name("object")?;
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn valid_ts_modifiers(modifiers: &[&str], allow_fails: bool) -> bool {
+    let (mut selection, mut scheduling, mut fails) = (false, false, false);
+    for modifier in modifiers {
+        match *modifier {
+            "only" | "skip" if !selection => selection = true,
+            "concurrent" | "sequential" if !scheduling => scheduling = true,
+            "fails" if allow_fails && !fails => fails = true,
+            _ => return false,
+        }
+    }
+    true
+}
+
+fn is_ts_test_callee(chain: &[&str]) -> bool {
+    let ["it" | "test", rest @ ..] = chain else {
+        return chain == ["Deno", "test"];
+    };
+    match rest {
+        ["effect" | "scoped" | "live" | "scopedLive", suffix @ ..] => {
+            matches!(suffix, [] | ["only" | "skip" | "fails" | "prop"])
+        }
+        ["prop"] => true,
+        _ => valid_ts_modifiers(rest, true),
+    }
+}
+
+fn is_ts_suite_callee(func: Node<'_>, src: &[u8]) -> bool {
+    if let Some(chain) = ts_member_chain(func, src) {
+        return match chain.as_slice() {
+            ["describe", rest @ ..] => valid_ts_modifiers(rest, false),
+            _ => false,
+        };
+    }
+    if func.kind() == "call_expression"
+        && let Some(inner_fn) = func.child_by_field_name("function")
+        && let Some(chain) = ts_member_chain(inner_fn, src)
+    {
+        return matches!(chain.as_slice(), ["layer"] | ["it" | "test", "layer"]);
+    }
+    false
 }
 
 fn extract_ts_test_call(
@@ -1529,14 +1676,13 @@ fn extract_ts_test_call(
     out: &mut SpanBuilder<'_>,
 ) {
     let src = out.source();
-    let Some(fn_text) = call_fn.and_then(|n| n.utf8_text(src).ok()) else {
+    let Some(fn_node) = call_fn else {
         return;
     };
-    let compact: String = fn_text.split_whitespace().collect();
-    if !matches!(
-        compact.as_str(),
-        "it" | "test" | "it.only" | "test.only" | "it.skip" | "test.skip" | "Deno.test"
-    ) {
+    let Some(chain) = ts_member_chain(fn_node, src) else {
+        return;
+    };
+    if !is_ts_test_callee(&chain) {
         return;
     }
     let Some(raw_title) = test_name.and_then(|n| n.utf8_text(src).ok()) else {
@@ -1548,41 +1694,32 @@ fn extract_ts_test_call(
         return;
     }
 
-    // Collect enclosing `describe("...")` blocks so nested suites get unique qualified test slugs.
-    let mut describes = Vec::new();
+    // Collect enclosing `describe("...")` and `@effect/vitest` `layer(...)("...")` blocks
+    // so nested suites get unique qualified test slugs.
+    let mut suites = Vec::new();
     let mut cur = call.parent();
     while let Some(anc) = cur {
         if anc.kind() == "call_expression"
-            && let Some(anc_fn) = anc
+            && anc
                 .child_by_field_name("function")
+                .is_some_and(|func| is_ts_suite_callee(func, src))
+            && let Some(args) = anc.child_by_field_name("arguments")
+            && let Some(first_str) = first_ts_child(args)
+                .filter(|n| n.kind() == "string")
                 .and_then(|n| n.utf8_text(src).ok())
         {
-            let anc_compact: String = anc_fn.split_whitespace().collect();
-            if matches!(
-                anc_compact.as_str(),
-                "describe" | "describe.only" | "describe.skip"
-            ) && let Some(args) = anc.child_by_field_name("arguments")
-            {
-                let mut w = args.walk();
-                if let Some(first_str) = args
-                    .named_children(&mut w)
-                    .find(|n| n.kind() == "string")
-                    .and_then(|n| n.utf8_text(src).ok())
-                {
-                    let slug = slugify_ts_test_name(strip_quotes(first_str));
-                    if !slug.is_empty() {
-                        describes.push(slug);
-                    }
-                }
+            let slug = slugify_ts_test_name(strip_quotes(first_str));
+            if !slug.is_empty() {
+                suites.push(slug);
             }
         }
         cur = anc.parent();
     }
-    describes.reverse();
-    let qualified = if describes.is_empty() {
+    suites.reverse();
+    let qualified = if suites.is_empty() {
         leaf.clone()
     } else {
-        format!("{}::{leaf}", describes.join("::"))
+        format!("{}::{leaf}", suites.join("::"))
     };
     out.push_decl(
         DeclSpec::new(call, DeclKind::Function, &leaf)

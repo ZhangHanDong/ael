@@ -30,12 +30,12 @@ impl.Bind(ref.component("demo")) { owns = [impl.glob("src/**")] }
             .env_remove("AEL_NO_DAEMON");
         cmd
     };
-    let lock = command(cli)
+    let pin = command(cli)
         .env("AEL_NO_DAEMON", "1")
-        .arg("lock")
+        .arg("pin")
         .output()
         .unwrap();
-    assert!(lock.status.success(), "{lock:?}");
+    assert!(pin.status.success(), "{pin:?}");
 
     // A concurrent launcher may accidentally pass an extra writer into a client.
     // Duplicate it deliberately so the regression does not depend on timing.

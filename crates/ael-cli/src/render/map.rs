@@ -1,38 +1,21 @@
-use crate::render::md_cell;
+use crate::render::{code_list, md_cell};
 use ael_engine::map::{CorpusStatus, MapComponent, MapReport, MapRule};
 use askama::Template;
-use itertools::Itertools as _;
 
 /// Render the map as Markdown. Its last lines tell an agent what to run next.
 #[must_use]
 pub fn map(report: &MapReport) -> String {
-    let mut markdown = MapTemplate {
+    super::render_with_newline(MapTemplate {
         map: report,
         rule_sections: [
             ("Constraints", &report.constraints),
-            ("Invariants", &report.invariants),
+            ("System invariants", &report.invariants),
         ],
-    }
-    .render()
-    .expect("system map template renders to a string");
-    markdown.push('\n');
-    markdown
+    })
 }
 
-fn owns_markdown(component: &MapComponent) -> String {
-    component
-        .owns
-        .iter()
-        .format_with(", ", |glob, f| f(&format_args!("`{}`", md_cell(glob))))
-        .to_string()
-}
-
-fn forbids_markdown(component: &MapComponent) -> String {
-    component
-        .forbids
-        .iter()
-        .format_with(", ", |target, f| f(&md_cell(target)))
-        .to_string()
+fn ownership(component: &MapComponent) -> String {
+    code_list(component.owns.iter().map(|glob| md_cell(glob)))
 }
 
 #[derive(Template)]
@@ -44,7 +27,7 @@ struct MapTemplate<'a> {
 
 #[cfg(test)]
 mod tests {
-    use ael_engine::map::MapLockStatus;
+    use ael_engine::map::MapPinStatus;
     use ael_model::Workspace;
     use ael_model::{Diagnostic, Entity, GlobRef, Graph, ImplBinding, Rule};
     use serde_json::{Value, json};
@@ -130,6 +113,7 @@ mod tests {
                 code: vec![],
                 verified_by: vec![],
                 obligations: vec![],
+                unverified: Vec::new(),
                 loc: None,
             });
             entities.push(component);
@@ -192,11 +176,11 @@ mod tests {
 
     #[test]
     fn map_keeps_child_forbids_and_constraints_in_both_formats() {
-        let map = MapReport::from_workspace(&hono_workspace(), MapLockStatus::Present);
+        let map = MapReport::from_workspace(&hono_workspace(), MapPinStatus::Present);
         let markdown = super::map(&map);
         assert!(markdown.starts_with("# System map: hono\n"), "{markdown}");
         assert!(
-            markdown.contains("jsx | Authenticate requests."),
+            markdown.contains("!jsx — Authenticate requests."),
             "{markdown}"
         );
         assert!(!markdown.contains("Authentication runs independently of rendering."));
@@ -237,7 +221,7 @@ mod tests {
             "statement": "First line.\n  Second | line."
         }));
         ws.graph.entities.insert(component.key.clone(), component);
-        let map = MapReport::from_workspace(&ws, MapLockStatus::Missing);
+        let map = MapReport::from_workspace(&ws, MapPinStatus::Missing);
         let multi = map.components.iter().find(|c| c.id == "multi").unwrap();
         assert_eq!(multi.statement, "First line. Second | line.");
         assert!(super::map(&map).contains("First line. Second \\| line."));
@@ -249,7 +233,7 @@ mod tests {
         let component =
             entity(json!({"kind": "component", "id": "unbound", "parent": component_ref("hono")}));
         ws.graph.entities.insert(component.key.clone(), component);
-        let map = MapReport::from_workspace(&ws, MapLockStatus::Missing);
+        let map = MapReport::from_workspace(&ws, MapPinStatus::Missing);
         let wire = serde_json::to_value(map).unwrap();
         let unbound = wire["components"]
             .as_array()
@@ -267,13 +251,10 @@ mod tests {
     }
 
     #[test]
-    fn map_marks_a_present_lock_as_unverified() {
-        let map = MapReport::from_workspace(&Workspace::default(), MapLockStatus::Present);
-        assert!(super::map(&map).contains("lock: present (unverified)"));
-        assert_eq!(
-            serde_json::to_value(&map).unwrap()["lock_status"],
-            "present"
-        );
+    fn map_reports_pin_presence() {
+        let map = MapReport::from_workspace(&Workspace::default(), MapPinStatus::Present);
+        assert!(super::map(&map).contains("pins: present |"));
+        assert_eq!(serde_json::to_value(&map).unwrap()["pin_status"], "present");
     }
 
     #[test]
@@ -281,8 +262,8 @@ mod tests {
         let mut ws = hono_workspace();
         ws.graph
             .diagnostics
-            .push(Diagnostic::new(Rule::ModelSchema, "failed to compile"));
-        let map = MapReport::from_workspace(&ws, MapLockStatus::Missing);
+            .push(Diagnostic::new(Rule::SpecSchema, "failed to compile"));
+        let map = MapReport::from_workspace(&ws, MapPinStatus::Missing);
         assert_eq!(map.corpus_status, CorpusStatus::Partial);
         let markdown = super::map(&map);
         assert!(markdown.contains("> **Warning:**"), "{markdown}");
@@ -293,7 +274,7 @@ mod tests {
     fn map_ends_with_what_an_agent_runs_next() {
         let markdown = super::map(&MapReport::from_workspace(
             &hono_workspace(),
-            MapLockStatus::Present,
+            MapPinStatus::Present,
         ));
         let tail = markdown.trim_end().lines().last().unwrap();
         for command in ["`ael contract <file>`", "`ael inspect <id>`", "`ael check`"] {
@@ -307,7 +288,7 @@ mod tests {
     #[test]
     fn map_is_compact_at_hono_scale() {
         let ws = hono_workspace();
-        let map = MapReport::from_workspace(&ws, MapLockStatus::Present);
+        let map = MapReport::from_workspace(&ws, MapPinStatus::Present);
         assert_eq!(map.total_entities, ws.graph.entities.len());
         assert_eq!(map.components.len(), 23);
         assert_eq!(map.external_components, ["react"]);
@@ -349,6 +330,8 @@ mod tests {
             "{markdown}"
         );
         assert!(!markdown.contains("scope:"));
+        assert!(markdown.contains("Flows: dispatch"));
+        assert!(markdown.contains("Forbidden effects on 2"));
         assert!(markdown.len() < 5_000, "{} Markdown bytes", markdown.len());
         assert!(json_bytes < 5_000, "{json_bytes} JSON bytes");
     }
@@ -360,6 +343,11 @@ mod tests {
                 "kind": "component",
                 "id": "server",
                 "statement": "Main server"
+            })),
+            entity(json!({
+                "kind": "component",
+                "id": "worker",
+                "statement": "Background work"
             })),
             entity(json!({
                 "kind": "component",
@@ -391,7 +379,7 @@ mod tests {
             graph: Graph::build_with_overlays(entities, vec![], vec![], Default::default(), vec![]),
             ..Workspace::default()
         };
-        let map = MapReport::from_workspace(&ws, MapLockStatus::Present);
+        let map = MapReport::from_workspace(&ws, MapPinStatus::Present);
         let ids: Vec<&str> = map.invariants.iter().map(|r| r.entity.as_str()).collect();
         assert_eq!(
             ids,
@@ -399,6 +387,7 @@ mod tests {
         );
         assert_eq!(map.local_invariants, 1);
         let md = super::map(&map);
+        assert!(md.contains("scope server,acl"), "{md}");
         assert!(md.contains("+1 component-local invariants"));
         assert!(!md.contains("acl_only_rule"));
     }

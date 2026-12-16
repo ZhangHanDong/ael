@@ -39,7 +39,8 @@ env = { AEL_NO_DAEMON = "1" }
 depends = ["build-ael", "ui-install"]
 run = '''
 set -eu
-target/debug/ael check --strict --depth
+target/debug/ael check --strict
+target/debug/ael vet
 target/debug/ael assurance audit --require-complete --plan scripts/assurance/plan.json --expect scripts/assurance/expectations.json
 target/debug/ael assurance intent --require-complete --plan scripts/assurance/plan.json --intents scripts/assurance/intents.json
 cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
@@ -145,6 +146,7 @@ depends = ["ui-install"]
 run = [
   "bun run --cwd ui typecheck",
   "bun run --cwd ui lint",
+  "bun run --cwd ui test:discovery",
 ]
 
 [tasks.ui-test]

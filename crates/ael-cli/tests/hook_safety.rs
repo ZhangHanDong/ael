@@ -1,3 +1,5 @@
+mod support;
+
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
@@ -299,7 +301,7 @@ fn managing_a_shared_hook_preserves_the_other_repository() {
 }
 
 #[test]
-fn ael_architect_commit_accepts_a_valid_policy_edit() {
+fn ael_allow_spec_edit_commit_accepts_a_valid_policy_edit() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = committed_boundary(tmp.path());
     install(&repo, tmp.path());
@@ -311,18 +313,13 @@ fn ael_architect_commit_accepts_a_valid_policy_edit() {
 
     let refused = commit(&repo, tmp.path());
     assert_eq!(refused.status.code(), Some(1), "{}", diagnostics(&refused));
-    assert!(
-        diagnostics(&refused).contains("model/readonly-spec")
-            && diagnostics(&refused).contains("git -c ael.architect=true commit"),
-        "{}",
-        diagnostics(&refused)
-    );
+    support::assert_human_review(&diagnostics(&refused));
     let accepted = run(
         &repo,
         "git",
         &[
             "-c",
-            "ael.architect=true",
+            "ael.allowSpecEdit=true",
             "commit",
             "-m",
             "update architecture",
@@ -366,7 +363,7 @@ fn accepted_spec_commits_run_a_strict_check_and_other_commits_do_not() {
         "git",
         &[
             "-c",
-            "ael.architect=true",
+            "ael.allowSpecEdit=true",
             "commit",
             "-m",
             "reword the caller",
@@ -376,7 +373,7 @@ fn accepted_spec_commits_run_a_strict_check_and_other_commits_do_not() {
     assert!(!strict.status.success(), "{}", diagnostics(&strict));
     assert!(
         diagnostics(&strict).contains("lint/orphan-requirement")
-            && !diagnostics(&strict).contains("model/readonly-spec"),
+            && !diagnostics(&strict).contains("spec/readonly"),
         "{}",
         diagnostics(&strict)
     );
@@ -404,7 +401,7 @@ fn git_hook_reads_the_base_from_ael_base() {
         .unwrap();
     assert!(
         !against_older_base.status.success()
-            && diagnostics(&against_older_base).contains("model/readonly-spec"),
+            && diagnostics(&against_older_base).contains("spec/readonly"),
         "{}",
         diagnostics(&against_older_base)
     );
@@ -458,7 +455,7 @@ fn spec_commit_at_a_terminal_asks_to_accept() {
             .unwrap();
         let shown = shown.join().unwrap();
 
-        assert!(shown.contains("Accept as architect? [y/N]"), "{shown}");
+        assert!(shown.contains("Allow spec edit? [y/N]"), "{shown}");
         assert_eq!(
             out.status.success(),
             accepted,
@@ -490,7 +487,7 @@ fn accepting_a_spec_commit_still_blocks_other_errors() {
         "git",
         &[
             "-c",
-            "ael.architect=true",
+            "ael.allowSpecEdit=true",
             "commit",
             "-m",
             "spec and violation",
@@ -499,7 +496,7 @@ fn accepting_a_spec_commit_still_blocks_other_errors() {
     );
     assert_forbidden(&out);
     assert!(
-        !diagnostics(&out).contains("model/readonly-spec"),
+        !diagnostics(&out).contains("spec/readonly"),
         "{}",
         diagnostics(&out)
     );

@@ -87,7 +87,7 @@ fn run_collector() {
         );
         output.stdout
     };
-    invoke(&["lock"]);
+    invoke(&["pin"]);
     let result = invoke(&[
         "assurance",
         "collect",

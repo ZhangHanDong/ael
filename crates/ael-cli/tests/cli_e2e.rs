@@ -1,3 +1,5 @@
+mod support;
+
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
@@ -97,8 +99,8 @@ fn portable_repo() -> TestRepo {
     .write("src/lib.rs", "pub fn tick() {}\n")
     .with_kcl_mod("portable_fixture", &[])
     .spec("system.k", PORTABLE_SYSTEM_K);
-    let locked = run_ael(repo.root(), &["lock"]);
-    assert!(locked.status.success(), "{locked:?}");
+    let pinned = run_ael(repo.root(), &["pin"]);
+    assert!(pinned.status.success(), "{pinned:?}");
     repo.commit("feat: portable fixture");
     repo
 }
@@ -151,7 +153,7 @@ fn check_sarif_preserves_the_verdict_and_reports_diagnostics() {
         .map(|finding| finding["ruleId"].as_str().unwrap())
         .collect();
     rules.sort_unstable();
-    assert_eq!(rules, ["bind/unowned-file", "model/readonly-spec"]);
+    assert_eq!(rules, ["bind/unowned-file", "spec/readonly"]);
 
     for conflicting in ["--json", "--ndjson"] {
         let out = run_ael(root, &["check", "--sarif", conflicting]);
@@ -165,11 +167,33 @@ fn check_sarif_preserves_the_verdict_and_reports_diagnostics() {
 }
 
 #[test]
+fn diff_base_compile_error_leaves_no_clean_artifact() {
+    let mut repo = portable_repo();
+    repo.spec("broken.k", "invalid = [");
+    repo.commit("broken base");
+    repo.remove(".ael/broken.k");
+    let out = run_ael(
+        repo.root(),
+        &[
+            "diff",
+            "--base",
+            "HEAD",
+            "--pr-comment-out",
+            "review.md",
+            "--fail-on-breaking",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(!out.stderr.is_empty());
+    assert!(!repo.path("review.md").exists());
+}
+
+#[test]
 fn diff_pr_comment_preserves_the_breaking_gate() {
     let repo = portable_repo();
     let root = repo.root();
-    let marker = "<!-- ael-pr-review -->";
-    assert!(ael_stdout(root, &["diff", "--base", "HEAD", "--pr-comment"]).starts_with(marker));
+    let marker = "<!-- ael-diff-comment -->";
+    assert!(ael_stdout(root, &["diff", "--base", "HEAD", "--pr-comment"]).is_empty());
     assert!(
         ael_stdout(
             root,
@@ -181,7 +205,7 @@ fn diff_pr_comment_preserves_the_breaking_gate() {
                 "--fail-on-breaking"
             ]
         )
-        .starts_with(marker)
+        .is_empty()
     );
 
     repo.spec(
@@ -271,7 +295,7 @@ fn doc_command_works_outside_git_in_markdown_and_json() {
     let rules_compact = ael_stdout(root, &["doc", "rules"]);
     assert!(rules_compact.contains("security/taint"), "{rules_compact}");
     assert!(
-        rules_compact.contains("drift/invariant-changed"),
+        rules_compact.contains("verify/rerun-required"),
         "{rules_compact}"
     );
     let rules_full = ael_stdout(root, &["doc", "rules", "--full"]);
@@ -297,12 +321,12 @@ fn doc_command_works_outside_git_in_markdown_and_json() {
     );
     let multi_json: Value = serde_json::from_str(&ael_stdout(
         root,
-        &["doc", "Component", "drift/invariant-changed", "--json"],
+        &["doc", "Component", "verify/rerun-required", "--json"],
     ))
     .unwrap();
     assert_eq!(
         multi_json["topics"],
-        json!(["Component", "drift/invariant-changed"])
+        json!(["Component", "verify/rerun-required"])
     );
     assert_eq!(multi_json["sections"].as_array().map(Vec::len), Some(2));
 
@@ -334,30 +358,42 @@ fn doc_command_works_outside_git_in_markdown_and_json() {
 fn schema_command_works_without_a_workspace() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let list = ael_stdout(root, &["schema", "--list"]);
+    let list = ael_stdout(root, &["dev", "json-schema", "--list"]);
     assert!(list.contains("EditContractBatch"), "{list}");
-    let index: Value =
-        serde_json::from_str(&ael_stdout(root, &["schema", "--list", "--json"])).unwrap();
+    let index: Value = serde_json::from_str(&ael_stdout(
+        root,
+        &["dev", "json-schema", "--list", "--json"],
+    ))
+    .unwrap();
     assert_eq!(
         index["dialect"],
         "https://json-schema.org/draft/2020-12/schema"
     );
-    let compact = ael_stdout(root, &["schema", "EditContractBatch"]);
+    let compact = ael_stdout(root, &["dev", "json-schema", "EditContractBatch"]);
     assert_eq!(compact.lines().count(), 1);
     let schema: Value = serde_json::from_str(&compact).unwrap();
     assert_eq!(schema["$schema"], index["dialect"]);
     assert_eq!(schema["additionalProperties"], false);
     assert!(schema["properties"]["items"].is_object());
-    let all: Value = serde_json::from_str(&ael_stdout(root, &["schema", "--all"])).unwrap();
+    let all: Value =
+        serde_json::from_str(&ael_stdout(root, &["dev", "json-schema", "--all"])).unwrap();
     assert_eq!(all["EditContractBatch"], schema);
     assert_eq!(
         all.as_object().unwrap().len(),
         index["schemas"].as_array().unwrap().len()
     );
-    let pretty = ael_stdout(root, &["schema", "EditContractBatch", "--pretty"]);
+    let pretty = ael_stdout(
+        root,
+        &["dev", "json-schema", "EditContractBatch", "--pretty"],
+    );
     assert!(pretty.lines().count() > 1);
     assert_eq!(serde_json::from_str::<Value>(&pretty).unwrap(), schema);
-    assert_eq!(run_ael(root, &["schema", "Unknown"]).status.code(), Some(2));
+    assert_eq!(
+        run_ael(root, &["dev", "json-schema", "Unknown"])
+            .status
+            .code(),
+        Some(2)
+    );
 }
 
 fn boundary_repo() -> TestRepo {
@@ -469,7 +505,7 @@ fn map_keeps_child_forbids_and_constraints() {
     let root = repo.root();
     let markdown = ael_stdout(root, &["map"]);
     assert!(
-        markdown.contains("| caller | app | `src/caller/**` | legacy |"),
+        markdown.contains("caller (in app) [`src/caller/**`] !legacy — Independent caller."),
         "{markdown}"
     );
     assert!(markdown.contains("Use standalone services."), "{markdown}");
@@ -522,7 +558,10 @@ impl.Bind(ref.component("adapter")) { owns = [impl.glob("src/adapter/**")] }
 "#,
     )
     .write("src/adapter/index.ts", "import 'node:fs/promises';\n");
-    let result = run_ael(repo.root(), &["check", "--yes", "--strict", "--json"]);
+    let result = run_ael(
+        repo.root(),
+        &["check", "--allow-spec-edit", "--strict", "--json"],
+    );
     assert_eq!(result.status.code(), Some(1));
     let report: Value = serde_json::from_slice(&result.stdout).unwrap();
     let [finding] = report["diagnostics"].as_array().unwrap().as_slice() else {
@@ -540,54 +579,20 @@ impl.Bind(ref.component("adapter")) { packages = ["node:fs"] }
 impl.Bind(ref.constraint("standalone")) { packages = ["node:fs"] }
 "#,
     );
-    let result = run_ael(repo.root(), &["check", "--yes", "--strict", "--json"]);
+    let result = run_ael(
+        repo.root(),
+        &["check", "--allow-spec-edit", "--strict", "--json"],
+    );
     assert_eq!(result.status.code(), Some(1));
     let report: Value = serde_json::from_slice(&result.stdout).unwrap();
     let invalid_targets: Vec<_> = report["diagnostics"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|finding| finding["rule"] == "model/invalid-bind")
+        .filter(|finding| finding["rule"] == "spec/invalid-bind")
         .map(|finding| finding["entity"]["id"].as_str().unwrap())
         .collect();
     assert_eq!(invalid_targets, ["adapter", "standalone"]);
-}
-
-#[test]
-fn check_warns_about_external_aliases_until_packages_are_bound() {
-    let repo = boundary_repo();
-    repo.spec(
-        "external.k",
-        r#"import ael
-
-ael.Component("node_fs") {
-    title = "Node filesystem"
-    statement = "Node's filesystem module."
-    external = True
-    aliases = ["filesystem"]
-}
-"#,
-    );
-    let output = ael_stdout(repo.root(), &["check", "--yes", "--json"]);
-    let report: Value = serde_json::from_str(&output).unwrap();
-    let [finding] = report["diagnostics"].as_array().unwrap().as_slice() else {
-        panic!("{report}");
-    };
-    assert_eq!(finding["rule"], "lint/external-aliases-without-packages");
-    assert_eq!(finding["severity"], "warning");
-    assert_eq!(finding["entity"]["id"], "node_fs");
-
-    repo.spec(
-        "packages.k",
-        r#"import ael.impl
-import ael.ref
-
-impl.Bind(ref.component("node_fs")) { packages = ["node:fs"] }
-"#,
-    );
-    let output = ael_stdout(repo.root(), &["check", "--yes", "--strict", "--json"]);
-    let report: Value = serde_json::from_str(&output).unwrap();
-    assert_eq!(report["diagnostics"], json!([]));
 }
 
 fn ael_with_stdin(root: &Path, args: &[&str], input: &[u8], state: Option<&Path>) -> Output {
@@ -870,7 +875,7 @@ fn claude_hook_blocks_spec_edits_against_the_base() {
         blocked["reason"]
             .as_str()
             .unwrap()
-            .contains("model/readonly-spec"),
+            .contains("spec/readonly"),
         "{blocked}"
     );
 
@@ -888,7 +893,7 @@ fn claude_hook_blocks_spec_edits_against_the_base() {
         assert!(out.status.success(), "{out:?}");
         let stdout = String::from_utf8(out.stdout).unwrap();
         assert_eq!(
-            stdout.contains("model/readonly-spec"),
+            stdout.contains("spec/readonly"),
             blocks,
             "{session}: {stdout}"
         );
@@ -1310,12 +1315,20 @@ fn skill_reference_and_project_lifecycle() {
     let repo = TestRepo::non_git();
     let run = |args: &[&str]| ael_stdout(repo.root(), args);
     let list = run(&["skill", "list"]);
-    assert_eq!(list.lines().count(), 3);
+    assert_eq!(list.lines().count(), 4);
+    let auto_preview = run(&["skill", "install", "--dry-run"]);
+    assert!(
+        auto_preview.contains("Skipped .claude/skills/") && auto_preview.contains("--all"),
+        "{auto_preview}"
+    );
+    assert!(auto_preview.contains(".agents/skills/ael-init/SKILL.md"));
+    assert!(!auto_preview.contains(".claude/skills/ael-init/SKILL.md"));
     let preview = run(&["skill", "install", "--all", "--dry-run"]);
+    assert!(!preview.contains("Skipped .claude/skills/"), "{preview}");
     assert!(!repo.path(".agents").exists());
     assert!(!repo.path(".claude").exists());
     run(&["skill", "install", "--all"]);
-    for kind in ["init", "edit", "code"] {
+    for kind in ["understand", "init", "edit", "code"] {
         let name = format!("ael-{kind}");
         assert!(list.contains(&name));
         let source = fs::read_to_string(
@@ -1327,40 +1340,41 @@ fn skill_reference_and_project_lifecycle() {
         for base in [".agents", ".claude"] {
             let path = format!("{base}/skills/{name}/SKILL.md");
             assert!(preview.contains(&path));
-            assert_eq!(
-                fs::read_to_string(repo.path(&path)).unwrap(),
-                managed_skill(&source)
-            );
+            let installed = fs::read_to_string(repo.path(&path)).unwrap();
+            assert_eq!(installed, managed_skill(&source));
+            let command = installed
+                .rsplit('`')
+                .find(|span| span.starts_with("ael skill show "))
+                .unwrap();
+            let args = command.split_whitespace().skip(1).collect::<Vec<_>>();
+            assert_eq!(run(&args), source);
         }
     }
-    assert_eq!(run(&["skill", "install"]).matches("unchanged").count(), 6);
+    let refresh = run(&["skill", "install"]);
+    assert!(!refresh.contains("Skipped .claude/skills/"), "{refresh}");
+    assert_eq!(refresh.matches("unchanged").count(), 8);
     assert_eq!(
         run(&["skill", "uninstall", "--dry-run"])
             .matches("would remove")
             .count(),
-        6
+        8
     );
-    assert_eq!(run(&["skill", "uninstall"]).matches("removed").count(), 6);
+    assert_eq!(run(&["skill", "uninstall"]).matches("removed").count(), 8);
     for base in [".agents", ".claude"] {
-        assert_eq!(
-            repo.path(&format!("{base}/skills"))
-                .read_dir()
-                .unwrap()
-                .count(),
-            0
-        );
+        assert!(!repo.path(&format!("{base}/skills")).exists(), "{base}");
     }
     let out = run_ael(repo.root(), &["doc", "skill"]);
     assert_eq!(out.status.code(), Some(2));
     let err = String::from_utf8(out.stderr).unwrap();
     assert!(
-        err.contains("ael skill list") && err.contains("ael skill show <init|edit|code>"),
+        err.contains("ael skill list")
+            && err.contains("ael skill show <ael-understand|ael-init|ael-edit|ael-code>"),
         "{err}"
     );
 }
 
 #[test]
-fn skill_migration_requires_three_safe_replacements() {
+fn skill_migration_requires_all_safe_replacements() {
     let old = managed_skill("---\nname: ael\n---\nOriginal\n");
     let edited = format!("{old}my edits");
     for conflict in [
@@ -1621,7 +1635,7 @@ fn claude_hook_post_tool_use_autostarts_daemon_when_cold() {
 }
 
 #[test]
-fn claude_hook_no_daemon_and_missing_corpus_never_spawn_daemon() {
+fn claude_hook_no_daemon_and_missing_spec_never_spawn_daemon() {
     let repo = boundary_repo();
     let daemon = HookDaemon::new(&repo);
     let mut empty = TestRepo::new();
@@ -1690,55 +1704,52 @@ fn claude_hook_is_silent_noop_when_base_has_no_spec_k_files() {
 }
 
 #[test]
-fn claude_hook_enforces_readonly_spec_on_deleted_lock_deleted_k_and_supports_architect_env() {
+fn claude_hook_enforces_readonly_spec_on_deleted_pin_deleted_k_and_supports_spec_edit_env() {
     let mut repo = boundary_repo();
     let state = tempfile::tempdir().unwrap();
-    // Create and commit a lockfile too.
-    ael_stdout(repo.root(), &["lock"]);
-    repo.commit("commit lock");
+    // Create and commit a pinfile too.
+    ael_stdout(repo.root(), &["pin"]);
+    repo.commit("commit pin");
 
-    // 1. Deleting `.ael/ael.lock` must report `model/readonly-spec`.
-    fs::remove_file(repo.root().join(".ael/ael.lock")).unwrap();
+    // 1. Deleting `.ael/ael.pins` must report `spec/readonly`.
+    fs::remove_file(repo.root().join(".ael/ael.pins")).unwrap();
     let out = claude_hook(&repo, state.path(), "post-tool-use");
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8(out.stdout).unwrap();
-    assert!(stdout.contains("model/readonly-spec"), "{stdout}");
+    assert!(stdout.contains("spec/readonly"), "{stdout}");
 
-    // 2. Deleting all `.k` files must still report `model/readonly-spec` (never "no `.k` files").
+    // 2. Deleting all `.k` files must still report `spec/readonly` (never "no `.k` files").
     fs::remove_file(repo.root().join(".ael/system.k")).unwrap();
     let out = claude_hook(&repo, state.path(), "post-tool-use");
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8(out.stdout).unwrap();
-    assert!(stdout.contains("model/readonly-spec"), "{stdout}");
+    assert!(stdout.contains("spec/readonly"), "{stdout}");
     assert!(!stdout.contains("no `.k` files"), "{stdout}");
 
-    // SessionStart with deleted `.k` files also reports `model/readonly-spec`.
+    // SessionStart with deleted `.k` files also reports `spec/readonly`.
     let start_out = claude_hook(&repo, state.path(), "session-start");
     assert!(start_out.status.success(), "{start_out:?}");
     let start_stdout = String::from_utf8(start_out.stdout).unwrap();
-    assert!(
-        start_stdout.contains("model/readonly-spec"),
-        "{start_stdout}"
-    );
+    support::assert_human_review(&start_stdout);
 
-    // 3. Restoring `.ael/system.k`, editing it, and running with `AEL_ARCHITECT=1` accepts the change.
+    // 3. Restoring `.ael/system.k`, editing it, and running with `AEL_ALLOW_SPEC_EDIT=1` accepts the change.
     repo.git(&["checkout", "HEAD", "--", ".ael"]);
     let edited = fs::read_to_string(repo.root().join(".ael/system.k"))
         .unwrap()
         .replace("Independent caller.", "Updated caller description.");
     fs::write(repo.root().join(".ael/system.k"), edited).unwrap();
-    let architect_out = pipe_ael(
+    let allowed_out = pipe_ael(
         ael(repo.root())
             .env("XDG_STATE_HOME", state.path())
-            .env("AEL_ARCHITECT", "1")
+            .env("AEL_ALLOW_SPEC_EDIT", "1")
             .args(["hook", "claude-code", "post-tool-use"]),
         &serde_json::to_vec(&json!({"session_id": "arch-session", "cwd": repo.root()})).unwrap(),
     );
-    assert!(architect_out.status.success(), "{architect_out:?}");
-    let arch_stdout = String::from_utf8(architect_out.stdout).unwrap();
+    assert!(allowed_out.status.success(), "{allowed_out:?}");
+    let allowed_stdout = String::from_utf8(allowed_out.stdout).unwrap();
     assert!(
-        !arch_stdout.contains("model/readonly-spec"),
-        "AEL_ARCHITECT=1 must accept `.ael/` edits: {arch_stdout}"
+        !allowed_stdout.contains("spec/readonly"),
+        "AEL_ALLOW_SPEC_EDIT=1 must accept `.ael/` edits: {allowed_stdout}"
     );
 
     // 4. H1 regression: creating an empty nested `src/b/.ael/` and invoking the hook with
@@ -1747,7 +1758,7 @@ fn claude_hook_enforces_readonly_spec_on_deleted_lock_deleted_k_and_supports_arc
     let nested_out = pipe_ael(
         ael(repo.root())
             .env("XDG_STATE_HOME", state.path())
-            .env_remove("AEL_ARCHITECT")
+            .env_remove("AEL_ALLOW_SPEC_EDIT")
             .args(["hook", "claude-code", "post-tool-use"]),
         &serde_json::to_vec(&json!({
             "session_id": "nested-bypass-test",
@@ -1758,7 +1769,7 @@ fn claude_hook_enforces_readonly_spec_on_deleted_lock_deleted_k_and_supports_arc
     assert!(nested_out.status.success(), "{nested_out:?}");
     let nested_stdout = String::from_utf8(nested_out.stdout).unwrap();
     assert!(
-        nested_stdout.contains("model/readonly-spec"),
+        nested_stdout.contains("spec/readonly"),
         "empty nested src/b/.ael/ must not silence root hook: {nested_stdout}"
     );
 
@@ -1774,7 +1785,7 @@ fn claude_hook_enforces_readonly_spec_on_deleted_lock_deleted_k_and_supports_arc
         ael(repo.root())
             .env("XDG_STATE_HOME", state.path())
             .env("CLAUDE_PROJECT_DIR", repo.root())
-            .env_remove("AEL_ARCHITECT")
+            .env_remove("AEL_ALLOW_SPEC_EDIT")
             .args(["hook", "claude-code", "post-tool-use"]),
         &serde_json::to_vec(&json!({
             "session_id": "nested-git-init-test",
@@ -1785,7 +1796,7 @@ fn claude_hook_enforces_readonly_spec_on_deleted_lock_deleted_k_and_supports_arc
     assert!(anchored_out.status.success(), "{anchored_out:?}");
     let anchored_stdout = String::from_utf8(anchored_out.stdout).unwrap();
     assert!(
-        anchored_stdout.contains("model/readonly-spec"),
+        anchored_stdout.contains("spec/readonly"),
         "CLAUDE_PROJECT_DIR must anchor hook even when cwd enters a nested git init dir: {anchored_stdout}"
     );
 }
@@ -1806,7 +1817,7 @@ fn claude_hook_enforces_committed_nested_workspace_spec() {
     fs::write(sub.join("src/lib.rs"), "pub fn ok() {}\n").unwrap();
     repo.commit("commit nested sub/.ael workspace");
 
-    // Mutate nested sub/.ael/system.k; hook invoked with cwd=sub must block via model/readonly-spec.
+    // Mutate nested sub/.ael/system.k; hook invoked with cwd=sub must block via spec/readonly.
     fs::write(
         sub.join(".ael/system.k"),
         "import ael\nimport ael.impl\nimport ael.ref\nael.Component(\"core\") { title = \"Mutated\", statement = \"Core.\" }\nimpl.Bind(ref.component(\"core\")) { owns = [impl.glob(\"src/**\")] }\n",
@@ -1815,7 +1826,7 @@ fn claude_hook_enforces_committed_nested_workspace_spec() {
     let out = pipe_ael(
         ael(&sub)
             .env("XDG_STATE_HOME", state.path())
-            .env_remove("AEL_ARCHITECT")
+            .env_remove("AEL_ALLOW_SPEC_EDIT")
             .env_remove("CLAUDE_PROJECT_DIR")
             .args(["hook", "claude-code", "post-tool-use"]),
         &serde_json::to_vec(&json!({
@@ -1827,7 +1838,7 @@ fn claude_hook_enforces_committed_nested_workspace_spec() {
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(
-        stdout.contains("model/readonly-spec"),
+        stdout.contains("spec/readonly"),
         "committed nested sub/.ael/ must be enforced from sub: {stdout}"
     );
 }
@@ -1843,23 +1854,30 @@ fn claude_hook_reports_preexisting_spec_errors_that_skip_code_checks() {
     let out = run_ael(repo.root(), &["check", "--ndjson"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let diagnostics = String::from_utf8(out.stdout).unwrap();
-    assert!(diagnostics.contains("model/schema"), "{diagnostics}");
+    assert!(diagnostics.contains("spec/schema"), "{diagnostics}");
     assert!(!diagnostics.contains("arch/forbidden-dep"), "{diagnostics}");
 
-    let out = claude_hook(&repo, state.path(), "post-tool-use");
-    let response: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{out:?}"));
-    let message = "AEL: base .ael/ spec has errors; code boundary checks could not run. Run `ael check` to inspect.";
-    assert_eq!(
-        response,
-        json!({"hookSpecificOutput": {
-            "hookEventName": "PostToolUse", "additionalContext": message
-        }})
-    );
-    let out = claude_hook(&repo, state.path(), "post-tool-use");
-    assert!(out.stdout.is_empty() && out.stderr.is_empty(), "{out:?}");
-    let out = claude_hook(&repo, state.path(), "stop");
-    let response: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{out:?}"));
-    assert_eq!(response, json!({"systemMessage": message}));
+    let out = run_ael(repo.root(), &["check", "--incremental", "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["phases"]["code_boundaries"], "blocked");
+    assert_eq!(report["diagnostics"], json!([]));
+    assert!(report["known"]["errors"].as_u64().unwrap() > 0);
+    for event in ["post-tool-use", "post-tool-use", "stop"] {
+        let out = ael_with_stdin(
+            repo.root(),
+            &["hook", "claude-code", event],
+            &serde_json::to_vec(&json!({"session_id":"shared-session","cwd":repo.root()})).unwrap(),
+            Some(state.path()),
+        );
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let response: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(response["decision"], "block");
+        assert!(
+            response["reason"].as_str().unwrap().contains("blocked"),
+            "{response}"
+        );
+    }
 }
 
 #[test]
@@ -2046,25 +2064,8 @@ fn missing_ael_dir_hint_help_surface_and_quiet_broken_pipe_handling() {
     assert_eq!(
         listed,
         [
-            "setup",
-            "skill",
-            "map",
-            "contract",
-            "inspect",
-            "history",
-            "check",
-            "diff",
-            "watch",
-            "lock",
-            "scan",
-            "reconcile",
-            "init",
-            "doc",
-            "schema",
-            "hook",
-            "serve",
-            "doctor",
-            "help",
+            "setup", "skill", "map", "contract", "inspect", "history", "check", "diff", "watch",
+            "pin", "scan", "vet", "init", "doc", "dev", "hook", "serve", "doctor", "help",
         ],
         "{root_help}"
     );
@@ -2171,7 +2172,7 @@ fn map_ends_with_what_an_agent_runs_next() {
     assert!(markdown.starts_with("# System map: "), "{markdown}");
     assert!(
         markdown.trim_end().ends_with(
-            "Before you edit a file, run `ael contract <file>`. To expand an id, run `ael inspect <id>`. Before you finish, run `ael check`."
+            "Before you edit a file, run `ael contract <file>`. List a kind with `ael inspect --kind <kind>`. Expand an ID with `ael inspect <id>`. Before you finish, run `ael check`."
         ),
         "{markdown}"
     );
@@ -2213,8 +2214,8 @@ fn scan_cli_flags_smoke_test() {
     );
     let jsonl = ael_stdout(root, &["scan", "--jsonl"]);
     assert!(jsonl.contains("\"record_type\":\"file\""), "{jsonl}");
-    let reconcile_md = ael_stdout(root, &["reconcile"]);
-    assert!(reconcile_md.contains("# AEL reconcile"), "{reconcile_md}");
+    let vet_md = ael_stdout(root, &["vet"]);
+    assert!(vet_md.contains("# AEL vet"), "{vet_md}");
     let onboarding = ael_stdout(root, &["doc", "onboarding"]);
     assert!(
         onboarding.contains("# Brownfield onboarding"),
@@ -2254,7 +2255,7 @@ schema WorkerOp[comp: ael.ComponentRef, slug: str](ael.Operation):
     args.push("--json");
     let json: Value = serde_json::from_str(&ael_stdout(repo.root(), &args)).unwrap();
     assert_eq!(
-        json["items"][0]["contract"]["anchors"][0]["operation"]["extra"],
+        json["items"][0]["contract"]["operations"]["operation.fixture::tick"]["extra"],
         json!({"durability_stage": "media", "executor": "io_threads"})
     );
 }
@@ -2343,7 +2344,7 @@ impl.Bind(ref.invariant("verified")) {
 }
 "#),
     );
-    let output = run_ael(repo.root(), &["check", "--yes", "--json"]);
+    let output = run_ael(repo.root(), &["check", "--allow-spec-edit", "--json"]);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let json: Value = serde_json::from_slice(&output.stdout).unwrap();
     let diagnostics = json["diagnostics"].as_array().unwrap();
@@ -2385,7 +2386,8 @@ impl.Bind(ref.invariant("verified")) {
             .any(|d| d.contains(r#"fix: impl.file("other/verify.rs")"#)),
         "{missing:?}"
     );
-    let text = String::from_utf8(run_ael(repo.root(), &["check", "--yes"]).stdout).unwrap();
+    let text =
+        String::from_utf8(run_ael(repo.root(), &["check", "--allow-spec-edit"]).stdout).unwrap();
     assert!(
         text.lines()
             .any(|line| line == r#"    fix: impl.symbol("tick_a")"#),
@@ -2413,11 +2415,15 @@ fn check_collapses_umbrella_routes_in_text_only() {
         "{text}"
     );
     assert!(
+        text.contains("hint: Narrow the imports or re-exports in `src/caller/server.h`"),
+        "{text}"
+    );
+    assert!(
         text.contains("`src/caller/direct.c` (component.caller) imports"),
         "{text}"
     );
     assert_eq!(
-        text.matches("[ERROR] arch/forbidden-dep:").count(),
+        text.matches("[ERROR] arch/forbidden-dep  src/").count(),
         3,
         "{text}"
     );
@@ -2465,7 +2471,17 @@ fn check_collapses_umbrella_routes_in_text_only() {
 }
 
 #[test]
-fn check_depth_is_opt_in_and_advisory_under_strict() {
+fn vet_reports_coverage_without_creating_a_spec() {
+    let repo = TestRepo::non_git();
+    repo.write("src/lib.rs", "pub fn example() {}");
+    let report: Value = serde_json::from_str(&ael_stdout(repo.root(), &["vet", "--json"])).unwrap();
+    assert_eq!(report["unowned_files"], 1);
+    assert_eq!(report["advisories"], json!([]));
+    assert!(!repo.path(".ael").exists());
+}
+
+#[test]
+fn vet_reports_non_blocking_phase_advisories() {
     let repo = portable_repo();
     let mut spec = PORTABLE_SYSTEM_K.to_owned();
     spec.push_str(r#"
@@ -2482,9 +2498,9 @@ ael.State(ref.component("fixture"), "cycle") {
 }
 "#);
     repo.spec("system.k", &spec);
-    let default = ael_stdout(repo.root(), &["check", "--yes"]);
+    let default = ael_stdout(repo.root(), &["check", "--allow-spec-edit"]);
     assert!(!default.contains("depth/"), "{default}");
-    let depth = ael_stdout(repo.root(), &["check", "--yes", "--strict", "--depth"]);
+    let depth = ael_stdout(repo.root(), &["vet"]);
     let lines: Vec<_> = depth
         .lines()
         .filter(|line| line.contains("depth/"))
@@ -2496,16 +2512,12 @@ ael.State(ref.component("fixture"), "cycle") {
             "  [advisory] depth/isolated-phase: state.fixture::cycle phase \"isolated\" has no incoming or outgoing transition",
         ]
     );
-    let json: Value = serde_json::from_str(&ael_stdout(
-        repo.root(),
-        &["check", "--yes", "--strict", "--depth", "--json"],
-    ))
-    .unwrap();
-    assert_eq!(json["depth"].as_array().unwrap().len(), 2);
+    let json: Value = serde_json::from_str(&ael_stdout(repo.root(), &["vet", "--json"])).unwrap();
+    assert_eq!(json["advisories"].as_array().unwrap().len(), 2);
 }
 
 #[test]
-fn check_depth_flags_catchall_root_component_and_allows_extensible_subsystems() {
+fn vet_flags_catchall_root_component_and_allows_extensible_subsystems() {
     let repo = portable_repo();
     repo.write("src/lib.rs", "pub fn root_helper() {}\n")
         .write("src/core.rs", "pub fn core_run() {}\n")
@@ -2552,9 +2564,9 @@ impl.Bind(ref.component("auth_plugin")) {
 }
 "#,
         );
-    ael_stdout(repo.root(), &["lock"]);
+    ael_stdout(repo.root(), &["pin"]);
 
-    let depth = ael_stdout(repo.root(), &["check", "--yes", "--strict", "--depth"]);
+    let depth = ael_stdout(repo.root(), &["vet"]);
     let lines: Vec<_> = depth
         .lines()
         .filter(|line| line.contains("depth/"))
@@ -2565,12 +2577,8 @@ impl.Bind(ref.component("auth_plugin")) {
             "  [advisory] depth/catchall-component: component.src_tree owns top-level catch-all glob \"src/*\" while other components own narrower paths beneath it; split distinct concerns into separate components instead of wrapping a directory",
         ]
     );
-    let json: Value = serde_json::from_str(&ael_stdout(
-        repo.root(),
-        &["check", "--yes", "--strict", "--depth", "--json"],
-    ))
-    .unwrap();
-    let advisories = json["depth"].as_array().unwrap();
+    let json: Value = serde_json::from_str(&ael_stdout(repo.root(), &["vet", "--json"])).unwrap();
+    let advisories = json["advisories"].as_array().unwrap();
     assert_eq!(advisories.len(), 1);
     assert_eq!(advisories[0]["kind"], "catchall_component");
     assert_eq!(advisories[0]["entity"]["kind"], "component");
@@ -2619,8 +2627,8 @@ impl.Bind(ref.invariant("tick_sound")) {
 "#,
     );
 
-    ael_stdout(repo.root(), &["lock"]);
-    ael_stdout(repo.root(), &["check", "--yes", "--strict"]);
+    ael_stdout(repo.root(), &["pin"]);
+    ael_stdout(repo.root(), &["check", "--allow-spec-edit", "--strict"]);
     let text = ael_stdout(repo.root(), &["contract", "src/lib.rs"]);
     assert!(
         text.contains("Entrypoint and tick assertions."),
@@ -2678,12 +2686,12 @@ fn check_spec_change_exit_codes_and_acceptance() {
     assert_eq!(clean_json["status"], "evaluated");
     assert!(clean_json.get("role").is_none(), "{clean_json}");
 
-    // A signature change on a locked anchored symbol is an error: exit 1 with or without `--strict`.
+    // A signature change on a pinned anchored symbol is an error: exit 1 with or without `--strict`.
     repo.write("src/lib.rs", "pub fn tick(_x: i32) {}\n");
     assert_eq!(run_ael(root, &["check"]).status.code(), Some(1));
     assert_eq!(run_ael(root, &["check", "--strict"]).status.code(), Some(1));
 
-    // An uncommitted `.ael/` edit exits 3 without a terminal and points at `--yes`.
+    // An uncommitted `.ael/` edit exits 3 without a terminal and requests human review.
     repo.write("src/lib.rs", "pub fn tick() {}\n").spec(
         "extra.k",
         "import ael\nael.Assumption(\"edit\") {\n    title = \"Fixture\", statement = \"s\"\n    if_broken = \"b\"\n}\n",
@@ -2691,10 +2699,7 @@ fn check_spec_change_exit_codes_and_acceptance() {
     let refused = run_ael(root, &["check", "--strict"]);
     assert_eq!(refused.status.code(), Some(3), "{refused:?}");
     assert!(refused.stderr.is_empty(), "{refused:?}");
-    assert!(
-        String::from_utf8_lossy(&refused.stdout).contains("`ael check --yes`"),
-        "{refused:?}"
-    );
+    support::assert_human_review(&String::from_utf8_lossy(&refused.stdout));
     assert_eq!(
         run_ael(root, &["check", "--base", "HEAD"]).status.code(),
         Some(3)
@@ -2709,11 +2714,11 @@ fn check_spec_change_exit_codes_and_acceptance() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|d| d["rule"] == "model/readonly-spec"),
+            .any(|d| d["rule"] == "spec/readonly"),
         "{refused_json}"
     );
 
-    for accept in ["--yes", "-y"] {
+    for accept in ["--allow-spec-edit", "-y"] {
         let accepted = run_ael(root, &["check", accept, "--json"]);
         assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
         let accepted: Value = serde_json::from_slice(&accepted.stdout).unwrap();
@@ -2728,10 +2733,10 @@ fn check_spec_change_exit_codes_and_acceptance() {
         assert_eq!(run_ael(root, removed).status.code(), Some(2), "{removed:?}");
     }
 
-    // `init` and `lock` take no role.
-    let lock = run_ael(root, &["lock"]);
-    assert_eq!(lock.status.code(), Some(0), "{lock:?}");
-    assert!(repo.path(".ael/ael.lock").is_file());
+    // `init` and `pin` take no role.
+    let pin = run_ael(root, &["pin"]);
+    assert_eq!(pin.status.code(), Some(0), "{pin:?}");
+    assert!(repo.path(".ael/ael.pins").is_file());
     let fresh = TestRepo::non_git();
     let init = run_ael(fresh.root(), &["init"]);
     assert_eq!(init.status.code(), Some(0), "{init:?}");
@@ -2785,20 +2790,16 @@ fn check_asks_to_accept_a_spec_change_at_a_terminal() {
             "{answer:?}: {out:?}\n{shown}"
         );
         assert!(
-            shown.contains(".ael/extra.k") && shown.contains("Accept as architect? [y/N]"),
+            shown.contains(".ael/extra.k") && shown.contains("Allow spec edit? [y/N]"),
             "{shown}"
         );
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(
-            stdout.contains("model/readonly-spec"),
-            code == 3,
-            "{stdout}"
-        );
+        assert_eq!(stdout.contains("spec/readonly"), code == 3, "{stdout}");
     }
     for machine in ["--json", "--ndjson", "--sarif"] {
         let (out, shown) = at_terminal(&["check", machine], "y\n");
         assert_eq!(out.status.code(), Some(3), "{machine}: {out:?}");
-        assert!(!shown.contains("Accept as architect"), "{machine}: {shown}");
+        assert!(!shown.contains("Allow spec edit"), "{machine}: {shown}");
     }
 }
 
@@ -2930,7 +2931,7 @@ fn watch_base_comes_from_the_flag_or_ael_base() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|d| d["rule"] == "model/readonly-spec")
+            .any(|d| d["rule"] == "spec/readonly")
     };
 
     let plain = first_event(run_ael(root, &watch));
@@ -3074,33 +3075,28 @@ fn init_conflicts_are_usage_errors() {
 }
 
 #[test]
-fn readonly_spec_diagnostic_shows_how_to_accept_and_commit() {
+fn readonly_spec_diagnostic_requests_human_review() {
     let repo = portable_repo();
     repo.spec("extra.k", "");
     let output = run_ael(repo.root(), &["check"]);
     assert_eq!(output.status.code(), Some(3), "{output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("model/readonly-spec"), "{stdout}");
-    assert!(stdout.contains("ael check --yes"), "{stdout}");
-    assert!(
-        stdout.contains("git -c ael.architect=true commit"),
-        "{stdout}"
-    );
+    support::assert_human_review(&stdout);
 }
 
 #[test]
-fn setup_requires_a_terminal_or_yes() {
+fn setup_requires_a_terminal_or_non_interactive() {
     let repo = TestRepo::non_git();
     let out = run_ael(repo.root(), &["setup"]);
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     let error = String::from_utf8_lossy(&out.stderr);
-    for alternative in ["ael init", "ael setup --yes"] {
+    for alternative in ["ael init", "ael setup --non-interactive"] {
         assert!(error.contains(alternative), "{error}");
     }
     assert!(!repo.path(".ael").exists());
 }
 
-fn setup_brownfield_repo() -> TestRepo {
+fn setup_repo_with_source() -> TestRepo {
     let repo = TestRepo::new();
     repo.write("src/lib.rs", "pub mod api;\npub mod core;\n")
         .write(
@@ -3112,16 +3108,16 @@ fn setup_brownfield_repo() -> TestRepo {
 }
 
 #[test]
-fn setup_yes_defaults_to_authoring_with_an_agent() {
-    let repo = setup_brownfield_repo();
+fn setup_non_interactive_defaults_to_authoring_with_an_agent() {
+    let repo = setup_repo_with_source();
     for i in 0..7 {
         repo.write(&format!("extra{i}/mod.rs"), "pub fn prepare() {}\n");
     }
-    let output = ael_stdout(repo.root(), &["setup", "--yes"]);
+    let output = ael_stdout(repo.root(), &["setup", "--non-interactive"]);
     assert!(output.contains("10 files"), "{output}");
     assert!(output.contains("1 cross-directory import"), "{output}");
     assert!(output.contains("and 5 more directories"), "{output}");
-    assert!(output.contains("ael skill show init"), "{output}");
+    assert!(output.contains("Use the ael-init skill to"), "{output}");
     assert!(repo.path(".agents/skills/ael-code/SKILL.md").exists());
     for path in [
         ".ael/kcl.mod",
@@ -3132,27 +3128,38 @@ fn setup_yes_defaults_to_authoring_with_an_agent() {
     }
     assert!(!repo.path(".git/hooks/pre-commit").exists());
     assert!(repo.path(".ael/.gen").is_dir());
-    for path in [".ael/system.k", ".ael/ael.lock"] {
+    for path in [".ael/system.k", ".ael/ael.pins"] {
         assert!(!repo.path(path).exists(), "{path}");
     }
 }
 
 #[test]
-fn setup_yes_builds_a_compiling_greenfield_starter() {
+fn setup_non_interactive_initializes_an_empty_repository_without_a_spec() {
     let repo = TestRepo::new();
-    let output = ael_stdout(repo.root(), &["setup", "--yes"]);
+    let output = ael_stdout(repo.root(), &["setup", "--non-interactive"]);
     assert!(output.contains("  0 files in 0 directories"), "{output}");
-    assert!(repo.path(".ael/system.k").is_file());
+    assert!(output.contains("Use the ael-init skill to"), "{output}");
+    assert!(
+        output.contains("Use the ael-understand skill to"),
+        "{output}"
+    );
+    assert!(output.contains("Use the ael-code skill to"), "{output}");
+    assert!(output.contains("Use the ael-edit skill to"), "{output}");
+    assert!(!output.contains("✓ ael-init"), "{output}");
+    assert!(repo.path(".ael/kcl.mod").is_file());
+    assert!(!repo.path(".ael/system.k").exists());
     assert!(repo.path(".agents/skills/ael-init/SKILL.md").is_file());
-    assert!(ael_stdout(repo.root(), &["setup", "--yes"]).contains("ael skill show init"));
-    let check = ael_stdout(repo.root(), &["check"]);
-    assert!(check.contains("0 errors"), "{check}");
+    let manifest = fs::read(repo.path(".ael/kcl.mod")).unwrap();
+    let rerun = ael_stdout(repo.root(), &["setup", "--non-interactive"]);
+    assert!(rerun.contains(".ael/ already present"), "{rerun}");
+    assert!(rerun.contains("Use the ael-init skill to"), "{rerun}");
+    assert_eq!(fs::read(repo.path(".ael/kcl.mod")).unwrap(), manifest);
 }
 
 #[test]
 fn setup_preserves_an_edited_universal_skill() {
     let repo = TestRepo::non_git();
-    let args = ["setup", "--yes", "--mode", "skip"];
+    let args = ["setup", "--non-interactive"];
     ael_stdout(repo.root(), &args);
     let path = ".agents/skills/ael-init/SKILL.md";
     repo.write(path, "My edited skill\n");
@@ -3162,7 +3169,6 @@ fn setup_preserves_an_edited_universal_skill() {
         fs::read_to_string(repo.path(path)).unwrap(),
         "My edited skill\n"
     );
-    assert!(!repo.path(".ael").exists());
 }
 
 #[test]
@@ -3178,9 +3184,10 @@ fn setup_rejects_integrations_outside_the_repository() {
         symlink(&target, link).unwrap();
         let out = run_ael(
             repo.root(),
-            &["setup", "--yes", "--mode", "skip", "--skills", "all"],
+            &["setup", "--non-interactive", "--skills", "all"],
         );
         assert!(!out.status.success(), "{path}: {out:?}");
+        assert!(!repo.path(".ael").exists(), "{path}: {out:?}");
         assert!(
             String::from_utf8_lossy(&out.stderr).contains("outside the repository"),
             "{path}: {out:?}"
@@ -3191,9 +3198,9 @@ fn setup_rejects_integrations_outside_the_repository() {
 }
 
 #[test]
-fn setup_agent_mode_keeps_first_commit_available() {
-    let repo = setup_brownfield_repo();
-    let shown = ael_stdout(repo.root(), &["setup", "--yes", "--mode", "agent"]);
+fn setup_keeps_first_commit_available() {
+    let repo = setup_repo_with_source();
+    let shown = ael_stdout(repo.root(), &["setup", "--non-interactive"]);
     // Setup installs skills only; hooks are a separate `ael hook install`.
     assert!(!repo.path(".git/hooks/pre-commit").exists());
     assert!(!repo.path(".claude/settings.json").exists());
@@ -3228,7 +3235,7 @@ fn setup_preserves_configured_agent_integrations() {
     );
     let paths = [".claude/settings.json", ".git/hooks/pre-commit"];
     let before = paths.map(|path| fs::read(repo.path(path)).unwrap());
-    let shown = ael_stdout(repo.root(), &["setup", "--yes"]);
+    let shown = ael_stdout(repo.root(), &["setup", "--non-interactive"]);
     for (path, expected) in paths.into_iter().zip(before) {
         assert!(!shown.contains(&format!("ok {path}")), "{shown}");
         assert_eq!(fs::read(repo.path(path)).unwrap(), expected, "{path}");
@@ -3248,37 +3255,19 @@ fn setup_preserves_configured_agent_integrations() {
 fn setup_can_initialize_an_empty_ael_directory() {
     let repo = TestRepo::non_git();
     fs::create_dir(repo.path(".ael")).unwrap();
-    ael_stdout(repo.root(), &["setup", "--yes", "--skills", "none"]);
-    assert!(repo.path(".ael/system.k").is_file());
-    ael_stdout(repo.root(), &["check"]);
-}
-
-#[test]
-fn setup_rolls_back_a_failed_check_and_can_be_retried() {
-    let repo = portable_repo();
-    fs::remove_dir_all(repo.path(".ael")).unwrap();
-    let out = run_ael(
-        repo.root(),
-        &["setup", "--yes", "--mode", "greenfield", "--skills", "none"],
-    );
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).contains("model/readonly-spec"),
-        "{out:?}"
-    );
-    assert!(!repo.path(".ael").exists());
     ael_stdout(
         repo.root(),
-        &["setup", "--yes", "--mode", "agent", "--skills", "none"],
+        &["setup", "--non-interactive", "--skills", "none"],
     );
     assert!(repo.path(".ael/kcl.mod").is_file());
+    assert!(!repo.path(".ael/system.k").exists());
 }
 
 #[test]
 fn setup_rolls_back_init_writes_in_a_preexisting_directory() {
     let repo = TestRepo::non_git();
     repo.write(".ael/.gen", "existing file\n");
-    let args = ["setup", "--yes", "--skills", "none"];
+    let args = ["setup", "--non-interactive", "--skills", "none"];
     let out = run_ael(repo.root(), &args);
     assert!(!out.status.success(), "{out:?}");
     assert!(!repo.path(".ael/kcl.mod").exists());
@@ -3289,7 +3278,8 @@ fn setup_rolls_back_init_writes_in_a_preexisting_directory() {
     );
     fs::remove_file(repo.path(".ael/.gen")).unwrap();
     ael_stdout(repo.root(), &args);
-    assert!(repo.path(".ael/system.k").is_file());
+    assert!(repo.path(".ael/kcl.mod").is_file());
+    assert!(repo.path(".ael/.gen").is_dir());
 }
 
 #[test]
@@ -3310,7 +3300,10 @@ fn setup_reuses_a_running_http_workbench() {
         &["--skills", "none"],
         &[("Open in Workbench", "localhost\r")],
         false,
+        None,
     );
+    assert!(shown.contains("✓ ael-init"), "{shown}");
+    assert!(shown.contains("Run ael skill show ael-init."), "{shown}");
     assert!(
         shown.contains(&format!("Workbench is already running at http://{addr}")),
         "{shown}"
@@ -3328,6 +3321,7 @@ fn setup_distinguishes_an_api_only_server_from_the_workbench() {
         &["--skills", "none"],
         &[("Open in Workbench", "localhost\r")],
         false,
+        None,
     );
     assert!(
         shown.contains("The Workbench page is unavailable"),
@@ -3339,8 +3333,8 @@ fn setup_distinguishes_an_api_only_server_from_the_workbench() {
 
 #[test]
 fn setup_hook_checks_staged_architecture_and_allows_it_to_be_unstaged() {
-    let repo = setup_brownfield_repo();
-    ael_stdout(repo.root(), &["setup", "--yes", "--mode", "agent"]);
+    let repo = setup_repo_with_source();
+    ael_stdout(repo.root(), &["setup", "--non-interactive"]);
     ael_stdout(repo.root(), &["hook", "install", "git-pre-commit"]);
     let spec = r#"import ael
 import ael.impl
@@ -3350,7 +3344,7 @@ ael.Component("app") { title = "App", statement = "Application crate." }
 impl.Bind(ref.component("app")) { owns = [impl.glob("src/**")] }
 "#;
     repo.write(".ael/system.k", spec);
-    ael_stdout(repo.root(), &["lock"]);
+    ael_stdout(repo.root(), &["pin"]);
     let path = std::env::join_paths(
         std::iter::once(Path::new(ael_bin()).parent().unwrap().to_path_buf()).chain(
             std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
@@ -3371,7 +3365,7 @@ impl.Bind(ref.component("app")) { owns = [impl.glob("src/**")] }
                 "-c",
                 "user.email=setup@example.test",
                 "-c",
-                "ael.architect=true",
+                "ael.allowSpecEdit=true",
                 "commit",
                 "-m",
                 "test staged architecture",
@@ -3405,10 +3399,10 @@ impl.Bind(ref.component("app")) { owns = [impl.glob("src/**")] }
 }
 
 #[test]
-fn setup_yes_uses_plain_output_through_a_pipe() {
-    let repo = setup_brownfield_repo();
+fn setup_non_interactive_uses_plain_output_through_a_pipe() {
+    let repo = setup_repo_with_source();
     let output = ael(repo.root())
-        .args(["setup", "--yes", "--mode", "agent", "--skills", "none"])
+        .args(["setup", "--non-interactive", "--skills", "none"])
         .env("TERM", "xterm-256color")
         .env("FORCE_COLOR", "1")
         .env_remove("NO_COLOR")
@@ -3424,11 +3418,11 @@ fn setup_yes_uses_plain_output_through_a_pipe() {
 }
 
 #[test]
-fn setup_yes_respects_no_color_at_a_terminal() {
-    let repo = setup_brownfield_repo();
+fn setup_non_interactive_respects_no_color_at_a_terminal() {
+    let repo = setup_repo_with_source();
     let shown = setup_at_terminal(
         &repo,
-        &["--yes", "--mode", "agent", "--skills", "none"],
+        &["--non-interactive", "--skills", "none"],
         &[],
         false,
     );
@@ -3438,9 +3432,10 @@ fn setup_yes_respects_no_color_at_a_terminal() {
 
 #[test]
 fn setup_styles_a_color_terminal() {
-    let repo = setup_brownfield_repo();
+    let repo = setup_repo_with_source();
     let shown = setup_at_terminal(&repo, &["--no-serve"], &["\r", "\r"], true);
     assert!(shown.contains("\x1b[32mok"), "{shown:?}");
+    assert!(shown.contains("\x1b[7m ael-init \x1b["), "{shown:?}");
     assert!(shown.contains("Scanning repository AST..."), "{shown:?}");
     assert!(
         shown.contains("Agentic Engineering Language (AEL)"),
@@ -3451,10 +3446,10 @@ fn setup_styles_a_color_terminal() {
 #[test]
 fn setup_cancels_before_writing() {
     for cancel in ["\x03", "\x1b"] {
-        let repo = setup_brownfield_repo();
-        let shown = setup_at_terminal(&repo, &["--no-serve"], &["\r", cancel], false);
+        let repo = setup_repo_with_source();
+        let shown = setup_at_terminal(&repo, &["--no-serve"], &[cancel], false);
         assert!(shown.contains("Setup stopped."), "{shown}");
-        for path in [".ael", ".agents", ".git/hooks/pre-commit"] {
+        for path in [".ael", ".agents", ".claude", ".git/hooks/pre-commit"] {
             assert!(
                 !repo.path(path).exists(),
                 "setup wrote {path} before cancellation\n{shown}"
@@ -3465,7 +3460,7 @@ fn setup_cancels_before_writing() {
 
 #[test]
 fn setup_previews_integrations_and_declining_apply_writes_nothing() {
-    let repo = setup_brownfield_repo();
+    let repo = setup_repo_with_source();
     repo.write("CLAUDE.md", "Project instructions\n");
     let shown = setup_at_terminal(&repo, &["--no-serve"], &["\r", "n\r"], false);
     for expected in [
@@ -3476,6 +3471,7 @@ fn setup_previews_integrations_and_declining_apply_writes_nothing() {
         "Reasoning",
         "Coding agents write code faster than people can understand it.",
         "What setup will do",
+        "Install agent skills for:",
         "Step 2: Planned changes",
         ".agents/skills/ael-init/SKILL.md",
         ".claude/skills/ael-code/SKILL.md",
@@ -3505,31 +3501,78 @@ fn setup_previews_integrations_and_declining_apply_writes_nothing() {
 }
 
 #[test]
-fn setup_defaults_to_agent_authoring_at_a_terminal() {
-    let repo = setup_brownfield_repo();
+fn setup_initializes_and_hands_off_at_a_terminal() {
+    let repo = setup_repo_with_source();
     let shown = setup_at_terminal(&repo, &[], &["\r", "\r"], false);
     assert!(shown.contains("X-ray"), "{shown}");
     assert!(shown.contains("Findings"), "{shown}");
     assert!(
-        shown.contains("Start your coding agent at the repository root and paste this prompt:"),
+        shown.contains("Start your coding agent at the repository root and paste a prompt:"),
         "{shown}"
     );
-    assert!(
-        shown.contains("> Author with your agent (recommended)"),
-        "{shown}"
-    );
-    assert!(shown.contains("ael skill show init"), "{shown}");
+    assert!(!shown.contains("How should AEL start?"), "{shown}");
+    assert!(shown.contains("Use the ael-init skill to"), "{shown}");
+    assert!(shown.contains("Use the ael-understand skill to"), "{shown}");
+    assert!(shown.contains("Use the ael-code skill to"), "{shown}");
+    assert!(shown.contains("Use the ael-edit skill to"), "{shown}");
+    assert!(!shown.contains("✓ ael-init"), "{shown}");
     assert!(!shown.contains("Open in Workbench"), "{shown}");
     assert!(repo.path(".ael/kcl.mod").is_file());
     assert!(!repo.path(".ael/system.k").exists());
+    assert!(repo.path(".agents/skills/ael-init/SKILL.md").is_file());
+    assert!(!repo.path(".claude").exists());
+
+    // Toggling Claude Code on in a fresh repo installs both skill sets and offers its hook.
+    let toggled = setup_repo_with_source();
+    let shown = setup_at_terminal(&toggled, &["--no-serve"], &["\x1b[B \r", "\r"], false);
+    assert!(
+        shown.contains("none detected (installed .agents/skills and .claude/skills)"),
+        "{shown}"
+    );
+    assert!(shown.contains("ael hook install claude-code"), "{shown}");
+    assert!(toggled.path(".claude/skills/ael-code/SKILL.md").is_file());
+
+    // Machine-level ~/.claude pre-checks Claude Code automatically in a fresh repo.
+    let machine_claude = setup_repo_with_source();
+    let home = tempfile::tempdir().unwrap();
+    fs::create_dir(home.path().join(".claude")).unwrap();
+    let shown = drive_setup_terminal(
+        &machine_claude,
+        &["--no-serve"],
+        &[
+            ("Install agent skills for:", "\r"),
+            ("Apply these changes?", "\r"),
+        ],
+        false,
+        Some(home.path()),
+    );
+    assert!(
+        shown.contains(".claude/skills/ael-code/SKILL.md")
+            && machine_claude
+                .path(".claude/skills/ael-code/SKILL.md")
+                .is_file(),
+        "{shown}"
+    );
+
+    // Explicit --skills skips the interactive skill picker.
+    let explicit = setup_repo_with_source();
+    let shown = drive_setup_terminal(
+        &explicit,
+        &["--no-serve", "--skills", "auto"],
+        &[("Apply these changes?", "\r")],
+        false,
+        None,
+    );
+    assert!(!shown.contains("Install agent skills for:"), "{shown}");
+    assert!(!explicit.path(".claude").exists());
 }
 
 fn setup_at_terminal(repo: &TestRepo, args: &[&str], keys: &[&str], color: bool) -> String {
-    let steps: Vec<_> = ["How should AEL start?", "Apply these changes?"]
+    let steps: Vec<_> = ["Install agent skills for:", "Apply these changes?"]
         .into_iter()
         .zip(keys.iter().copied())
         .collect();
-    drive_setup_terminal(repo, args, &steps, color)
+    drive_setup_terminal(repo, args, &steps, color, None)
 }
 
 fn drive_setup_terminal(
@@ -3537,6 +3580,7 @@ fn drive_setup_terminal(
     args: &[&str],
     steps: &[(&str, &str)],
     color: bool,
+    home: Option<&Path>,
 ) -> String {
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
     use std::io::Read as _;
@@ -3549,6 +3593,25 @@ fn drive_setup_terminal(
             let _ = self.0.kill();
             let _ = self.0.wait();
         }
+    }
+
+    let isolated = tempfile::tempdir().unwrap();
+    let default_home = isolated.path().join("home");
+    let home = match home {
+        Some(dir) => dir,
+        None => {
+            fs::create_dir(&default_home).unwrap();
+            &default_home
+        }
+    };
+    let bin = isolated.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    if let Some(paths) = std::env::var_os("PATH")
+        && let Some(git) = std::env::split_paths(&paths)
+            .map(|dir| dir.join("git"))
+            .find(|path| path.is_file())
+    {
+        std::os::unix::fs::symlink(git, bin.join("git")).unwrap();
     }
 
     let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY;
@@ -3573,6 +3636,8 @@ fn drive_setup_terminal(
     command
         .arg("setup")
         .args(args)
+        .env("HOME", home)
+        .env("PATH", &bin)
         .env("TERM", "xterm-256color")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -3657,67 +3722,70 @@ fn cli_init_derives_manifest_name_and_auto_seeds_ignores() {
 }
 
 #[test]
-fn refused_lock_exits_1_and_leaves_the_lock_alone() {
+fn refused_pin_exits_1_and_leaves_the_pin_alone() {
     let repo = portable_repo();
     let root = repo.root().to_path_buf();
     let _guard = DaemonStopGuard { root: root.clone() };
-    let lock_before = fs::read(repo.path(".ael/ael.lock")).unwrap();
+    let pin_before = fs::read(repo.path(".ael/ael.pins")).unwrap();
     let assert_refused = |out: Output, why: &str| {
         assert_eq!(out.status.code(), Some(1), "{why}: {out:?}");
         assert!(
-            String::from_utf8_lossy(&out.stderr).contains("refusing to update `.ael/ael.lock`"),
+            String::from_utf8_lossy(&out.stderr).contains("refusing to update `.ael/ael.pins`"),
             "{why}: {out:?}"
         );
         assert_eq!(
-            fs::read(repo.path(".ael/ael.lock")).unwrap(),
-            lock_before,
+            fs::read(repo.path(".ael/ael.pins")).unwrap(),
+            pin_before,
             "{why}"
         );
     };
 
     repo.spec("broken.k", "this is not kcl\n");
-    assert_refused(run_ael(&root, &["lock"]), "spec does not compile");
+    assert_refused(run_ael(&root, &["pin"]), "spec does not compile");
     assert_refused(
-        run_ael_with_daemon(&root, &["lock"]),
+        run_ael_with_daemon(&root, &["pin"]),
         "spec does not compile, through the daemon",
     );
     fs::remove_file(repo.path(".ael/broken.k")).unwrap();
 
     repo.write("src/lib.rs", "pub fn tock() {}\n");
-    assert_refused(run_ael(&root, &["lock"]), "unresolved anchor");
+    assert_refused(run_ael(&root, &["pin"]), "unresolved anchor");
 }
 
 #[test]
-fn cli_lock_writes_signatures_not_bodies_and_check_reports_needs_lock() {
+fn cli_pin_writes_signatures_not_bodies_and_check_reports_needs_pin() {
     let repo = portable_repo();
     let root = repo.root();
 
-    // Missing lockfile: plain `check` passes with a `drift/needs-lock` warning, `--strict` fails.
-    // Removing the committed lock is a `.ael/` change, so both checks accept it.
-    fs::remove_file(repo.path(".ael/ael.lock")).unwrap();
-    assert_eq!(run_ael(root, &["check", "--yes"]).status.code(), Some(0));
-    let missing = run_ael(root, &["check", "--yes", "--strict", "--json"]);
+    // Missing pinfile: plain `check` passes with a `pin/needs-update` warning, `--strict` fails.
+    // Removing the committed pin is a `.ael/` change, so both checks accept it.
+    fs::remove_file(repo.path(".ael/ael.pins")).unwrap();
+    assert_eq!(
+        run_ael(root, &["check", "--allow-spec-edit"]).status.code(),
+        Some(0)
+    );
+    let missing = run_ael(root, &["check", "--allow-spec-edit", "--strict", "--json"]);
     assert_eq!(missing.status.code(), Some(1));
     let missing: Value = serde_json::from_slice(&missing.stdout).unwrap();
-    assert_eq!(missing["diagnostics"][0]["rule"], "drift/needs-lock");
-    assert!(!repo.path(".ael/ael.lock").exists());
+    assert_eq!(missing["diagnostics"][0]["rule"], "pin/needs-update");
+    assert!(!repo.path(".ael/ael.pins").exists());
 
-    // `lock` writes `.ael/ael.lock`; `--check` no longer exists.
-    let lock_text = ael_stdout(root, &["lock"]);
-    assert!(lock_text.contains(".ael/ael.lock"), "{lock_text}");
-    assert!(repo.path(".ael/ael.lock").is_file());
-    let lock_json: Value = serde_json::from_str(&ael_stdout(root, &["lock", "--json"])).unwrap();
-    assert_eq!(lock_json["path"], ".ael/ael.lock");
-    assert_eq!(lock_json["signatures"], 1);
-    assert_eq!(run_ael(root, &["lock", "--check"]).status.code(), Some(2));
+    // `pin` writes `.ael/ael.pins`; `--check` no longer exists.
+    let pin_text = ael_stdout(root, &["pin"]);
+    assert!(pin_text.contains(".ael/ael.pins"), "{pin_text}");
+    assert!(repo.path(".ael/ael.pins").is_file());
+    let pin_json: Value = serde_json::from_str(&ael_stdout(root, &["pin", "--json"])).unwrap();
+    assert_eq!(pin_json["path"], ".ael/ael.pins");
+    assert_eq!(pin_json["signatures"], 1);
+    assert_eq!(run_ael(root, &["pin", "--check"]).status.code(), Some(2));
     assert_eq!(run_ael(root, &["check", "--strict"]).status.code(), Some(0));
 
-    // A body edit changes nothing the lock records: strict passes and relocking is a no-op.
-    let before_bytes = fs::read(repo.path(".ael/ael.lock")).unwrap();
+    // A body edit changes nothing the pin file records: strict passes and repinning is a no-op.
+    let before_bytes = fs::read(repo.path(".ael/ael.pins")).unwrap();
     repo.write("src/lib.rs", "pub fn tick() { let _x = 1; }\n");
     assert_eq!(run_ael(root, &["check", "--strict"]).status.code(), Some(0));
-    assert!(ael_stdout(root, &["lock"]).contains("delta:     no changes"));
-    assert_eq!(fs::read(repo.path(".ael/ael.lock")).unwrap(), before_bytes);
+    assert!(ael_stdout(root, &["pin"]).contains("delta:     no changes"));
+    assert_eq!(fs::read(repo.path(".ael/ael.pins")).unwrap(), before_bytes);
 }
 
 #[test]
@@ -3728,15 +3796,15 @@ fn doctor_fails_without_a_corpus_and_leaves_the_repo_untouched() {
     assert_eq!(report["ok"], false);
     let corpus = doctor_check(&report, "corpus");
     assert_eq!(corpus["status"], "fail");
-    assert_eq!(corpus["fix"], "ael init");
+    assert_eq!(corpus["fix"], "ael setup");
     assert_eq!(doctor_check(&report, "git")["status"], "warn");
     assert!(!repo.path(".ael").exists());
 }
 
 #[test]
-fn doctor_verifies_an_initialized_locked_and_integrated_workspace() {
+fn doctor_verifies_an_initialized_pinned_and_integrated_workspace() {
     let repo = initialized_doctor_repo();
-    ael_stdout(repo.root(), &["lock"]);
+    ael_stdout(repo.root(), &["pin"]);
     ael_stdout(repo.root(), &["hook", "install", "all"]);
     fs::remove_dir_all(repo.path(".ael/.gen")).unwrap();
 
@@ -3748,7 +3816,7 @@ fn doctor_verifies_an_initialized_locked_and_integrated_workspace() {
         "kcl",
         "git",
         "corpus",
-        "lock",
+        "pin",
         "claude_code",
         "git_pre_commit",
         "daemon",
@@ -3799,15 +3867,10 @@ fn doctor_warns_about_uncommitted_spec_changes() {
         "extra.k",
         "import ael\nael.Component(\"extra\") { title = \"Fixture\", statement = \"Untracked component.\" }\n",
     );
-    let out = run_doctor(&repo, &[], 0);
-    let text = String::from_utf8(out).unwrap();
-    assert!(
-        text.lines().any(|line| line.starts_with("[WARN]")
-            && line.contains("uncommitted .ael/ changes (`ael check` asks to accept them)")
-            && line
-                .contains(r#"git add .ael && git commit -m "chore: add AEL architecture spec""#)),
-        "{text}"
-    );
+    let report: Value = serde_json::from_slice(&run_doctor(&repo, &["--json"], 0)).unwrap();
+    let changes = doctor_check(&report, "spec_changes");
+    assert_eq!(changes["status"], "warn");
+    assert_eq!(changes["fix"], "ael diff");
 }
 
 #[test]
@@ -3877,16 +3940,16 @@ fn doctor_reports_a_disabled_daemon_without_failing() {
 }
 
 #[test]
-fn doctor_warns_when_the_lock_drifts() {
+fn doctor_warns_when_the_pin_drifts() {
     let repo = portable_repo();
-    ael_stdout(repo.root(), &["lock"]);
+    ael_stdout(repo.root(), &["pin"]);
     repo.write("src/lib.rs", "pub fn tick(_x: i32) {}\n");
 
     let out = run_doctor(&repo, &["--json"], 0);
     let report: Value = serde_json::from_slice(&out).unwrap();
-    let lock = doctor_check(&report, "lock");
-    assert_eq!(lock["status"], "warn");
-    assert_eq!(lock["fix"], "ael lock");
+    let pin = doctor_check(&report, "pin");
+    assert_eq!(pin["status"], "warn");
+    assert_eq!(pin["fix"], "ael pin");
 }
 
 fn initialized_doctor_repo() -> TestRepo {
@@ -4194,32 +4257,33 @@ fn per_worktree_daemon_auto_starts_serves_cli_and_stops_cleanly() {
     assert_eq!(diff_json["base"], "HEAD");
     assert_eq!(diff_json["head"]["kind"], "worktree");
 
-    // Without a lockfile the daemon's accepted strict check fails on `drift/needs-lock`;
-    // `/_cli/lock` records the new signature, and the strict check passes once accepted.
-    fs::remove_file(repo.path(".ael/ael.lock")).unwrap();
-    let missing_lock = run_ael_with_daemon(root, &["check", "--yes", "--strict", "--json"]);
-    assert_eq!(missing_lock.status.code(), Some(1), "{missing_lock:?}");
-    let missing_json: Value = serde_json::from_slice(&missing_lock.stdout).unwrap();
-    assert_eq!(missing_json["diagnostics"][0]["rule"], "drift/needs-lock");
+    // Without a pinfile the daemon's accepted strict check fails on `pin/needs-update`;
+    // `/_cli/pin` records the new signature, and the strict check passes once accepted.
+    fs::remove_file(repo.path(".ael/ael.pins")).unwrap();
+    let missing_pin =
+        run_ael_with_daemon(root, &["check", "--allow-spec-edit", "--strict", "--json"]);
+    assert_eq!(missing_pin.status.code(), Some(1), "{missing_pin:?}");
+    let missing_json: Value = serde_json::from_slice(&missing_pin.stdout).unwrap();
+    assert_eq!(missing_json["diagnostics"][0]["rule"], "pin/needs-update");
 
     repo.write("src/lib.rs", "pub fn tick(_x: i32) {}\n");
-    let lock_json: Value =
-        serde_json::from_str(&ael_daemon_stdout(root, &["lock", "--json"])).unwrap();
-    assert_eq!(lock_json["path"], ".ael/ael.lock");
+    let pin_json: Value =
+        serde_json::from_str(&ael_daemon_stdout(root, &["pin", "--json"])).unwrap();
+    assert_eq!(pin_json["path"], ".ael/ael.pins");
 
-    // Daemon `/_cli/check` enforces model/readonly-spec with exit code 3 until accepted.
+    // Daemon `/_cli/check` enforces spec/readonly with exit code 3 until accepted.
     let violation = run_ael_with_daemon(root, &["check", "--strict"]);
     assert_eq!(
         violation.status.code(),
         Some(3),
-        "expected daemon check to exit 3 on uncommitted .ael/ael.lock: {violation:?}"
+        "expected daemon check to exit 3 on uncommitted .ael/ael.pins: {violation:?}"
     );
     assert!(
-        String::from_utf8_lossy(&violation.stdout).contains("model/readonly-spec"),
+        String::from_utf8_lossy(&violation.stdout).contains("spec/readonly"),
         "{}",
         String::from_utf8_lossy(&violation.stdout)
     );
-    let accepted = run_ael_with_daemon(root, &["check", "--strict", "--yes"]);
+    let accepted = run_ael_with_daemon(root, &["check", "--strict", "--allow-spec-edit"]);
     assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
 
     let stop_out = ael_daemon_stdout(root, &["serve", "--stop"]);
@@ -4744,9 +4808,9 @@ fn gate_script_fails_on_pr_errors_and_accepts_pr_spec_changes_with_a_summary() {
     let mut repo = portable_repo();
     let root = repo.root().to_path_buf();
 
-    // Lock baseline and commit as the trusted base.
-    assert!(run_ael(&root, &["lock"]).status.success());
-    let base_sha = repo.commit("base locked");
+    // Pin baseline and commit as the trusted base.
+    assert!(run_ael(&root, &["pin"]).status.success());
+    let base_sha = repo.commit("base pinned");
 
     // 1. A PR that adds an unowned source file fails `scripts/gate.sh --spec-only`.
     repo.write("extra/unowned.rs", "pub fn sneaky() {}\n");
@@ -4764,6 +4828,7 @@ fn gate_script_fails_on_pr_errors_and_accepts_pr_spec_changes_with_a_summary() {
         .env("AEL_GATE_ROOT", &root)
         .env("AEL_BIN", ael_bin())
         .env("AEL_BASE", &base_sha)
+        .env_remove("AEL_DIFF_OUT")
         .env("GITHUB_STEP_SUMMARY", &summary_file)
         .output()
         .expect("run gate.sh --spec-only");
@@ -4799,7 +4864,7 @@ impl.Bind(ref.component("fixture").operation("tick")) {
 impl.Bind(ref.invariant("monotonic")) { verified_by = [impl.file("src/lib.rs")] }
 "#;
     repo.spec("system.k", monotonic);
-    assert!(run_ael(&root, &["lock"]).status.success());
+    assert!(run_ael(&root, &["pin"]).status.success());
     let base2 = repo.commit("add invariant");
     repo.spec(
         "system.k",
@@ -4816,6 +4881,7 @@ impl.Bind(ref.invariant("monotonic")) { verified_by = [impl.file("src/lib.rs")] 
         .env("AEL_GATE_ROOT", &root)
         .env("AEL_BIN", ael_bin())
         .env("AEL_BASE", &base2)
+        .env("AEL_DIFF_OUT", repo.path("review.json"))
         .env("GITHUB_STEP_SUMMARY", &summary_file)
         .output()
         .expect("run gate.sh --spec-only for statement edit");
@@ -4826,9 +4892,15 @@ impl.Bind(ref.invariant("monotonic")) { verified_by = [impl.file("src/lib.rs")] 
         String::from_utf8_lossy(&gate_ok.stderr)
     );
     assert!(
-        ok_stdout.contains("::warning::AEL diff detected contract text changes (review required)"),
+        ok_stdout.contains("::warning::AEL diff requires review"),
         "expected GitHub warning annotation:\n{ok_stdout}"
     );
+    let artifact: Value =
+        serde_json::from_slice(&fs::read(repo.path("review.json")).unwrap()).unwrap();
+    assert_eq!(artifact["status"], "review");
+    let body = artifact["body"].as_str().unwrap();
+    assert!(body.contains("Clock strictly advances on every tick."));
+    assert!(!body.contains("Invariant impact"));
     let summary_text = fs::read_to_string(&summary_file).expect("read GITHUB_STEP_SUMMARY");
     assert!(
         summary_text.contains("Contract text changed — review required"),
@@ -4882,13 +4954,13 @@ fn cli_and_daemon_verdict_parity_with_and_without_acceptance() {
     let root = repo.root().to_path_buf();
     let _guard = DaemonStopGuard { root: root.clone() };
 
-    // Lock so we can test clean, signature drift, and unauthorized `.ael/` edits.
-    assert!(run_ael(&root, &["lock"]).status.success());
-    repo.commit("lock");
+    // Pin so we can test clean, signature drift, and unauthorized `.ael/` edits.
+    assert!(run_ael(&root, &["pin"]).status.success());
+    repo.commit("pin");
 
     let assert_parity = |label: &str, accept: bool, expect_exit: i32| {
         let args: &[&str] = if accept {
-            &["check", "--yes", "--strict", "--json"]
+            &["check", "--allow-spec-edit", "--strict", "--json"]
         } else {
             &["check", "--strict", "--json"]
         };
@@ -4932,7 +5004,7 @@ fn cli_and_daemon_verdict_parity_with_and_without_acceptance() {
     assert_parity("signature-drift", true, 1);
     assert_parity("signature-drift", false, 1);
 
-    // Scenario C: an unaccepted `.ael/` edit exits 3 (`model/readonly-spec`), while an accepted
+    // Scenario C: an unaccepted `.ael/` edit exits 3 (`spec/readonly`), while an accepted
     // one still fails with exit 1 on signature drift.
     repo.spec(
         "extra.k",
@@ -5223,7 +5295,7 @@ fn check_ndjson_emits_only_compact_diagnostic_lines() {
 }
 
 #[test]
-fn only_new_check_through_the_daemon_keeps_the_full_verdict_and_note() {
+fn incremental_check_through_the_daemon_passes_with_known_errors() {
     let mut repo = portable_repo();
     repo.write("loose/old.rs", "pub fn old() {}\n");
     repo.commit("pre-existing unowned source");
@@ -5232,13 +5304,12 @@ fn only_new_check_through_the_daemon_keeps_the_full_verdict_and_note() {
         root: root.to_path_buf(),
     };
 
-    let args = ["check", "--only-new"];
+    let args = ["check", "--incremental"];
     let direct = run_ael(root, &args);
-    assert_eq!(direct.status.code(), Some(1), "{direct:?}");
+    assert_eq!(direct.status.code(), Some(0), "{direct:?}");
     let printed = String::from_utf8_lossy(&direct.stdout);
     assert!(
-        printed
-            .ends_with("note: the full workspace check failed. Only new diagnostics are shown.\n"),
+        printed.contains("0 new errors (1 pre-existing suppressed)"),
         "{printed}"
     );
     let daemon = run_ael_with_daemon(root, &args);
@@ -5309,21 +5380,28 @@ ael.Flow("hot_loop") {
 }
 
 #[test]
-fn check_only_new_filters_output_and_preserves_full_verdict() {
+fn check_incremental_filters_output_and_exit_status() {
     let mut repo = portable_repo();
     repo.write("loose/old.rs", "pub fn old() {}\n");
     repo.commit("pre-existing unowned source");
 
     let baseline_only = run_ael(
         repo.root(),
-        &["--no-daemon", "check", "--only-new", "--json"],
+        &[
+            "--no-daemon",
+            "check",
+            "--incremental",
+            "--base",
+            "HEAD",
+            "--json",
+        ],
     );
-    assert_eq!(baseline_only.status.code(), Some(1), "{baseline_only:?}");
+    assert_eq!(baseline_only.status.code(), Some(0), "{baseline_only:?}");
     let report: Value = serde_json::from_slice(&baseline_only.stdout).unwrap();
     assert_eq!(report["diagnostics"], json!([]));
 
     repo.write("loose/new.rs", "pub fn new() {}\n");
-    let args = ["check", "--only-new", "--ndjson"];
+    let args = ["check", "--incremental", "--base", "HEAD", "--ndjson"];
     let direct = run_ael(repo.root(), &args);
     assert_eq!(direct.status.code(), Some(1), "{direct:?}");
     let report: Value = serde_json::from_slice(&direct.stdout).unwrap();
@@ -5341,7 +5419,7 @@ fn check_only_new_filters_output_and_preserves_full_verdict() {
         &[
             "--no-daemon",
             "check",
-            "--only-new",
+            "--incremental",
             "--ndjson",
             "--base",
             "HEAD~1",
@@ -5357,8 +5435,8 @@ fn check_only_new_filters_output_and_preserves_full_verdict() {
 #[test]
 fn daemon_preserves_check_verdict_and_lookup_error_code() {
     let mut repo = portable_repo();
-    assert!(run_ael(repo.root(), &["lock"]).status.success());
-    repo.commit("lock fixture");
+    assert!(run_ael(repo.root(), &["pin"]).status.success());
+    repo.commit("pin fixture");
     repo.write("src/lib.rs", "pub fn tick(_x: i32) {}\n");
     let root = repo.root();
     let _guard = DaemonStopGuard {
@@ -5419,7 +5497,7 @@ fn path_with_only_git() -> tempfile::TempDir {
 #[test]
 fn doctor_reports_embedded_kcl_without_an_external_binary() {
     let repo = initialized_doctor_repo();
-    ael_stdout(repo.root(), &["lock"]);
+    ael_stdout(repo.root(), &["pin"]);
     let bin = path_with_only_git();
     let out = ael(repo.root())
         .env("HOME", bin.path())
@@ -5466,20 +5544,23 @@ fn hook_install_warns_when_bare_ael_is_not_on_path() {
         String::from_utf8(out.stderr).unwrap()
     };
 
-    let stderr = install(&["hook", "install", "git-pre-commit"]);
-    assert!(
-        stderr.contains("warning: AEL hooks invoke `ael` from PATH"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("npm install -g @0xff-ai/ael")
-            && stderr.contains("cargo install --path crates/ael-cli"),
-        "{stderr}"
-    );
+    for target in ["git-pre-commit", "pi"] {
+        let stderr = install(&["hook", "install", target]);
+        assert!(
+            stderr.contains("warning: AEL hooks invoke `ael` from PATH"),
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains("brew install 0xff-ai/tap/ael")
+                && stderr.contains("https://ael.sh")
+                && stderr.contains("cargo install --path crates/ael-cli"),
+            "{stderr}"
+        );
 
-    // An explicit `--bin` pins an absolute path, so no PATH warning is warranted.
-    let stderr = install(&["hook", "install", "git-pre-commit", "--bin", ael_bin()]);
-    assert!(!stderr.contains("warning:"), "{stderr}");
+        // An explicit `--bin` pins an absolute path, so no PATH warning is warranted.
+        let stderr = install(&["hook", "install", target, "--bin", ael_bin()]);
+        assert!(!stderr.contains("warning:"), "{stderr}");
+    }
 }
 
 #[test]
@@ -5509,4 +5590,352 @@ fn serve_refuses_a_named_workspace_without_a_spec_before_listening() {
 
     let output = run_ael(repo.root(), &["serve", "--workspace", "self=."]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
+}
+
+#[test]
+fn gap_policy_preserves_verifier_protections() {
+    let mut repo = portable_repo();
+    let spec = PORTABLE_SYSTEM_K.replace(
+        "Run fixture tick.\"",
+        "Run fixture tick.\"\n    preserves = [ref.invariant(\"safe\")]",
+    );
+    let base = format!(
+        r#"{spec}
+ael.Invariant("safe") {{ title = "Safe", statement = "Safe tick.", scope = [ref.component("fixture")] }}
+"#
+    );
+    let gap = r#"impl.Bind(ref.invariant("safe")) { unverified = [impl.Gap { reason = "Crash recovery" }] }"#;
+    let proof = r#"impl.Bind(ref.invariant("safe")) { verified_by = [impl.file("proof.txt")] }"#;
+    repo.write("proof.txt", "ok")
+        .spec("system.k", &format!("{base}{proof}\n{gap}"));
+    let path = repo.root().to_owned();
+    let root = path.as_path();
+    ael_stdout(root, &["pin"]);
+    assert!(
+        !std::fs::read_to_string(repo.path(".ael/ael.pins"))
+            .unwrap()
+            .contains("Crash recovery")
+    );
+    repo.commit("partial coverage");
+    let reworded = proof.replace(
+        "impl.file(\"proof.txt\")",
+        "impl.file(\"proof.txt\", purpose = \"Checks tick\")",
+    );
+    repo.spec("system.k", &format!("{base}{reworded}\n{gap}"));
+    ael_stdout(root, &["diff", "--base", "HEAD", "--fail-on-breaking"]);
+    repo.spec("system.k", &format!("{base}{proof}\n{gap}"));
+    assert!(ael_stdout(root, &["contract", "src/lib.rs"]).contains("Crash recovery"));
+    repo.write("proof.txt", "changed")
+        .write("src/lib.rs", "pub fn tick() { panic!() }\n");
+    let check = |args: &[&str]| String::from_utf8(run_ael(root, args).stdout).unwrap();
+    let drift = check(&[
+        "check",
+        "--base",
+        "HEAD",
+        "--incremental",
+        "--allow-spec-edit",
+    ]);
+    assert!(drift.contains("drift/verifier-modified"), "{drift}");
+    let review = check(&["diff", "--base", "HEAD", "--json"]);
+    assert!(review.contains("verify/rerun-required"), "{review}");
+    repo.write("proof.txt", "ok")
+        .write("src/lib.rs", "pub fn tick() {}\n")
+        .spec("system.k", &format!("{base}{proof}"));
+    repo.commit("fully verified");
+    repo.spec("system.k", &format!("{base}{gap}"));
+    assert!(check(&["check", "--allow-spec-edit"]).contains("pin/needs-update"));
+    ael_stdout(root, &["pin"]);
+    let diff = run_ael(root, &["diff", "--base", "HEAD", "--fail-on-breaking"]);
+    assert_eq!(diff.status.code(), Some(1), "{diff:?}");
+    assert!(String::from_utf8_lossy(&diff.stdout).contains("impl.verified_by"));
+    ael_stdout(root, &["check", "--strict", "--allow-spec-edit"]);
+    repo.commit("gap only");
+    repo.spec("system.k", &base);
+    assert_eq!(run_ael(root, &["check"]).status.code(), Some(3));
+    assert!(
+        ael_stdout(root, &["diff", "--base", "HEAD", "--fail-on-breaking"])
+            .contains("impl.unverified")
+    );
+    assert!(
+        check(&[
+            "check",
+            "--incremental",
+            "--base",
+            "HEAD",
+            "--allow-spec-edit"
+        ])
+        .contains("lint/unverified-invariant")
+    );
+}
+
+#[test]
+fn vet_scopes_claims_before_grouping_and_handles_componentless_entities() {
+    let repo = portable_repo();
+    let report =
+        |args: &[&str]| serde_json::from_str::<Value>(&ael_stdout(repo.root(), args)).unwrap();
+    repo.spec(
+        "system.k",
+        r#"import ael
+import ael.impl
+import ael.ref
+ael.Requirement("r") { title = "R", statement = "R." }
+impl.Bind(ref.requirement("r")) { unverified = [impl.Gap { reason = " Missing " }] }
+impl.Bind(ref.requirement("r")) { unverified = [impl.Gap { reason = "Missing" }] }
+ael.Invariant("i") { title = "I", statement = "I.", scope = [ref.requirement("r")] }
+"#,
+    );
+    let draft = report(&["vet", "--json"]);
+    assert_eq!(draft["empty_spec"], false);
+    assert_eq!(draft["gaps"]["total"], 1);
+    assert_eq!(draft["gaps"]["items"][0]["partial"], false);
+    assert_eq!(draft["questions"]["total"], 1);
+    let shared = r#"
+ael.Component("other") { title = "Other", statement = "Other." }
+ael.Invariant("a") { title = "A", statement = "A.", scope = [ref.component("fixture")] }
+ael.Invariant("b") { title = "B", statement = "B.", scope = [ref.component("other")] }
+impl.Bind(ref.invariant("a")) { verified_by = [impl.file("proof.txt"), impl.file("proof.txt", purpose = "A")] }
+impl.Bind(ref.invariant("b")) { verified_by = [impl.file("proof.txt", purpose = "B")] }
+"#;
+    repo.spec("system.k", &format!("{PORTABLE_SYSTEM_K}{shared}"));
+    repo.write("proof.txt", "ok");
+    let focused = report(&["vet", "--json", "--component", "fixture"]);
+    assert_eq!(focused["questions"]["total"], 2);
+    assert_eq!(
+        focused["evidence"]["items"][0]["claims"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let other = report(&["vet", "--json", "--component", "other"]);
+    assert_eq!(other["questions"]["total"], 0);
+    assert_eq!(
+        other["evidence"]["items"][0]["claims"][0]["purposes"],
+        json!(["B"])
+    );
+}
+
+#[test]
+fn vet_distinguishes_state_links_and_flow_conditions_from_decision_refs() {
+    let repo = portable_repo();
+    let extra = r#"
+ael.Component("quiet") { title = "Quiet", statement = "No operations." }
+ael.State(ref.component("quiet"), "idle") { title = "Idle", statement = "Idle.", form = "model" }
+ael.State(ref.component("fixture"), "free") { title = "Free", statement = "Free.", form = "model" }
+ael.State(ref.component("fixture"), "source") { title = "Source", statement = "Source.", form = "model" }
+ael.State(ref.component("fixture"), "derived") {
+    title = "Derived", statement = "Derived.", form = "model"
+    derived_from = ref.component("fixture").state("source")
+}
+ael.Config(ref.component("fixture"), "active") { title = "A", statement = "A.", set_at = "boot" }
+ael.Config(ref.component("fixture"), "unused") { title = "U", statement = "U.", set_at = "boot" }
+ael.Flow("run") {
+    title = "Run", statement = "Run.", mode = "pipeline"
+    steps = [ref.component("fixture").operation("tick")]
+    when = [ael.ConfigGate { config = ref.component("fixture").config("active"), any_of = ["yes"] }]
+}
+ael.Decision("choice") {
+    title = "Choice", statement = "Choice.", rationale = "For testing."
+    governs = [ref.component("fixture").config("unused")]
+}
+"#;
+    repo.spec("system.k", &format!("{PORTABLE_SYSTEM_K}{extra}"));
+    let report: Value = serde_json::from_str(&ael_stdout(
+        repo.root(),
+        &["vet", "--section", "questions", "--json"],
+    ))
+    .unwrap();
+    let subjects: Vec<_> = report["questions"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| q["entity"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(subjects.len(), 2, "{report}");
+    assert!(subjects.contains(&"fixture::free"));
+    assert!(subjects.contains(&"fixture::unused"));
+}
+
+#[test]
+fn contract_keeps_inherited_and_satisfied_gaps_alongside_direct_tests() {
+    let repo = portable_repo();
+    let spec = PORTABLE_SYSTEM_K.replace(
+        "Portable fixture.\"",
+        r#"Portable fixture."
+    parent = ref.component("parent")
+    satisfies = [ref.requirement("durable")]"#,
+    );
+    let extra = r#"
+ael.Component("parent") { title = "Parent", statement = "Parent." }
+ael.Requirement("durable") { title = "Durable", statement = "Durable." }
+ael.Invariant("safe") { title = "Safe", statement = "Safe.", scope = [ref.component("parent")] }
+impl.Bind(ref.invariant("safe")) { unverified = [impl.Gap { reason = "Crash" }] }
+impl.Bind(ref.requirement("durable")) { unverified = [impl.Gap { reason = "Recovery" }] }
+impl.Bind(ref.component("fixture").operation("tick")) { verified_by = [impl.file("proof.txt")] }
+"#;
+    repo.write("proof.txt", "ok")
+        .spec("system.k", &format!("{spec}{extra}"));
+    let contract: Value = serde_json::from_str(&ael_stdout(
+        repo.root(),
+        &["contract", "src/lib.rs", "--json"],
+    ))
+    .unwrap();
+    let file = &contract["items"][0]["contract"];
+    assert_eq!(file["verifiers"].as_array().unwrap().len(), 1);
+    assert_eq!(file["unverified_gaps"].as_array().unwrap().len(), 2);
+    let vet: Value = serde_json::from_str(&ael_stdout(
+        repo.root(),
+        &[
+            "vet",
+            "--component",
+            "fixture",
+            "--section",
+            "gaps",
+            "--limit",
+            "1",
+            "--json",
+        ],
+    ))
+    .unwrap();
+    assert_eq!(vet["gaps"]["total"], 2);
+    assert_eq!(
+        vet["gaps"]["next_command"],
+        "ael vet --section gaps --offset 1 --limit 1 --component fixture"
+    );
+}
+
+#[test]
+fn rc2_dogfood_regressions_pin_exit_codes_hints_gaps_and_setup() {
+    // F1 + F9: legacy .ael/ael.lock fails closed (exit 1, pin/invalid), refuses `ael pin`,
+    // and reports clearly in `ael doctor`.
+    let mut repo = portable_repo();
+    repo.write("tests/proof.rs", "#[test]\nfn ok() { assert_eq!(1, 1); }\n")
+        .spec(
+            "system.k",
+            &format!(
+                "{PORTABLE_SYSTEM_K}\nimpl.Bind(ref.component(\"fixture\").operation(\"tick\")) {{ verified_by = [impl.symbol(\"ok\", \"tests/proof.rs\")] }}\n"
+            ),
+        );
+    repo.commit("add verifier");
+    ael_stdout(repo.root(), &["pin"]);
+    repo.commit("add pins");
+
+    fs::rename(repo.path(".ael/ael.pins"), repo.path(".ael/ael.lock")).unwrap();
+    repo.commit("legacy lock");
+    repo.write(
+        "tests/proof.rs",
+        "#[test]\nfn ok() { debug_assert_eq!(1, 1); }\n",
+    );
+
+    let legacy_check = run_ael(repo.root(), &["check", "--json"]);
+    assert_eq!(legacy_check.status.code(), Some(1), "{legacy_check:?}");
+    let legacy_json: Value = serde_json::from_slice(&legacy_check.stdout).unwrap();
+    assert_eq!(legacy_json["diagnostics"][0]["rule"], "pin/invalid");
+    assert_eq!(
+        legacy_json["diagnostics"][0]["loc"]["file"],
+        ".ael/ael.lock"
+    );
+    assert!(
+        legacy_json["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains(".ael/ael.lock")
+    );
+    let legacy_pin = run_ael(repo.root(), &["pin"]);
+    assert_eq!(legacy_pin.status.code(), Some(2), "{legacy_pin:?}");
+    let legacy_doctor = run_ael(repo.root(), &["doctor"]);
+    assert_eq!(legacy_doctor.status.code(), Some(1), "{legacy_doctor:?}");
+    assert!(
+        String::from_utf8_lossy(&legacy_doctor.stdout)
+            .contains("git mv .ael/ael.lock .ael/ael.pins")
+    );
+
+    // F5: removed 0.2.0 commands/flags emit migration hints (without acceptance hints).
+    for (args, expected) in [
+        (&["lock"][..], "ael pin"),
+        (&["schema"][..], "ael dev json-schema"),
+        (&["reconcile"][..], "ael vet"),
+        (&["check", "--only-new"][..], "--incremental"),
+        (&["check", "--depth"][..], "ael vet"),
+        (
+            &["inspect", "component.fixture", "--max-tokens", "100"][..],
+            "--full",
+        ),
+        (&["setup", "--yes"][..], "--non-interactive"),
+    ] {
+        let out = run_ael(repo.root(), args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains(expected), "{args:?}: {stderr}");
+    }
+
+    // F6 + F11: `ael inspect` renders declared `impl.Gap` and prints an explicit error on unknown ID.
+    let mut gap_repo = portable_repo();
+    gap_repo.spec(
+        "system.k",
+        &format!(
+            "{PORTABLE_SYSTEM_K}\nael.Invariant(\"safe\") {{ title = \"Safe\", statement = \"Safe.\", scope = [ref.component(\"fixture\")] }}\nimpl.Bind(ref.invariant(\"safe\")) {{ unverified = [impl.Gap {{ reason = \"Needs fault injection\" }}] }}\n"
+        ),
+    );
+    gap_repo.commit("add gap");
+    let inspect_gap = ael_stdout(gap_repo.root(), &["inspect", "invariant.safe"]);
+    assert!(
+        inspect_gap.contains("Needs fault injection"),
+        "{inspect_gap}"
+    );
+    let inspect_missing = run_ael(gap_repo.root(), &["inspect", "component.nope_xyz"]);
+    assert_eq!(inspect_missing.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&inspect_missing.stderr)
+            .contains("no entity matched `component.nope_xyz`")
+    );
+
+    // F7: `ael setup --mode` was removed. Every 0.2.0 spelling exits 2 with a migration hint
+    // and writes nothing.
+    let mut non_empty = TestRepo::new();
+    non_empty.write("src/lib.rs", "pub fn hi() {}\n");
+    non_empty.commit("src");
+    for mode in [
+        &["--mode", "greenfield"][..],
+        &["--mode", "agent"][..],
+        &["--mode=skip"][..],
+    ] {
+        let args = [&["setup", "--non-interactive"][..], mode].concat();
+        let out = run_ael(non_empty.root(), &args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("hint: `ael setup --mode` was removed"),
+            "{stderr}"
+        );
+        assert!(stderr.contains("ael skill install"), "{stderr}");
+        assert!(!non_empty.path(".ael").exists(), "{args:?}");
+        assert!(!non_empty.path(".agents").exists(), "{args:?}");
+    }
+
+    // F3: `diff` on broken spec exits 1 (not 70); non-git `diff` exits 2 (not 70).
+    let mut broken = TestRepo::new();
+    broken
+        .with_kcl_mod("broken", &[])
+        .spec("broken.k", "ael.Component(\"x\") { syntax error\n");
+    broken.commit("broken");
+    let broken_diff = run_ael(broken.root(), &["diff"]);
+    assert_eq!(broken_diff.status.code(), Some(1), "{broken_diff:?}");
+    let non_git = TestRepo::non_git();
+    non_git
+        .with_kcl_mod("ng", &[])
+        .spec("system.k", PORTABLE_SYSTEM_K);
+    let non_git_diff = run_ael(non_git.root(), &["diff"]);
+    assert_eq!(non_git_diff.status.code(), Some(2), "{non_git_diff:?}");
+
+    // F16: skill uninstall removes empty `.agents/skills` and `.agents` directories.
+    let skill_repo = TestRepo::non_git();
+    ael_stdout(skill_repo.root(), &["skill", "install"]);
+    assert!(
+        skill_repo
+            .path(".agents/skills/ael-init/SKILL.md")
+            .is_file()
+    );
+    ael_stdout(skill_repo.root(), &["skill", "uninstall"]);
+    assert!(!skill_repo.path(".agents").exists());
 }

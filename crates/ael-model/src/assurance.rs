@@ -78,7 +78,7 @@ pub(crate) fn bind_obligations(
     let mut invalid = |id: &str, reason: &str| {
         diagnostics.push(
             Diagnostic::new(
-                Rule::ModelInvalidBind,
+                Rule::SpecInvalidBind,
                 format!("{} obligation {id:?}: {reason}", entity.key),
             )
             .with_entity(entity.key.clone())
@@ -272,6 +272,9 @@ pub struct ClaimAssessment {
     pub claim: String,
     pub statement: String,
     pub critical: bool,
+    /// Explicit limits from impl.Gap. They remain visible even when all planned cases pass.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub declared_gaps: Vec<String>,
     pub assumptions: Vec<String>,
     pub challenged_assumptions: Vec<String>,
     pub status: AssuranceStatus,

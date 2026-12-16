@@ -187,10 +187,10 @@ impl.Bind(ref.component("ael_cli").operation("enforce_agent_and_git_hooks")) {
     ]
 }
 
-impl.Bind(ref.component("ael_cli").operation("run_interactive_setup")) {
+impl.Bind(ref.component("ael_cli").operation("setup_workspace")) {
     obligations = [
         impl.Obligation("preview") {
-            property = "Declining the proposed integration writes nothing and failed setup can be retried after rollback."
+            property = "Declining the proposed integration writes nothing. Initialization failure preserves preexisting files and permits a retry."
             scopes = ["decline_and_rollback"]
             requires = [
                 impl.Verify {
@@ -199,9 +199,9 @@ impl.Bind(ref.component("ael_cli").operation("run_interactive_setup")) {
                     argument = "Read the interactive preview, decline and inspect the repository for unexpected writes."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("setup_rolls_back_a_failed_check_and_can_be_retried", file = "crates/ael-cli/tests/cli_e2e.rs")
+                    verifier = impl.symbol("setup_rolls_back_init_writes_in_a_preexisting_directory", file = "crates/ael-cli/tests/cli_e2e.rs")
                     method = "cargo_test"
-                    argument = "Cause a check failure and verify cleanup and a successful retry."
+                    argument = "Block initialization with an existing file, verify rollback preserves its bytes and retry after removing the obstruction."
                 }
             ]
         }
@@ -255,7 +255,7 @@ impl.Bind(ref.component("ael_cli").operation("serve_workbench_http")) {
     ]
 }
 
-impl.Bind(ref.component("ael_engine").operation("build_context_envelope")) {
+impl.Bind(ref.component("ael_engine").operation("project_context")) {
     obligations = [
         impl.Obligation("content") {
             property = "Both projections keep requested roots and governance. The fuller projection includes transitive footprints and bounded snippets."
@@ -276,14 +276,14 @@ impl.Bind(ref.component("ael_engine").operation("build_context_envelope")) {
     ]
 }
 
-impl.Bind(ref.component("ael_engine").operation("compute_diff")) {
+impl.Bind(ref.component("ael_engine").operation("compare_revisions")) {
     obligations = [
         impl.Obligation("revisions") {
-            property = "Git revision comparisons handle aliased entities, changed contract fields and lost label scopes."
+            property = "Git revision comparisons handle renamed entities, changed contract fields and lost label scopes."
             scopes = ["aliases_and_drift"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("diff_handles_aliases_layer3_extra_fields_granularity_and_git_revisions", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("diff_handles_renames_layer3_extra_fields_granularity_and_git_revisions", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
                     argument = "Diff renamed entities and extra fields, including the revision-backed comparisons."
                 }
@@ -297,7 +297,7 @@ impl.Bind(ref.component("ael_engine").operation("compute_diff")) {
     ]
 }
 
-impl.Bind(ref.component("ael_engine").operation("project_edit_contracts")) {
+impl.Bind(ref.component("ael_engine").operation("edit_contracts")) {
     obligations = [
         impl.Obligation("projection") {
             property = "Edit contracts resolve ownership before creation and keep operations, tests and forbidden subtrees scoped to the path."
@@ -323,30 +323,30 @@ impl.Bind(ref.component("ael_engine").operation("project_edit_contracts")) {
     ]
 }
 
-impl.Bind(ref.component("ael_engine").operation("reconcile_workspace")) {
+impl.Bind(ref.component("ael_engine").operation("vet_boundaries")) {
     obligations = [
         impl.Obligation("edges") {
-            property = "The reconciliation report separates direct dependencies from transitive forbidden imports and pages scoped draft results."
+            property = "The vet report separates direct dependencies from transitive forbidden imports and pages scoped draft results."
             scopes = ["c_umbrella_and_draft"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("reconcile_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity", file = "crates/ael-engine/src/reconcile.rs")
+                    verifier = impl.symbol("vet_distinguishes_c_direct_includes_from_transitive_while_preserving_forbids_parity", file = "crates/ael-engine/src/vet.rs")
                     method = "cargo_test"
                     argument = "Check exact agreements and the transitive failing edge before and after editing the spec."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("reconcile_supports_partial_draft_component_focus_and_section_paging", file = "crates/ael-engine/src/reconcile.rs")
+                    verifier = impl.symbol("vet_supports_partial_draft_component_focus_and_section_paging", file = "crates/ael-engine/src/vet.rs")
                     method = "cargo_test"
                     argument = "Request a draft report for one component and assert focused sections and paging."
                 }
             ]
         }
         impl.Obligation("waivers") {
-            property = "A scoped active change affects the corresponding failing forbid in reconciliation."
+            property = "A scoped active change affects the corresponding failing forbid in the vet report."
             scopes = ["active_change"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("reconcile_honors_active_change_waivers_on_failing_forbids", file = "crates/ael-engine/src/reconcile.rs")
+                    verifier = impl.symbol("vet_honors_active_change_waivers_on_failing_forbids", file = "crates/ael-engine/src/vet.rs")
                     method = "cargo_test"
                     argument = "Reconcile the changed workspace and inspect the remaining failing forbids."
                 }
@@ -358,13 +358,13 @@ impl.Bind(ref.component("ael_engine").operation("reconcile_workspace")) {
 impl.Bind(ref.component("ael_engine").operation("run_check")) {
     obligations = [
         impl.Obligation("protection") {
-            property = "Committed checks and locked critical sections survive attempts to hide or relock unauthorized changes."
+            property = "Committed checks and pinned critical sections survive attempts to hide or repin unauthorized changes."
             scopes = ["base_and_drift"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("base_protected_lock_handles_test_only_edits_fake_relock_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("base_protected_pin_handles_test_only_edits_fake_repin_stale_restore_and_removed_verifiers", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
-                    argument = "Change only a bound test, attempt a relock, restore stale content and remove bindings against a fixed base."
+                    argument = "Change only a bound test, attempt a repin, restore stale content and remove bindings against a fixed base."
                 }
                 impl.Verify {
                     verifier = impl.symbol("guard_critical_section_drift_blocks_bypass_and_ignores_unrelated_edits", file = "crates/ael-engine/tests/it/session_and_security.rs")
@@ -387,21 +387,21 @@ impl.Bind(ref.component("ael_engine").operation("run_check")) {
     ]
 }
 
-impl.Bind(ref.component("ael_engine").operation("write_lockfile")) {
+impl.Bind(ref.component("ael_engine").operation("record_pins")) {
     obligations = [
         impl.Obligation("persistence") {
-            property = "Locking persists symbol and scope digests, and a read-only currency probe distinguishes missing, current and stale lockfiles."
+            property = "Pinning persists symbol and scope digests, and a read-only currency probe distinguishes missing, current and stale lockfiles."
             scopes = ["locked_symbols_and_labels"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("grounding_lock_end_to_end_drift_and_readonly_lockfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
+                    verifier = impl.symbol("grounding_pin_end_to_end_drift_and_readonly_pinfile", file = "crates/ael-engine/tests/it/drift_change_diff.rs")
                     method = "cargo_test"
-                    argument = "Inspect the lock-backed checks after signature and guard edits and verify protected lock behavior."
+                    argument = "Inspect the pin-backed checks after signature and guard edits and verify protected pin behavior."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("lock_is_current_tracks_missing_current_and_stale_lockfile_without_writing", file = "crates/ael-engine/tests/it/session_and_security.rs")
+                    verifier = impl.symbol("pins_are_current_tracks_missing_current_and_stale_pinfile_without_writing", file = "crates/ael-engine/tests/it/session_and_security.rs")
                     method = "cargo_test"
-                    argument = "Probe all three lock states and check the on-disk file is unchanged."
+                    argument = "Probe all three pin states and check the on-disk file is unchanged."
                 }
             ]
         }
@@ -505,7 +505,7 @@ impl.Bind(ref.component("ael_kcl").operation("materialize_embedded_ontology")) {
 impl.Bind(ref.component("ael_model").operation("apply_change_waivers")) {
     obligations = [
         impl.Obligation("scope") {
-            property = "Waivers require explicit rule slugs, apply to matching scopes and cannot waive lock drift."
+            property = "Waivers require explicit rule slugs, apply to matching scopes and cannot waive pin drift."
             scopes = ["explicit_rules"]
             requires = [
                 impl.Verify {
@@ -519,7 +519,7 @@ impl.Bind(ref.component("ael_model").operation("apply_change_waivers")) {
                     argument = "Check the applied waiver and challenged assumptions in the model fixture."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers", file = "crates/ael-model/src/tests.rs")
+                    verifier = impl.symbol("pin_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers", file = "crates/ael-model/src/tests.rs")
                     method = "cargo_test"
                     argument = "Check rule metadata and guidance for protected drift diagnostics."
                 }
@@ -557,7 +557,7 @@ impl.Bind(ref.component("ael_model").operation("build_and_check_graph")) {
 impl.Bind(ref.component("ael_model").operation("diff_graphs")) {
     obligations = [
         impl.Obligation("semantics") {
-            property = "Graph differences separate text review from structural weakening, classify bound changes and honor tested aliases."
+            property = "Graph differences separate text review from structural weakening, classify bound changes and honor tested renames."
             scopes = ["text_bounds_and_aliases"]
             requires = [
                 impl.Verify {
@@ -580,7 +580,7 @@ impl.Bind(ref.component("ael_model").operation("diff_graphs")) {
     ]
 }
 
-impl.Bind(ref.component("ael_wasm").operation("build_workbench_bundle")) {
+impl.Bind(ref.component("ael_wasm").operation("compile_bundle")) {
     obligations = [
         impl.Obligation("spec_inventory") {
             property = "A spec-only compilation lists declared cases and critical gaps but cannot award support or claim to have resolved source verifiers."
@@ -633,7 +633,7 @@ impl.Bind(ref.component("ael_wasm").operation("reject_kcl_wasm_plugin")) {
     ]
 }
 
-impl.Bind(ref.component("npm_distribution").operation("launch_platform_binary")) {
+impl.Bind(ref.component("npm_launcher").operation("launch_platform_binary")) {
     obligations = [
         impl.Obligation("dispatch") {
             property = "The selected host binary receives the arguments and propagates exit and termination. A missing package is diagnosed."
@@ -654,7 +654,7 @@ impl.Bind(ref.component("npm_distribution").operation("launch_platform_binary"))
     ]
 }
 
-impl.Bind(ref.component("npm_distribution").operation("stage_npm_release_packages")) {
+impl.Bind(ref.component("delivery").operation("stage_npm_release_packages")) {
     obligations = [
         impl.Obligation("staging") {
             property = "Staging prepares the platform packages with pinned version metadata and publishable documentation."
@@ -670,7 +670,7 @@ impl.Bind(ref.component("npm_distribution").operation("stage_npm_release_package
     ]
 }
 
-impl.Bind(ref.component("workbench_tooling").operation("export_static_demo")) {
+impl.Bind(ref.component("ui_tooling").operation("export_static_demo")) {
     obligations = [
         impl.Obligation("snapshot") {
             property = "Exported graph, check and entity data retain relative links, exclude host paths and render without calling a live API."
@@ -691,7 +691,7 @@ impl.Bind(ref.component("workbench_tooling").operation("export_static_demo")) {
     ]
 }
 
-impl.Bind(ref.component("workbench_tooling").operation("generate_zod_schemas")) {
+impl.Bind(ref.component("ui_tooling").operation("generate_zod_schemas")) {
     obligations = [
         impl.Obligation("generation") {
             property = "Generating the two schema artifacts from the current CLI reproduces the checked-in bytes."
@@ -707,7 +707,7 @@ impl.Bind(ref.component("workbench_tooling").operation("generate_zod_schemas")) 
     ]
 }
 
-impl.Bind(ref.component("workbench_ui").operation("fetch_workbench_query")) {
+impl.Bind(ref.component("workspace_data").operation("fetch_workbench_query")) {
     obligations = [
         impl.Obligation("transport") {
             property = "Map queries resolve via local API, exported JSON and a compiled GitHub workspace without a live API fallback in static mode."
@@ -723,7 +723,7 @@ impl.Bind(ref.component("workbench_ui").operation("fetch_workbench_query")) {
     ]
 }
 
-impl.Bind(ref.component("workbench_ui").operation("layout_system_map")) {
+impl.Bind(ref.component("atlas").operation("layout_system_map")) {
     obligations = [
         impl.Obligation("layout") {
             property = "Projection preserves the fixture entities and layout routes edges orthogonally with deterministic placement on reordered input."
@@ -739,7 +739,7 @@ impl.Bind(ref.component("workbench_ui").operation("layout_system_map")) {
     ]
 }
 
-impl.Bind(ref.component("workbench_ui").operation("load_github_wasm_bundle")) {
+impl.Bind(ref.component("workspace_data").operation("load_github_workspace")) {
     obligations = [
         impl.Obligation("download") {
             property = "A pinned two-file remote spec produces a rendered component via one WASI worker, excluding the unrelated source blob."

@@ -2,8 +2,8 @@
 //! workspace scaffolding.
 //!
 //! - **Pass 1**: Parse `.ael/ext/**/*.k` and live `.k` files with `kcl-parser`, enforce
-//!   `model/import-isolation`, resolve repo-local extension subclasses, discover entities,
-//!   detect `id`/`alias` collisions, and materialize `.gen/ael` and `.gen/packs`.
+//!   `spec/import-isolation`, resolve repo-local extension subclasses, discover entities,
+//!   detect `id` collisions, and materialize `.gen/ael` and `.gen/packs`.
 //! - **Pass 2**: Evaluate live entity directories via `kcl-runner` (`ael_live_bundle` collecting
 //!   `ael.Entity.instances(True)`, `impl.Bind.instances(True)`, and enabled pack bindings) and
 //!   decode into typed [`ael_model`] values.
@@ -59,6 +59,21 @@ pub fn init_workspace_with_ignores(
     packs: &[PackId],
     ignores: &[String],
 ) -> Result<InitReport> {
+    let configured = ignores.iter().any(|glob| !glob.trim().is_empty());
+    init_workspace(repo_root, name, packs, configured.then_some(ignores))
+}
+
+/// Scaffold a workspace. Pass an explicit ignore list, even if empty, to expose
+/// the setting in the generated manifest.
+///
+/// # Errors
+/// Returns an error on an existing manifest or if workspace creation fails.
+pub fn init_workspace(
+    repo_root: &Path,
+    name: Option<&str>,
+    packs: &[PackId],
+    ignores: Option<&[String]>,
+) -> Result<InitReport> {
     let ael_dir = repo_root.join(".ael");
     reject_if_symlink(&ael_dir)?;
     let manifest_path = ael_dir.join("kcl.mod");
@@ -77,6 +92,7 @@ pub fn init_workspace_with_ignores(
     let enabled_packs: BTreeSet<PackId> = packs.iter().copied().collect();
     let ordered_packs: Vec<PackId> = enabled_packs.iter().copied().collect();
     let ordered_ignores: Vec<String> = ignores
+        .unwrap_or_default()
         .iter()
         .map(|s| s.trim())
         .filter(|s| !s.is_empty())
@@ -85,7 +101,11 @@ pub fn init_workspace_with_ignores(
         .into_iter()
         .collect();
 
-    let manifest = render_manifest(&package_name, &ordered_packs, &ordered_ignores);
+    let manifest = manifest_text(
+        &package_name,
+        &ordered_packs,
+        ignores.map(|_| ordered_ignores.as_slice()),
+    );
 
     fs::write(&manifest_path, &manifest)?;
     let mut created_files = vec![manifest_path];
@@ -117,10 +137,14 @@ pub fn init_workspace_with_ignores(
 /// template. Callers pass `packs` and `ignores` already sorted and deduplicated.
 #[must_use]
 pub fn render_manifest(package_name: &str, packs: &[PackId], ignores: &[String]) -> String {
+    manifest_text(package_name, packs, Some(ignores))
+}
+
+fn manifest_text(package_name: &str, packs: &[PackId], ignores: Option<&[String]>) -> String {
     let mut manifest = format!(
         "[package]\nname = \"{package_name}\"\nedition = \"{KCL_EDITION}\"\nversion = \"0.1.0\"\n\n[dependencies]\nael = {{ path = \".gen/ael\" }}\npacks = {{ path = \".gen/packs\" }}\n"
     );
-    if !packs.is_empty() || !ignores.is_empty() {
+    if !packs.is_empty() || ignores.is_some() {
         manifest.push_str("\n[ael]\n");
         if !packs.is_empty() {
             let quoted: Vec<String> = packs
@@ -129,7 +153,8 @@ pub fn render_manifest(package_name: &str, packs: &[PackId], ignores: &[String])
                 .collect();
             let _ = writeln!(manifest, "packs = [{}]", quoted.join(", "));
         }
-        if !ignores.is_empty() {
+        if let Some(ignores) = ignores {
+            manifest.push_str("# Repository-relative globs excluded from source indexing.\n");
             let quoted: Vec<String> = ignores
                 .iter()
                 .map(|ig| toml::Value::String(ig.clone()).to_string())
@@ -203,6 +228,14 @@ fn infer_name_from_go_mod(repo_root: &Path) -> Option<String> {
             .unwrap_or(without_comment)
             .trim()
             .trim_end_matches('/');
+        let unquoted = unquoted
+            .rsplit_once('/')
+            .filter(|(_, suffix)| {
+                suffix.strip_prefix('v').is_some_and(|digits| {
+                    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+                })
+            })
+            .map_or(unquoted, |(path, _)| path);
         if let Some(seg) = unquoted.rsplit('/').next().filter(|s| !s.is_empty()) {
             return Some(seg.to_owned());
         }
@@ -265,11 +298,29 @@ pub fn load_ignore_patterns(ael_dir: &Path) -> Result<Vec<String>> {
     Ok(KclManifest::load(ael_dir)?.ael.ignore)
 }
 
+/// Report whether `ael_dir` holds at least one authored `.k` file outside `.gen/` and `.git/`.
+///
+/// Uses the same discovery as compilation, so `false` here means compilation fails with
+/// [`KclError::EmptyWorkspace`].
+///
+/// # Errors
+/// Returns an error if `ael_dir` is a symlink, cannot be resolved or walked, contains a symlink
+/// outside `.gen/` and `.git/`, or `kcl.mod` is invalid TOML.
+pub fn has_authored_files(ael_dir: &Path) -> Result<bool> {
+    Ok(!WorkspaceLayout::discover(ael_dir)?.is_empty())
+}
+
 #[derive(Debug, Default)]
 struct LiveEvalBundle {
     entities: Vec<Value>,
     impl_binds: Vec<(Value, SourceLoc)>,
     security_binds: Vec<(Value, SourceLoc)>,
+}
+
+struct CompiledDeclarations {
+    entities: Vec<Entity>,
+    impl_binds: Vec<ImplBinding>,
+    security_binds: Vec<SecurityBinding>,
 }
 
 const LIVE_BUNDLE_SELECTOR: &str = "ael_live_bundle";
@@ -279,7 +330,10 @@ impl WorkspaceLayout {
     /// Compile this discovered workspace end-to-end through the 3-pass KCL pipeline.
     pub(crate) fn compile(self, snapshot: Option<Snapshot<'_>>) -> Result<Workspace> {
         if self.is_empty() {
-            bail!("no `.k` files found under {}", self.ael_dir.display());
+            return Err(KclError::EmptyWorkspace {
+                ael_dir: self.ael_dir,
+            }
+            .into());
         }
 
         // Validate configured packs before Pass 1 so unknown pack names fail fast without
@@ -318,7 +372,7 @@ impl WorkspaceLayout {
         self.check_import_isolation(&changes.modules, &mut diagnostics);
         if diagnostics
             .iter()
-            .any(|d| d.rule == Rule::ModelImportIsolation)
+            .any(|d| d.rule == Rule::SpecImportIsolation)
         {
             let mut ws = Workspace::from_diagnostics(diagnostics);
             relativize_workspace_locs(&mut ws, &self.ael_dir);
@@ -329,7 +383,7 @@ impl WorkspaceLayout {
         let discovered = hierarchy.discover_entities(&live_and_ext.modules, &mut diagnostics);
         if diagnostics
             .iter()
-            .any(|d| d.severity == Severity::Error && d.rule != Rule::ModelSchema)
+            .any(|d| d.severity == Severity::Error && d.rule != Rule::SpecSchema)
         {
             let mut ws = Workspace::from_diagnostics(diagnostics);
             relativize_workspace_locs(&mut ws, &self.ael_dir);
@@ -349,8 +403,13 @@ impl WorkspaceLayout {
             .collect();
 
         if let Some(snapshot) = &snapshot {
-            // Keep the live compiler's editor packages and validation on a miss.
-            snapshot.live.clone().prepare()?;
+            // Keep the live compiler's editor packages and validation on a miss; skip when
+            // `.ael/` is mounted read-only.
+            if let Err(err) = snapshot.live.clone().prepare()
+                && !is_readonly_io(&err)
+            {
+                return Err(err);
+            }
         }
         let mut prepared = self.prepare()?;
         prepared.portable = snapshot.is_some();
@@ -372,7 +431,7 @@ impl WorkspaceLayout {
                 .collect()
         };
 
-        let (entities, impl_binds, security_binds) = decode_live_bundle(bundle, discovered)?;
+        let declarations = bundle.decode(discovered)?;
 
         // Pass 3: Evaluate active change files with `.gen/ael` in scope.
         let active_changes =
@@ -381,9 +440,9 @@ impl WorkspaceLayout {
         dedup_schema_diagnostics(&mut diagnostics);
 
         let mut graph = Graph::build_with_overlays(
-            entities,
-            impl_binds,
-            security_binds,
+            declarations.entities,
+            declarations.impl_binds,
+            declarations.security_binds,
             prepared.enabled_packs.clone(),
             diagnostics,
         );
@@ -495,16 +554,52 @@ enum KclExecOutput {
     Diagnostics(Vec<Diagnostic>),
 }
 
+struct Collection {
+    module: &'static str,
+    schema: &'static str,
+    output: &'static str,
+}
+
+const ENTITIES: Collection = Collection {
+    module: "ael",
+    schema: "ael.Entity",
+    output: "entities",
+};
+const IMPL_BINDS: Collection = Collection {
+    module: "ael.impl",
+    schema: "impl.Bind",
+    output: "impl_binds",
+};
+const SECURITY_BINDS: Collection = Collection {
+    module: "packs.security as security",
+    schema: "security.Label",
+    output: "security_binds",
+};
+
+fn live_collector(packs: &BTreeSet<PackId>) -> String {
+    let optional = packs.iter().map(|pack| match pack {
+        PackId::Security => SECURITY_BINDS,
+    });
+    let collections = [ENTITIES, IMPL_BINDS].into_iter().chain(optional);
+    let mut imports = String::new();
+    let mut bundle = format!("\n{LIVE_BUNDLE_SELECTOR} = {{\n");
+    for Collection {
+        module,
+        schema,
+        output,
+    } in collections
+    {
+        let _ = writeln!(imports, "import {module}");
+        let _ = writeln!(bundle, "    {output} = {schema}.instances(True)");
+    }
+    bundle.push_str("}\n");
+    imports + &bundle
+}
+
 impl PreparedWorkspace {
     fn materialize_live_collector(&self) -> Result<PathBuf> {
-        let has_security = self.enabled_packs.contains(&PackId::Security);
-        let source = if has_security {
-            "import ael\nimport ael.impl\nimport packs.security as security\n\nael_live_bundle = {\n    entities = ael.Entity.instances(True)\n    impl_binds = impl.Bind.instances(True)\n    security_binds = security.Bind.instances(True)\n}\n"
-        } else {
-            "import ael\nimport ael.impl\n\nael_live_bundle = {\n    entities = ael.Entity.instances(True)\n    impl_binds = impl.Bind.instances(True)\n}\n"
-        };
         let path = self.gen_dir.join("_collect.k");
-        write_if_changed(&path, source)?;
+        write_if_changed(&path, &live_collector(&self.enabled_packs))?;
         Ok(path)
     }
 
@@ -657,15 +752,15 @@ impl PreparedWorkspace {
                 }
             };
             let mut obj = parse_kcl_bundle_json(&raw_json, LIVE_BUNDLE_SELECTOR)?;
-            if let Some(Value::Array(arr)) = obj.remove("entities") {
+            if let Some(Value::Array(arr)) = obj.remove(ENTITIES.output) {
                 combined.entities.extend(arr);
             }
-            if let Some(Value::Array(arr)) = obj.remove("impl_binds") {
+            if let Some(Value::Array(arr)) = obj.remove(IMPL_BINDS.output) {
                 combined
                     .impl_binds
                     .extend(arr.into_iter().map(|v| (v, dir_loc.clone())));
             }
-            if let Some(Value::Array(arr)) = obj.remove("security_binds") {
+            if let Some(Value::Array(arr)) = obj.remove(SECURITY_BINDS.output) {
                 combined
                     .security_binds
                     .extend(arr.into_iter().map(|v| (v, dir_loc.clone())));
@@ -721,7 +816,7 @@ impl PreparedWorkspace {
                 if !seen_ids.insert(chg.id.clone()) {
                     diagnostics.push(
                         Diagnostic::new(
-                            Rule::ModelDuplicateId,
+                            Rule::SpecDuplicateId,
                             format!("duplicate active Change id `{}`", chg.id),
                         )
                         .with_loc(Some(file_loc.clone())),
@@ -740,43 +835,46 @@ impl PreparedWorkspace {
     }
 }
 
-fn decode_live_bundle(
-    bundle: LiveEvalBundle,
-    discovered: Vec<DiscoveredEntity>,
-) -> Result<(Vec<Entity>, Vec<ImplBinding>, Vec<SecurityBinding>)> {
-    let mut loc_map: BTreeMap<EntityKey, SourceLoc> = discovered
-        .into_iter()
-        .map(|item| (item.key, item.loc))
-        .collect();
+impl LiveEvalBundle {
+    fn decode(self, discovered: Vec<DiscoveredEntity>) -> Result<CompiledDeclarations> {
+        let mut loc_map: BTreeMap<EntityKey, SourceLoc> = discovered
+            .into_iter()
+            .map(|item| (item.key, item.loc))
+            .collect();
 
-    let mut entities = Vec::with_capacity(bundle.entities.len());
-    for val in bundle.entities {
-        let Value::Object(raw) = val else {
-            continue;
-        };
-        let mut entity = Entity::from_raw_map(raw)
-            .map_err(|err| anyhow!("decoding entity from KCL output: {err}"))?;
-        entity.loc = loc_map.remove(&entity.key);
-        entities.push(entity);
+        let mut entities = Vec::with_capacity(self.entities.len());
+        for val in self.entities {
+            let Value::Object(raw) = val else {
+                continue;
+            };
+            let mut entity = Entity::from_raw_map(raw)
+                .map_err(|err| anyhow!("decoding entity from KCL output: {err}"))?;
+            entity.loc = loc_map.remove(&entity.key);
+            entities.push(entity);
+        }
+
+        let mut impl_binds = Vec::with_capacity(self.impl_binds.len());
+        for (val, loc) in self.impl_binds {
+            let mut bind: ImplBinding = serde_json::from_value(val)
+                .map_err(|err| anyhow!("decoding impl.Bind from KCL output: {err}"))?;
+            bind.loc = Some(loc);
+            impl_binds.push(bind);
+        }
+
+        let mut security_binds = Vec::with_capacity(self.security_binds.len());
+        for (val, loc) in self.security_binds {
+            let mut bind: SecurityBinding = serde_json::from_value(val)
+                .map_err(|err| anyhow!("decoding security.Label from KCL output: {err}"))?;
+            bind.loc = Some(loc);
+            security_binds.push(bind);
+        }
+
+        Ok(CompiledDeclarations {
+            entities,
+            impl_binds,
+            security_binds,
+        })
     }
-
-    let mut impl_binds = Vec::with_capacity(bundle.impl_binds.len());
-    for (val, loc) in bundle.impl_binds {
-        let mut bind: ImplBinding = serde_json::from_value(val)
-            .map_err(|err| anyhow!("decoding impl.Bind from KCL output: {err}"))?;
-        bind.loc = Some(loc);
-        impl_binds.push(bind);
-    }
-
-    let mut security_binds = Vec::with_capacity(bundle.security_binds.len());
-    for (val, loc) in bundle.security_binds {
-        let mut bind: SecurityBinding = serde_json::from_value(val)
-            .map_err(|err| anyhow!("decoding security.Bind from KCL output: {err}"))?;
-        bind.loc = Some(loc);
-        security_binds.push(bind);
-    }
-
-    Ok((entities, impl_binds, security_binds))
 }
 
 fn kcl_diagnostics_to_ael(
@@ -801,7 +899,7 @@ fn kcl_diagnostics_to_ael(
         if !seen.insert((Some(loc.clone()), message.clone())) {
             continue;
         }
-        let mut diag = Diagnostic::new(Rule::ModelSchema, message).with_loc(Some(loc.clone()));
+        let mut diag = Diagnostic::new(Rule::SpecSchema, message).with_loc(Some(loc.clone()));
         if let Some(entity_key) = entity_by_loc.get(&loc) {
             diag = diag.with_entity(entity_key.clone());
         }
@@ -811,7 +909,7 @@ fn kcl_diagnostics_to_ael(
     if out.is_empty() {
         let message = clean_fallback_kcl_message(fallback_msg);
         let mut diag =
-            Diagnostic::new(Rule::ModelSchema, message).with_loc(Some(fallback_loc.clone()));
+            Diagnostic::new(Rule::SpecSchema, message).with_loc(Some(fallback_loc.clone()));
         if let Some(entity_key) = entity_by_loc.get(fallback_loc) {
             diag = diag.with_entity(entity_key.clone());
         }
@@ -874,7 +972,7 @@ fn clean_fallback_kcl_message(raw: &str) -> String {
 fn dedup_schema_diagnostics(diagnostics: &mut Vec<Diagnostic>) {
     let mut seen: BTreeSet<(Option<SourceLoc>, String)> = BTreeSet::new();
     diagnostics.retain(|diag| {
-        if diag.rule != Rule::ModelSchema {
+        if diag.rule != Rule::SpecSchema {
             return true;
         }
         seen.insert((diag.loc.clone(), diag.message.clone()))
@@ -886,7 +984,7 @@ fn suppress_cascading_unresolved_refs(
     failed_dir_keys: &BTreeSet<EntityKey>,
 ) {
     diagnostics.retain(|diag| {
-        if diag.rule != Rule::ModelUnresolvedRef {
+        if diag.rule != Rule::SpecUnresolvedRef {
             return true;
         }
         !is_cascading_unresolved_ref(&diag.message, failed_dir_keys)
@@ -980,6 +1078,20 @@ fn relativize_workspace_locs(ws: &mut Workspace, ael_dir: &Path) {
     }
 }
 
+/// True when `err` was caused by a permission-denied or read-only-filesystem write.
+pub(crate) fn is_readonly_io(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io_err| {
+                matches!(
+                    io_err.kind(),
+                    std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem
+                )
+            })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -987,6 +1099,41 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+
+    #[test]
+    fn live_collector_is_deterministic_with_and_without_security() {
+        for packs in [&[][..], &[PackId::Security][..]] {
+            let repo = TempDir::new().unwrap();
+            let report =
+                init_workspace_with_ignores(repo.path(), Some("demo"), packs, &[]).unwrap();
+            let mut spec = String::from("import ael\nimport ael.ref\nimport ael.impl\n");
+            if !packs.is_empty() {
+                spec.push_str("import packs.security as security\n");
+            }
+            spec.push_str(
+                r#"
+ael.Component("core") { title = "Core", statement = "Runs jobs." }
+impl.Bind(ref.component("core")) { owns = [impl.glob("src/**")] }
+"#,
+            );
+            if !packs.is_empty() {
+                spec.push_str(
+                    r#"security.Label(ref.component("core")) { privilege = "privileged" }"#,
+                );
+            }
+            fs::write(report.ael_dir.join("system.k"), spec).unwrap();
+            let compile = || {
+                let layout = WorkspaceLayout::discover(&report.ael_dir).unwrap();
+                let ws = layout.compile(None).unwrap();
+                assert!(!ws.graph.has_errors(), "{:?}", ws.graph.diagnostics);
+                assert_eq!(ws.graph.entities.len(), 1);
+                assert_eq!(ws.graph.impl_bindings.len(), 1);
+                assert_eq!(ws.graph.security_bindings.len(), packs.len());
+                fs::read_to_string(report.ael_dir.join(".gen/_collect.k")).unwrap()
+            };
+            assert_eq!(compile(), compile());
+        }
+    }
 
     static CWD_LOCK: Mutex<()> = Mutex::new(());
 

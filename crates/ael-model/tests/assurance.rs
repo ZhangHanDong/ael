@@ -284,7 +284,7 @@ fn duplicate_obligations_scopes_and_checks_are_invalid_bindings() {
             graph
                 .diagnostics
                 .iter()
-                .any(|d| d.rule == Rule::ModelInvalidBind)
+                .any(|d| d.rule == Rule::SpecInvalidBind)
         );
         assert!(graph.assess("current", "", vec![], false).is_err());
     }

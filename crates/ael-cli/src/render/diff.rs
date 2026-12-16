@@ -9,75 +9,321 @@ use similar::{ChangeTag, TextDiff};
 
 use crate::render::code_list;
 use ael_engine::DiffReport;
-use ael_engine::drift::{LockedChangeKind, LockedChangeStatus};
+use ael_engine::drift::{PinnedChangeKind, PinnedChangeStatus};
 use ael_engine::git::{DiffTarget, GitRev};
 
-/// Render a GitHub PR comment with a stable marker for updating the same comment.
-#[must_use]
-pub fn pr_comment(report: &DiffReport) -> String {
-    let (mut added, mut removed, mut modified) = (0, 0, 0);
-    for change in &report.diff.changes {
-        match change {
-            EntityChange::Added { .. } => added += 1,
-            EntityChange::Removed { .. } => removed += 1,
-            EntityChange::Amended { .. } | EntityChange::RenamedEntity { .. } => modified += 1,
+/// Keep authored text inside a single Markdown item, including multiline statements.
+fn escape(value: impl Display) -> String {
+    let mut out = String::new();
+    for ch in value.to_string().chars() {
+        match ch {
+            '\n' => out.push_str("<br>"),
+            '\r' => (),
+            '&' | '<' | '>' | '[' | ']' | '(' | ')' | '`' | '*' | '_' | '~' | '!' | '\\' | '@'
+            | '#' | '|' => {
+                let _ = write!(out, "&#{};", u32::from(ch));
+            }
+            _ => out.push(ch),
         }
     }
+    out
+}
 
-    let breaking = report.diff.breaking_changes.len();
-    let contract = report.diff.contract_text_changes.len();
-    let locked = report.locked_changes.len();
-    let drift = report.drift_findings.len();
-    let verdict = if report.has_breaking_changes() {
-        format!("BREAKING CHANGES ({breaking})")
-    } else if report.has_review_required() {
-        format!("REVIEW REQUIRED ({})", contract + locked)
-    } else {
-        "PASS (0 breaking changes)".to_owned()
-    };
-    let mut out = format!(
-        "<!-- ael-pr-review -->\n\
-             ## AEL architecture — {verdict}\n\n\
-             | Added | Removed | Modified | Breaking | Contract text | Locked changes | Code drift |\n\
-             | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n\
-             | {added} | {removed} | {modified} | {breaking} | {contract} | {locked} | {drift} |\n"
-    );
-
-    write_pr_details(
-        &mut out,
-        "Breaking changes",
-        report.diff.breaking_changes.iter(),
-    );
-    write_pr_details(
-        &mut out,
-        "Code drift findings",
-        report.drift_findings.iter().map(|d| {
-            let mut detail = format!("[{}] {}", d.severity, d.rule);
-            if let Some(loc) = &d.loc {
-                let _ = write!(detail, " ({}:{})", loc.file.display(), loc.line);
+fn review_names(report: &DiffReport) -> BTreeMap<&EntityKey, String> {
+    let mut titles = BTreeMap::new();
+    let mut counts = BTreeMap::new();
+    for e in &report.review_entities {
+        let title = if !e.title.trim().is_empty() {
+            e.title.clone()
+        } else if let Some(sentence) = e.statement.trim().split_inclusive(['.', '?', '!']).next() {
+            let mut short: String = sentence.chars().take(110).collect();
+            if short.len() < sentence.len() {
+                short.push('…');
             }
-            let _ = write!(detail, ": {}", d.message);
-            detail
-        }),
-    );
-    write_pr_details(
-        &mut out,
-        "Contract text changes",
-        report.diff.contract_text_changes.iter().map(|change| {
-            format!(
-                "{}\nBefore: {}\nAfter: {}",
-                change.key, change.before, change.after
+            short
+        } else {
+            e.key.to_string()
+        };
+        *counts.entry(title.clone()).or_insert(0) += 1;
+        titles.insert(&e.key, title);
+    }
+    for (key, title) in &mut titles {
+        if counts[title] > 1 {
+            let _ = write!(title, " ({})", key.id);
+        }
+    }
+    titles
+}
+
+fn field_delta(field: &FieldChange) -> String {
+    fn values(value: &Option<Value>) -> &[Value] {
+        match value {
+            Some(Value::Array(items)) => items,
+            Some(item) => std::slice::from_ref(item),
+            None => &[],
+        }
+    }
+    let before = values(&field.before);
+    let after = values(&field.after);
+    let difference = |a: &[Value], b: &[Value]| {
+        a.iter()
+            .filter(|v| !b.contains(v))
+            .map(|v| format!("“{}”", v.as_str().map_or_else(|| escape(v), escape)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let old = difference(before, after);
+    let new = difference(after, before);
+    let (verb, delta) = match (old.is_empty(), new.is_empty()) {
+        (true, true) => ("reordered", difference(after, &[])),
+        (true, false) => ("added", new),
+        (false, true) => ("removed", old),
+        _ => ("changed", format!("{old} → {new}")),
+    };
+    let label = match field.field.as_str() {
+        "pre" => format!("Precondition {verb}"),
+        "post" => format!("Postcondition {verb}"),
+        "bounds" => "Bound loosened or removed".into(),
+        "preserves" => "Invariant no longer preserved".into(),
+        "satisfies" => "Requirement no longer satisfied".into(),
+        "scope" | "impl.owns" => "Scope narrowed".into(),
+        f if f.starts_with("forbids[") || f == "forbids" => {
+            "Previously forbidden dependency allowed".into()
+        }
+        f => format!("{} {verb}", escape(f)),
+    };
+    format!("**{label}** — {delta}")
+}
+
+fn proof(kind: PinnedChangeKind, removed: bool, key: Option<&EntityKey>, location: &str) -> String {
+    let label = match (kind, removed) {
+        (PinnedChangeKind::Signature, _) => "Bound signature changed",
+        (PinnedChangeKind::Label, true) => "Labeled code binding removed or redirected",
+        (PinnedChangeKind::Label, false) => "Labeled code block modified",
+        (_, true) => "Verification binding removed or redirected",
+        (PinnedChangeKind::VerifierSymbol, false) => {
+            return format!(
+                "**Verification test modified**{location}<br>Check that the assertion wasn't weakened."
+            );
+        }
+        (PinnedChangeKind::VerifierFile, false) => {
+            let noun = key.map_or("promise", |k| k.kind.as_str());
+            return format!(
+                "**Verification file modified**{location}<br>Check that the edit preserves the assertions supporting this {noun}."
+            );
+        }
+    };
+    format!("**{label}**{location}")
+}
+
+fn breaking_item(
+    report: &DiffReport,
+    change: &BreakingChange,
+    name: impl Fn(&EntityKey) -> String,
+    gaps: &BTreeMap<&EntityKey, String>,
+) -> String {
+    match change {
+        BreakingChange::EntityRemoved { key } => format!("{} — **Removed**", name(key)),
+        BreakingChange::FieldChanged { key, field } if field == "impl.verified_by" => {
+            let mut line = format!("{} — **Last verification evidence removed**", name(key));
+            if let Some(reason) = gaps.get(key) {
+                let _ = write!(line, "<br>Verification gap declared — {reason}");
+            }
+            line
+        }
+        BreakingChange::FieldChanged { key, field } => {
+            let delta = report
+                .diff
+                .changes
+                .iter()
+                .find(|c| c.key() == key)
+                .and_then(|c| match c {
+                    EntityChange::Amended { fields, .. }
+                    | EntityChange::RenamedEntity { fields, .. } => {
+                        fields.iter().find(|f| f.field == *field)
+                    }
+                    _ => None,
+                })
+                .expect("breaking field belongs to an entity change");
+            format!("{} — {}", name(key), field_delta(delta))
+        }
+        BreakingChange::ConfigChanged { field, detail } => {
+            format!("{} — {}", escape(field), escape(detail))
+        }
+        BreakingChange::Drift {
+            entity,
+            loc,
+            rule,
+            message,
+            verifier_kind,
+            ..
+        } => {
+            let mut line = entity
+                .as_ref()
+                .map(|k| format!("{} — ", name(k)))
+                .unwrap_or_default();
+            let location = loc
+                .as_ref()
+                .map(|l| format!(" · {}:{}", escape(l.file.display()), l.line))
+                .unwrap_or_default();
+            let kind = match rule {
+                Rule::DriftSignatureChanged => Some(PinnedChangeKind::Signature),
+                Rule::DriftLabelModified => Some(PinnedChangeKind::Label),
+                Rule::DriftVerifierModified
+                    if *verifier_kind == Some(ael_model::VerifierKind::File) =>
+                {
+                    Some(PinnedChangeKind::VerifierFile)
+                }
+                Rule::DriftVerifierModified => Some(PinnedChangeKind::VerifierSymbol),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                line.push_str(&proof(kind, false, entity.as_ref(), &location));
+            } else {
+                line.push_str(&escape(message));
+                line.push_str(&location);
+            }
+            line
+        }
+    }
+}
+
+/// Empty output means that the comparison succeeded without a review item.
+#[must_use]
+pub fn pr_comment(report: &DiffReport) -> String {
+    if !report.needs_pr_review() {
+        return String::new();
+    }
+    let names = review_names(report);
+    let name = |key: &EntityKey| {
+        format!(
+            "**{}** ({})",
+            names.get(key).map_or_else(|| escape(key), escape),
+            key.kind.as_str()
+        )
+    };
+    let mut items = Vec::new();
+    let mut last = BTreeSet::new();
+    let gaps: BTreeMap<_, _> = report
+        .gap_changes
+        .iter()
+        .filter(|g| !g.after.is_subset(&g.before))
+        .map(|g| {
+            (
+                &g.key,
+                g.after
+                    .difference(&g.before)
+                    .map(escape)
+                    .collect::<Vec<_>>()
+                    .join(" · "),
             )
-        }),
-    );
-    write_pr_details(
-        &mut out,
-        "Locked changes",
-        report
-            .locked_changes
-            .iter()
-            .map(|delta| format!("{} — {}: {}", delta.entity, delta.target, delta.detail)),
-    );
+        })
+        .collect();
+    for change in &report.diff.breaking_changes {
+        if let BreakingChange::FieldChanged { key, field } = change
+            && field == "impl.verified_by"
+        {
+            last.insert(key);
+        }
+        let item = breaking_item(report, change, name, &gaps);
+        items.push(format!("🔴 {item}"));
+    }
+    for c in &report.diff.contract_text_changes {
+        items.push(format!(
+            "{} — **Contract wording changed**<br>Before — {}<br>After — {}",
+            name(&c.key),
+            escape(&c.before),
+            escape(&c.after)
+        ));
+    }
+    for c in &report.pinned_changes {
+        let removed = c.status == PinnedChangeStatus::RemovedOrRepointed;
+        if removed
+            && last.contains(&c.entity)
+            && matches!(
+                c.kind,
+                PinnedChangeKind::VerifierSymbol | PinnedChangeKind::VerifierFile
+            )
+        {
+            continue;
+        }
+        let target = match c.kind {
+            PinnedChangeKind::VerifierSymbol | PinnedChangeKind::Signature => {
+                escape(short_symbol_name(&c.target))
+            }
+            _ => escape(&c.target),
+        };
+        let mut location = format!(" · {target}");
+        if let Some(file) = &c.file
+            && *file != c.target
+        {
+            let _ = write!(location, " · {}", escape(file));
+        }
+        items.push(format!(
+            "{} — {}",
+            name(&c.entity),
+            proof(c.kind, removed, Some(&c.entity), &location)
+        ));
+    }
+    for (key, reason) in gaps {
+        if !last.contains(key) {
+            items.push(format!(
+                "{} — **Verification gap declared**<br>{reason}",
+                name(key)
+            ));
+        }
+    }
+    for w in report.waiver_changes.iter().filter(|w| w.needs_review()) {
+        let mut line = format!(
+            "**Waiver** — {} · {} · {}",
+            escape(&w.change_title),
+            escape(&w.change_id),
+            escape(&w.rule)
+        );
+        if w.applied {
+            line.push_str(" · **Suppressed a finding**");
+        }
+        for (label, terms) in [("Before", &w.before), ("After", &w.after)] {
+            if let Some(t) = terms {
+                let scope = t.scope.iter().map(name).collect::<Vec<_>>().join(", ");
+                let _ = write!(line, "<br>{label} — {scope} · {}", escape(&t.justification));
+            }
+        }
+        items.push(line);
+    }
+    comment_body(report.has_breaking_changes(), items)
+}
+
+fn comment_body(breaking: bool, items: Vec<String>) -> String {
+    let verdict = if breaking {
+        "🔴 AEL — Breaking changes"
+    } else {
+        "🟡 AEL — Review required"
+    };
+    let mut out = format!("<!-- ael-diff-comment -->\n### {verdict}\n\n");
+    let mut omitted = 0;
+    let mut shown = 0;
+    for item in items {
+        if out.len() + item.len() > 57000 {
+            omitted += 1;
+        } else {
+            if shown == 8 {
+                out.push_str("\n<details><summary>More review findings</summary>\n\n");
+            }
+            shown += 1;
+            let _ = writeln!(out, "- {item}");
+        }
+    }
+    if shown > 8 {
+        out.push_str("\n</details>\n");
+    }
+    if omitted > 0 {
+        let noun = if omitted == 1 { "finding" } else { "findings" };
+        let _ = writeln!(
+            out,
+            "\n**{omitted} more {noun}** — See the full diff in CI."
+        );
+    }
     out
 }
 
@@ -85,24 +331,28 @@ pub fn pr_comment(report: &DiffReport) -> String {
 /// `--fail-on-breaking` gate verdict line.
 #[must_use]
 pub fn diff(report: &DiffReport, fail_on_breaking: bool) -> String {
-    let gate_line = fail_on_breaking.then(|| {
-            if report.has_breaking_changes() {
-                format!(
-                    "FAIL ({} breaking change(s) failed `--fail-on-breaking`)",
-                    report.diff.breaking_changes.len()
-                )
-            } else if report.has_review_required() {
-                "PASS (review required — contract text or locked changes below) — run `ael check --strict` for full architecture & lock validation".to_string()
-            } else if report
-                .drift_findings
-                .iter()
-                .any(|d| d.severity == Severity::Warning)
-            {
-                "PASS (warnings do not fail --fail-on-breaking) — run `ael check --strict` for full architecture & lock validation".to_string()
-            } else {
-                "PASS (no breaking changes) — run `ael check --strict` for full architecture & lock validation".to_string()
-            }
-        });
+    let (status, gate) = if report.has_breaking_changes() {
+        (
+            "FAIL under `--fail-on-breaking` for breaking changes or blocking drift.",
+            "FAIL",
+        )
+    } else if report.has_review_required() {
+        (
+            "human review required for contract text or pinned changes. This diff passes `--fail-on-breaking`.",
+            "PASS (review required)",
+        )
+    } else if report
+        .drift_findings
+        .iter()
+        .any(|d| d.severity == Severity::Warning)
+    {
+        (
+            "warnings only. Run `ael check --strict` for full validation.",
+            "PASS (warnings do not fail --fail-on-breaking)",
+        )
+    } else {
+        ("no breaking changes.", "PASS")
+    };
 
     let added_structural = report
         .diff
@@ -128,19 +378,19 @@ pub fn diff(report: &DiffReport, fail_on_breaking: bool) -> String {
         .map(SemanticEntryView::from_change)
         .collect();
 
-    let locked_changes: Vec<LockedChangeView<'_>> = report
-        .locked_changes
+    let pinned_changes: Vec<PinnedChangeView<'_>> = report
+        .pinned_changes
         .iter()
-        .map(|d| LockedChangeView {
+        .map(|d| PinnedChangeView {
             badge: match d.status {
-                LockedChangeStatus::Relocked => "re-locked",
-                LockedChangeStatus::RemovedOrRepointed => "removed/repointed",
+                PinnedChangeStatus::Repinned => "repinned",
+                PinnedChangeStatus::RemovedOrRepointed => "removed/repointed",
             },
             kind: match d.kind {
-                LockedChangeKind::Signature => "signature",
-                LockedChangeKind::VerifierSymbol => "verifier",
-                LockedChangeKind::VerifierFile => "verifier file",
-                LockedChangeKind::Label => "label",
+                PinnedChangeKind::Signature => "signature",
+                PinnedChangeKind::VerifierSymbol => "verifier",
+                PinnedChangeKind::VerifierFile => "verifier file",
+                PinnedChangeKind::Label => "label",
             },
             target_short: short_symbol_name(&d.target),
             entity: &d.entity,
@@ -152,7 +402,7 @@ pub fn diff(report: &DiffReport, fail_on_breaking: bool) -> String {
     let mut non_invariant_drift = Vec::new();
     let mut invariant_findings = Vec::new();
     for d in &report.drift_findings {
-        if d.rule == Rule::DriftInvariantChanged {
+        if d.rule == Rule::VerifyRerunRequired {
             invariant_findings.push(d);
         } else {
             non_invariant_drift.push(DriftLineView {
@@ -171,10 +421,11 @@ pub fn diff(report: &DiffReport, fail_on_breaking: bool) -> String {
     let tpl = DiffTemplate {
         base: &report.base,
         head: &report.head,
-        gate_line,
+        status,
+        gate: fail_on_breaking.then_some(gate),
         breaking_changes: &report.diff.breaking_changes,
         contract_text_changes: &report.diff.contract_text_changes,
-        locked_changes,
+        pinned_changes,
         active_changes: &report.active_changes,
         granularity_note,
         semantic_entries,
@@ -189,44 +440,16 @@ pub fn diff(report: &DiffReport, fail_on_breaking: bool) -> String {
     super::render_with_newline(tpl)
 }
 
-fn write_pr_details(
-    out: &mut String,
-    title: &str,
-    entries: impl ExactSizeIterator<Item = impl Display>,
-) {
-    let count = entries.len();
-    if count == 0 {
-        return;
-    }
-    let _ = writeln!(out, "\n<details>\n<summary>{title} ({count})</summary>\n");
-    for entry in entries {
-        out.push_str("- ");
-        // Repository-controlled text must stay inside its own bullet and cannot inject a marker.
-        for ch in entry.to_string().chars() {
-            match ch {
-                '\r' => (),
-                '\n' => out.push_str("<br>"),
-                '&' | '<' | '>' | '[' | ']' | '(' | ')' | '`' | '*' | '_' | '~' | '!' | '\\'
-                | '@' => {
-                    let _ = write!(out, "&#{};", u32::from(ch));
-                }
-                _ => out.push(ch),
-            }
-        }
-        out.push('\n');
-    }
-    out.push_str("\n</details>\n");
-}
-
 #[derive(Template)]
 #[template(path = "diff.md", escape = "none")]
 struct DiffTemplate<'a> {
     base: &'a GitRev,
     head: &'a DiffTarget,
-    gate_line: Option<String>,
+    status: &'static str,
+    gate: Option<&'static str>,
     breaking_changes: &'a [BreakingChange],
     contract_text_changes: &'a [ContractTextChange],
-    locked_changes: Vec<LockedChangeView<'a>>,
+    pinned_changes: Vec<PinnedChangeView<'a>>,
     active_changes: &'a [Change],
     granularity_note: Option<String>,
     semantic_entries: Vec<SemanticEntryView>,
@@ -239,7 +462,19 @@ struct DiffTemplate<'a> {
     unmatched_waivers: &'a [UnusedWaiver],
 }
 
-struct LockedChangeView<'a> {
+impl DiffTemplate<'_> {
+    fn has_impact(&self) -> bool {
+        !self.impacted_invariants.is_empty() || !self.impacted_decisions.is_empty()
+    }
+
+    fn drift_is_clean(&self) -> bool {
+        self.non_invariant_drift.is_empty()
+            && self.invariant_groups.is_empty()
+            && self.waived_drift.is_empty()
+    }
+}
+
+struct PinnedChangeView<'a> {
     badge: &'static str,
     kind: &'static str,
     target_short: String,

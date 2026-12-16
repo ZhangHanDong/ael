@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use walkdir::WalkDir;
 
 use crate::bound::{CleanSources, ComponentOwnership};
-use crate::drift::{LOCK_FILENAME, effective_ignore_filter};
+use crate::drift::{PINS_FILENAME, effective_ignore_filter};
 use crate::error::{EngineError, EngineResult};
 use crate::git::{GitRepo, GitRev};
 use crate::spec_fs::SpecDir;
@@ -30,7 +30,7 @@ impl Fingerprint {
                 .into_iter()
                 .filter_entry(|e| {
                     let name = e.file_name().to_str().unwrap_or("");
-                    e.file_type().is_symlink() || (name != ".gen" && name != LOCK_FILENAME)
+                    e.file_type().is_symlink() || (name != ".gen" && name != PINS_FILENAME)
                 })
                 .filter_map(Result::ok)
                 .filter(|e| {
@@ -240,7 +240,7 @@ impl LiveCache {
     }
 
     // A selective reuse decision must start with the very same checked input set.
-    // Keep the definition digest separate so a spec or lock change can never be
+    // Keep the definition digest separate so a spec or pin change can never be
     // attributed to an unrelated package.
     pub(super) fn assurance_sources(&self, root: &Path) -> EngineResult<super::AssuranceSources> {
         let (basis, digests) = self.assurance_parts(root, "")?;
@@ -266,8 +266,8 @@ impl LiveCache {
         let mut hasher = blake3::Hasher::new_derive_key("ael assurance revision v1");
         hasher.update(spec.fingerprint.0.as_bytes());
         hasher.update(blake3::hash(context.as_bytes()).as_bytes());
-        let lock = dir.read_raw(LOCK_FILENAME).map_err(EngineError::Io)?;
-        hasher.update(blake3::hash(lock.as_deref().unwrap_or_default().as_bytes()).as_bytes());
+        let pins = dir.read_raw(PINS_FILENAME).map_err(EngineError::Io)?;
+        hasher.update(blake3::hash(pins.as_deref().unwrap_or_default().as_bytes()).as_bytes());
 
         let mut digests = index.digests.clone();
         for binding in spec.workspace.graph.impl_bindings.values() {
@@ -309,7 +309,7 @@ impl LiveCache {
             .map_err(EngineError::Io)?;
         if !exists {
             self.invalidate_workspace();
-            return Err(EngineError::MissingCorpus);
+            return Err(EngineError::MissingSpec);
         }
         let latest_spec = Fingerprint::for_spec(repo_root, ael_dir);
         if self
@@ -320,8 +320,18 @@ impl LiveCache {
             return Ok(false);
         }
 
-        let workspace =
-            ael_kcl::load_workspace_from_ael_dir(ael_dir).map_err(EngineError::Compile)?;
+        let workspace = match ael_kcl::load_workspace_from_ael_dir(ael_dir) {
+            Ok(workspace) => workspace,
+            Err(err) if crate::error::is_empty_workspace(&err) => {
+                self.invalidate_workspace();
+                return Err(if ael_dir.join("kcl.mod").is_file() {
+                    EngineError::EmptySpec
+                } else {
+                    EngineError::UninitializedSpecDir
+                });
+            }
+            Err(err) => return Err(EngineError::Compile(err)),
+        };
         let ignore = effective_ignore_filter(&workspace.ignore);
         self.workspace = Some(CompiledWorkspace {
             workspace,

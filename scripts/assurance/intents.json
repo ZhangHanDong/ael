@@ -449,8 +449,8 @@
           "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
           "critical": true,
           "method": "cargo_test",
-          "verifier": "symbol:crates/ael-model/src/tests.rs#lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers",
-          "test": "tests::lock_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers"
+          "verifier": "symbol:crates/ael-model/src/tests.rs#pin_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers",
+          "test": "tests::pin_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers"
         },
         {
           "id": "waivers_2",
@@ -460,8 +460,8 @@
           "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
           "critical": true,
           "method": "cargo_test",
-          "verifier": "symbol:crates/ael-cli/src/render/tests/diff.rs#non_waivable_lock_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both",
-          "test": "render::tests::diff::non_waivable_lock_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both"
+          "verifier": "symbol:crates/ael-cli/src/render/tests/diff.rs#non_waivable_pin_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both",
+          "test": "render::tests::diff::non_waivable_pin_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both"
         },
         {
           "id": "waivers_3",
@@ -703,8 +703,8 @@
           "property": "Spec reads and writes reject symlinks, FIFOs and directory traversal in the tested paths.",
           "critical": true,
           "method": "cargo_test",
-          "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#read_lock_rejects_symlinked_ael_dir_and_lockfile",
-          "test": "drift_change_diff::read_lock_rejects_symlinked_ael_dir_and_lockfile"
+          "verifier": "symbol:crates/ael-engine/tests/it/drift_change_diff.rs#read_pins_rejects_symlinked_ael_dir_and_pinfile",
+          "test": "drift_change_diff::read_pins_rejects_symlinked_ael_dir_and_pinfile"
         },
         {
           "id": "containment_2",
@@ -1009,6 +1009,111 @@
           "method": "cargo_test",
           "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins",
           "test": "cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins"
+        }
+      ]
+    },
+    {
+      "id": "pin_refusal",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.pin_preflight",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "An incomplete workspace, broken anchor or missing verifier prevents replacement of the prior pin file.",
+        "claim": "invariant.pin_preflight"
+      },
+      "forbidden_outcome": "A failed pin replaces the previous trusted file.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "pin_refusal_1",
+          "claim": "invariant.pin_preflight",
+          "obligation": "pin_refusal",
+          "scope": "broken_input",
+          "property": "A failed compilation or missing code anchor leaves the previous pin file byte-identical.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#refused_pin_exits_1_and_leaves_the_pin_alone",
+          "test": "refused_pin_exits_1_and_leaves_the_pin_alone"
+        }
+      ]
+    },
+    {
+      "id": "edit_authority",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.protected_spec",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "When the base contains a specification, unaccepted changes to protected files block a successful check.",
+        "claim": "invariant.protected_spec"
+      },
+      "forbidden_outcome": "An unaccepted protected edit can produce a successful check.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "edit_authority_1",
+          "claim": "invariant.protected_spec",
+          "obligation": "edit_authority",
+          "scope": "tracked_and_hidden",
+          "property": "Protection follows the base and survives index flags. Acceptance cannot clear unrelated failures.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#spec_changes_against_a_base_with_ael_need_acceptance",
+          "test": "session_and_security::spec_changes_against_a_base_with_ael_need_acceptance"
+        },
+        {
+          "id": "edit_authority_2",
+          "claim": "invariant.protected_spec",
+          "obligation": "edit_authority",
+          "scope": "tracked_and_hidden",
+          "property": "Protection follows the base and survives index flags. Acceptance cannot clear unrelated failures.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config",
+          "test": "session_and_security::readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config"
+        },
+        {
+          "id": "edit_authority_3",
+          "claim": "invariant.protected_spec",
+          "obligation": "edit_authority",
+          "scope": "tracked_and_hidden",
+          "property": "Protection follows the base and survives index flags. Acceptance cannot clear unrelated failures.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/it/session_and_security.rs#accepting_a_spec_change_downgrades_nothing_else",
+          "test": "session_and_security::accepting_a_spec_change_downgrades_nothing_else"
+        }
+      ]
+    },
+    {
+      "id": "read_boundary",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.read_only_http",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "Workbench HTTP requests cannot invoke local control operations or read source outside the selected workspace.",
+        "claim": "invariant.read_only_http"
+      },
+      "forbidden_outcome": "A browser request exposes source outside the selected repository or invokes daemon control.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "read_boundary_1",
+          "claim": "invariant.read_only_http",
+          "obligation": "read_boundary",
+          "scope": "local_http",
+          "property": "The local Workbench rejects invalid hosts, control requests and source reads that escape the selected workspace.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries",
+          "test": "ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries"
+        },
+        {
+          "id": "read_boundary_2",
+          "claim": "invariant.read_only_http",
+          "obligation": "read_boundary",
+          "scope": "local_http",
+          "property": "The local Workbench rejects invalid hosts, control requests and source reads that escape the selected workspace.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/cli_e2e.rs#http_serve_rejects_untrusted_hosts",
+          "test": "http_serve_rejects_untrusted_hosts"
         }
       ]
     }

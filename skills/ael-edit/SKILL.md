@@ -1,42 +1,57 @@
 ---
 name: ael-edit
-description: Review an existing AEL model, propose corrections, or make an authorized revision.
+description: Audit an AEL spec, propose a revision, or prepare authorized changes to existing claims, code, verifiers and pins for human review.
 ---
 
-# Revise the AEL model
+# Revise an AEL spec
 
-AEL models a system and the engineering work around it in `.ael/` (written in KCL). It checks declared relationships and bindings to source code and tests deterministically with zero LLM calls. An ordinary `ael check` verifies structure. Only explicit evidence collection executes project checks. Prose still needs review.
+For questions, audits, PR reviews and proposals, leave all files untouched across skill switches, even if `.ael/` is absent or contains only scaffold files without `.k` specs.
 
-Work from the repository root. If only `.ael/kcl.mod` or starter files exist, follow `ael skill show init`. During routine coding, committed `.ael/` and bound verifiers are read-only. Never change the model or tests to silence failures.
+From the repository root, check for entities with `ael map` or read `.ael/*.k`. If `.ael/` is absent or has no `.k` spec yet, report that. Stop there for an audit. Follow `ael skill show init` only if asked to design or create a first spec.
 
-## 1. Trace the discrepancy
+## 1. Diagnose the disagreement
 
 Before inspecting the current model or tests, extract commitments from the original request, contract or decision. Preserve a source reference, revision, excerpt, assumptions and a concrete forbidden outcome for each. Keep uncertain interpretations and missing source material visible. When independent review is required, have another reviewer compare this inventory with the source material separately.
 
-Run `ael map` and `ael check` before editing. Read `ael contract <file>` for affected paths. Follow IDs with `ael inspect <id>` and `ael history <id>`. Trace callers, state owners, and tests across the boundary. Read each verifier's assertions and identify what remains untested.
+Run `ael check </dev/null` before editing. If the baseline exits 3, report pre-existing protected changes. Continue read-only diagnosis, but wait for explicit user confirmation before writing.
 
-Is a description stale, has a design decision changed, or does the implementation break a promise? Compare intent with evidence. If the implementation breaks a promise, leave the model untouched and follow `ael skill show code`. A proposal or work item can explain a direction without changing today's contract.
+Use `ael diff` locally or `ael diff --base <merge-base> HEAD` for a PR. Trace affected entities and paths with `ael inspect <id>`, `ael history <id>` and `ael contract <file>`. Compare callers, implementations and verifier assertions.
 
-For a review or proposal, leave files untouched; inspect PR changes with `ael diff --base <merge-base> HEAD` when reviewing a pull request, and report discrepancies with entity IDs, file paths, evidence, and proposed corrections. Flag uncertainty.
+| Finding | Recommended action |
+| --- | --- |
+| Code breaks an active promise | Keep the spec. For an authorized fix, follow `ael skill show code`. |
+| Description or binding lags a legitimate change | Correct it while preserving the claim. |
+| Intent or a decision changed | Revise affected claims. Record a reversed choice in `rejected_alternatives` with its documented reason. |
+| Evidence is weaker than the claim | Keep `verified_by` for partial proof. Add an `unverified` gap naming the missed regression. Drop the binding only if the test proves none of the claim. |
+| An area lacks a model | Apply the authoring guidance in `ael skill show init`. |
+| AEL schema, rule or language resolver changed | Check `ael doc rules`, `ael doc languages` and `ael doc schema` before proposing edits. |
 
-## 2. Make the smallest authorized revision
+For an audit, review or proposal, stop here. Report IDs, paths, evidence, consequences and the smallest remedy. If intent is unclear, name the decision a maintainer must make.
 
-Focus on the relationship or guarantee whose meaning changed. Update only affected relationships, conditions, and reasons. Preserve stable IDs. On rename, retain the old ID in `aliases` and repair references. Remove a claim only when evidence shows the design intent no longer applies. A failing check alone cannot establish that.
+## 2. Prepare the authorized revision
 
-For a migration across pull requests, use a temporary `Change` in `.ael/changes/<slug>.k` (still a model edit requiring human review). Limit any `Waiver` to a waivable rule (see `ael doc rules`), its `scope`, and `reason`, and document in the `Change` when to delete the file. Remove the file when migration ends.
+- Stay within the user's approval. For a coordinated revision, update the approved bound test, source and `.ael/` together. Include pinned signatures or `@ael-label` sections only as authorized. Never edit a verifier or spec to silence a failure.
+- Trace changed promises through consumers, flows and decisions. Preserve IDs or repair every reference on rename. Remove claims only with evidence that intent changed.
+- For a multi-PR migration, put a temporary `Change` in `.ael/changes/<slug>.k`. Use `Change.deprecates` to block new callers. Give each `Waiver` one waivable rule, a narrow `scope` and a `reason`. Delete the file when the migration lands.
 
 When a promise changes, trace it to the original intent. Keep stable `impl.Obligation` IDs, write the observable `property`, and enumerate each required `scope` in `scopes`. Split checks with different boundaries. For each `impl.Verify` state the exact verifier, method, and the fault its assertions detect in `argument`. Leave missing verification visible. Treat dropping a scope, changing the property or removing an independent review or mutation requirement as a contract change.
-
-## 3. Verify and report
-
-Compare ownership and dependencies against code with `ael reconcile` (read-only). Resolve targets with `ael scan --path <file> --anchors`. Run `ael check --strict --depth` (`--strict` fails on warnings; `--depth` reports non-blocking `depth/*` modeling advisories). For new bindings or intentional changes to locked signatures, `@ael-label` sections, or verifiers, run `ael lock` only with authorization to update hashes in `.ael/ael.lock`. Review every delta and recheck. Run relevant tests separately.
-
-Exit 3 means `.ael/` differs from the protected base without human acceptance (via `ael check --yes` or its `[y/N]` prompt). Report the check as blocked pending human review. Never pass `--yes` or approve the prompt.
-
-Run `ael diff` for working tree changes or `ael diff --base <merge-base> HEAD` for a pull request. Reread affected contracts. Highlight weakened guarantees, lost evidence, and outstanding review.
 
 Compare `ael assurance --json` with the intended claims. Inspect critical gaps before aggregate coverage. With a reviewed plan in a trusted checkout, collect a new run and replay it with `ael assurance verify <run>`. Describe stale inputs, unresolved assumptions and unsupported scopes explicitly.
 
 For a source register, trace each commitment to its exact scope, verifier and test. Run `ael assurance intent --plan <plan.json> --intents <intents.json> --baseline <reviewed.json> --require-complete`. Review additions as well as removals or rewrites. If no independent baseline exists, omit that option and report the limitation. Preserve the reviewed copy. Ask its owner to decide on proposed changes. Keep execution results, successful fault detection and independent approval separate.
 
-Use `ael doc` for the Handbook (`authoring`, `workflow`) and Reference (`schema`, `rules`, `commands`). If the installed CLI differs from this file, follow `ael skill show edit` from the running CLI.
+## 3. Verify and pin
+
+Run `ael vet` when ownership or dependencies change. Resolve anchors with `ael scan --path <file> --anchors`. Run affected tests separately. AEL checks bindings deterministically but neither executes tests nor proves prose.
+
+Run `ael check --strict </dev/null`. Investigate every finding even on exit 3. For approved binding or hash changes, run `ael pin` and review every delta. Keep only authorized deltas. If `ael pin` changes unrelated entries or cannot isolate the revision, report extra changes and stop before declaring readiness.
+
+Resolve in-scope errors and warnings, recheck strictly, inspect `ael diff` and reread affected contracts.
+
+## 4. Hand over for human acceptance
+
+A protected revision is ready only when `ael check --strict </dev/null` exits 3 and every remaining finding is `spec/readonly`. Expect one per changed spec or pin file. Report unrelated blockers separately.
+
+List changed IDs, weakened or removed guarantees and their evidence, pin changes, test results and open questions. Only a human can accept the revision.
+
+If the installed CLI differs, follow `ael skill show edit`.

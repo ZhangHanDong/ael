@@ -5,8 +5,9 @@ use std::fs;
 use std::path::{Component, Path};
 use std::str::FromStr;
 
+use ael_ast::git::strip_repo_prefix;
 use ael_ast::{normalize_repo_path, workdir_prefix};
-use ael_model::Workspace;
+use ael_model::{Pinfile, Workspace};
 use anyhow::{Context, Result, bail};
 use derive_more::{AsRef, Display};
 use gix::bstr::{BString, ByteSlice};
@@ -16,7 +17,8 @@ use serde_with::DeserializeFromStr;
 use similar::{DiffOp, TextDiff};
 use tempfile::TempDir;
 
-use crate::error::{EngineError, EngineResult};
+use crate::error::{EngineError, EngineResult, is_empty_workspace};
+use crate::spec_fs::PINS_FILENAME;
 
 /// Validated non-empty Git revision identifier (never starts with `-`).
 #[derive(
@@ -296,14 +298,58 @@ impl<'a> GitRepo<'a> {
         let repo = self.open_repo()?;
         let id = repo
             .rev_parse_single(rev.as_str())
-            .with_context(|| format!("invalid Git revision `{rev}`"))?;
+            .map_err(|err| InvalidGitRevision(format!("invalid Git revision `{rev}`: {err}")))?;
         let object = id
             .object()
-            .with_context(|| format!("reading Git object for `{rev}`"))?;
+            .map_err(|err| InvalidGitRevision(format!("reading Git object for `{rev}`: {err}")))?;
         let peeled = object
             .peel_tags_to_end()
-            .with_context(|| format!("invalid Git revision `{rev}`"))?;
+            .map_err(|err| InvalidGitRevision(format!("invalid Git revision `{rev}`: {err}")))?;
         Ok(peeled.id.to_hex().to_string())
+    }
+
+    /// Compare workspace paths against one HEAD snapshot. A missing blob matches a
+    /// deletion, while a failed Git read must not be reported as a committed deletion.
+    pub(crate) fn head_matcher<'r>(
+        &self,
+        repo: &'r gix::Repository,
+    ) -> Result<impl Fn(&str, Option<&[u8]>) -> Result<bool> + 'r> {
+        let prefix = self.repo_prefix(repo);
+        let head = repo.head_commit()?.tree()?;
+        Ok(move |path: &str, current: Option<&[u8]>| {
+            let full = join_repo_prefix(prefix.as_deref(), path);
+            Ok(read_tree_blob_bytes(&head, &full)?.as_deref() == current)
+        })
+    }
+
+    /// Only historical trees can supply legacy pins. Choose the entry before reading it
+    /// so a malformed or non-regular pin file never revives older fingerprints.
+    pub(crate) fn read_revision_pins(&self, rev: &GitRev) -> Result<Option<Pinfile>> {
+        let repo = self.open_repo()?;
+        let Some(tree) = self.ael_tree(&repo, rev.as_str())? else {
+            return Ok(None);
+        };
+        for name in [PINS_FILENAME, "ael.lock"] {
+            let Some(entry) = tree.lookup_entry_by_path(name)? else {
+                continue;
+            };
+            if !entry.mode().is_blob() {
+                bail!("expected a regular file at `{rev}:.ael/{name}`");
+            }
+            let blob = entry.object()?;
+            return serde_json::from_slice(&blob.data)
+                .map(Some)
+                .with_context(|| format!("parsing `{rev}:.ael/{name}`"));
+        }
+        Ok(None)
+    }
+
+    fn read_revision_file(&self, rev: &GitRev, path: &str) -> Option<Vec<u8>> {
+        let repo = self.open_repo().ok()?;
+        let prefix = self.repo_prefix(&repo);
+        let tree = resolve_commit_tree(&repo, rev.as_str()).ok()?;
+        let full = join_repo_prefix(prefix.as_deref(), path);
+        read_tree_blob_bytes(&tree, &full).ok().flatten()
     }
 
     /// Read a repo-relative file's bytes from `target` (committed Git tree or confined worktree).
@@ -313,13 +359,7 @@ impl<'a> GitRepo<'a> {
         rel_path: &str,
     ) -> Option<Vec<u8>> {
         match target {
-            DiffTarget::Revision(rev) => {
-                let repo = self.open_repo().ok()?;
-                let prefix = self.repo_prefix(&repo);
-                let tree = resolve_commit_tree(&repo, rev.as_str()).ok()?;
-                let full = join_repo_prefix(prefix.as_deref(), rel_path);
-                read_tree_blob_bytes(&tree, &full).ok().flatten()
-            }
+            DiffTarget::Revision(rev) => self.read_revision_file(rev, rel_path),
             DiffTarget::Worktree => {
                 let canon_root = self.root.canonicalize().ok()?;
                 let canon = crate::spec_fs::SpecDir::new(self.root)
@@ -398,6 +438,7 @@ impl<'a> GitRepo<'a> {
                     .into_iter(patterns)
                     .context("computing Git worktree status")?;
 
+                let prefix = prefix.as_deref().unwrap_or_default();
                 let mut changed = BTreeSet::new();
                 let mut tracked = BTreeSet::new();
 
@@ -419,7 +460,7 @@ impl<'a> GitRepo<'a> {
                                             | gix::dir::entry::Kind::Symlink
                                     )
                                 )
-                                && let Some(rel) = strip_repo_prefix(&path, prefix.as_deref())
+                                && let Some(rel) = strip_repo_prefix(&path, prefix)
                             {
                                 changed.insert(rel.to_owned());
                             }
@@ -431,7 +472,7 @@ impl<'a> GitRepo<'a> {
                 }
 
                 for repo_path in &tracked {
-                    let Some(rel) = strip_repo_prefix(repo_path, prefix.as_deref()) else {
+                    let Some(rel) = strip_repo_prefix(repo_path, prefix) else {
                         continue;
                     };
                     // Verify whether the live worktree actually differs from `base` (ignoring
@@ -546,13 +587,20 @@ impl<'a> GitRepo<'a> {
         out
     }
 
+    pub(crate) fn ael_tree<'r>(
+        &self,
+        repo: &'r gix::Repository,
+        rev: &str,
+    ) -> Result<Option<gix::Tree<'r>>> {
+        let prefix = self.repo_prefix(repo);
+        let tree = resolve_commit_tree(repo, rev)?;
+        lookup_subtree(&tree, &join_repo_prefix(prefix.as_deref(), ".ael"))
+    }
+
     /// Export `.ael/` at `rev` directly from the Git object database into `temp` and compile it.
     pub(crate) fn compile_revision_str(&self, rev: &str) -> Result<Workspace> {
         let repo = self.open_repo()?;
-        let prefix = self.repo_prefix(&repo);
-        let root_tree = resolve_commit_tree(&repo, rev)?;
-        let ael_repo_path = join_repo_prefix(prefix.as_deref(), ".ael");
-        let Some(ael_tree) = lookup_subtree(&root_tree, &ael_repo_path)? else {
+        let Some(ael_tree) = self.ael_tree(&repo, rev)? else {
             return Ok(Workspace::default());
         };
 
@@ -561,9 +609,19 @@ impl<'a> GitRepo<'a> {
         export_tree_to_dir(&repo, &ael_tree, &ael_dir)
             .with_context(|| format!("exporting `.ael/` at revision `{rev}`"))?;
 
-        ael_kcl::load_workspace_from_ael_dir(&ael_dir)
+        // An `.ael/` with no authored `.k` file has no model, the same as no `.ael/` at all.
+        match ael_kcl::load_workspace_from_ael_dir(&ael_dir) {
+            Err(err) if is_empty_workspace(&err) => Ok(Workspace::default()),
+            loaded => loaded,
+        }
     }
 }
+
+/// Typed error for caller-supplied Git revisions that do not resolve in the repository
+/// (including shallow-clone parent lookups such as `HEAD~1`).
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct InvalidGitRevision(String);
 
 pub(crate) fn resolve_commit_tree<'r>(
     repo: &'r gix::Repository,
@@ -595,10 +653,7 @@ pub(crate) fn lookup_subtree<'r>(
     Ok(Some(entry.object()?.try_into_tree()?))
 }
 
-pub(crate) fn read_tree_blob_bytes(
-    tree: &gix::Tree<'_>,
-    rel_path: &str,
-) -> Result<Option<Vec<u8>>> {
+fn read_tree_blob_bytes(tree: &gix::Tree<'_>, rel_path: &str) -> Result<Option<Vec<u8>>> {
     let Some(entry) = tree.lookup_entry_by_path(rel_path)? else {
         return Ok(None);
     };
@@ -615,13 +670,6 @@ pub(crate) fn read_worktree_file_bytes(path: &Path) -> Option<Vec<u8>> {
         return None;
     }
     fs::read(path).ok()
-}
-
-pub(crate) fn strip_repo_prefix<'p>(path: &'p str, prefix: Option<&str>) -> Option<&'p str> {
-    match prefix {
-        None => Some(path),
-        Some(p) => path.strip_prefix(p).and_then(|rest| rest.strip_prefix('/')),
-    }
 }
 
 pub(crate) fn join_repo_prefix(prefix: Option<&str>, rel_path: &str) -> String {
@@ -1108,9 +1156,9 @@ mod tests {
     #[test]
     fn prefix_helpers_handle_root_and_subdirectories() {
         for (path, prefix, want) in [
-            ("src/lib.rs", None, Some("src/lib.rs")),
-            ("apps/api/src/lib.rs", Some("apps/api"), Some("src/lib.rs")),
-            ("apps/api2/src/lib.rs", Some("apps/api"), None),
+            ("src/lib.rs", "", Some("src/lib.rs")),
+            ("apps/api/src/lib.rs", "apps/api", Some("src/lib.rs")),
+            ("apps/api2/src/lib.rs", "apps/api", None),
         ] {
             assert_eq!(strip_repo_prefix(path, prefix), want, "{path}");
         }

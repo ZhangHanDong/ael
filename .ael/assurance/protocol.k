@@ -1,7 +1,6 @@
 import ael
 import ael.impl
 import ael.ref
-import ext
 
 ael.Invariant("scoped_evidence_gate") {
     title = "Evidence stays within its reviewed scope"
@@ -12,53 +11,38 @@ ael.Invariant("scoped_evidence_gate") {
         ref.component("ael_model")
         ref.component("ael_engine")
         ref.component("ael_cli")
-        ref.component("workbench_ui")
+        ref.component("reader")
     ]
 }
 
-ext.AelOp(ref.component("ael_model"), "assess_claims") {
+ael.Operation(ref.component("ael_model"), "assess_claims") {
     title = "Assess declared claims"
     statement = "Match observations by claim, obligation, scope, verifier and method. Combine required checks, retain counterevidence, and compute the gate from declared obligations."
-    interface = ref.interface("domain_model_ir")
-    runtime_context = "pure_sync"
-    determinism = "deterministic"
-    wasi_compatible = True
     reads = [ref.component("ael_model").state("semantic_graph")]
     effects = { forbids = ["io", "blocking", "unsafe"] }
     preserves = [ref.invariant("scoped_evidence_gate")]
 }
 
-ext.AelOp(ref.component("ael_engine"), "assess_workspace") {
+ael.Operation(ref.component("ael_engine"), "assess_workspace") {
     title = "Assess evidence against the checked workspace"
     statement = "Check the repository first, derive the revision from workspace and execution inputs, then evaluate imported observations against that revision."
-    interface = ref.interface("engine_session_api")
-    runtime_context = "git_io"
-    determinism = "io_bounded"
-    trust_boundary = "spec_readonly"
-    fail_closed_behavior = "A protected edit or invalid binding stops the assessment before any evidence can grant support."
+    interface = ref.interface("engine_api")
     reads = [ref.component("ael_engine").state("engine_session")]
     effects = { has = ["io"] }
     preserves = [ref.invariant("scoped_evidence_gate"), ref.invariant("readonly_spec_fail_closed")]
 }
 
-ext.AelOp(ref.component("ael_cli"), "collect_and_replay_evidence") {
+ael.Operation(ref.component("ael_cli"), "collect_and_replay_evidence") {
     title = "Collect and replay verification results"
     statement = "Execute a reviewed plan explicitly, persist logs and per-check receipts, then replay against current inputs with optional signature checks."
-    interface = ref.interface("cli_exit_code_contract")
-    runtime_context = "cli_wrapper"
-    determinism = "external_state"
-    trust_boundary = "spec_readonly"
-    fail_closed_behavior = "Invalid bindings block execution. Stale results, damaged artifacts and unsupported selected checks cannot pass replay."
-    exit_codes = [0, 1, 2, 3, 70]
+    interface = ref.interface("command_line")
     effects = { has = ["io"] }
     preserves = [ref.invariant("scoped_evidence_gate"), ref.invariant("readonly_spec_fail_closed")]
 }
 
-ext.AelOp(ref.component("workbench_ui"), "inspect_assurance_snapshot") {
+ael.Operation(ref.component("reader"), "inspect_assurance_snapshot") {
     title = "Inspect a local evidence snapshot"
     statement = "Compare imported declarations with the live plan and validate links, verdicts and counts before displaying the snapshot separately from live results."
-    runtime_context = "wasi_browser"
-    determinism = "deterministic"
     post = ["A local report cannot change the live gate or establish a signer identity."]
     preserves = [ref.invariant("scoped_evidence_gate"), ref.invariant("strict_zod_schema_parity")]
 }
@@ -229,7 +213,7 @@ impl.Bind(ref.component("ael_cli").operation("collect_and_replay_evidence")) {
     ]
 }
 
-impl.Bind(ref.component("workbench_ui").operation("inspect_assurance_snapshot")) {
+impl.Bind(ref.component("reader").operation("inspect_assurance_snapshot")) {
     code = [
         impl.symbol("readSnapshot", file = "ui/src/review/assurance.ts")
         impl.symbol("filterClaims", file = "ui/src/review/assurance.ts")

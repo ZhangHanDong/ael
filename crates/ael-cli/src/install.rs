@@ -2,16 +2,22 @@
 //! An error stops the plan without rolling back earlier changes.
 
 use anyhow::{Context, Result, ensure};
+#[cfg(unix)]
 use rustix::fs::{
     AtFlags, FileType, FlockOperation, Mode, OFlags, RawMode, fchmod, flock, mkdirat, open, openat,
     readlinkat, renameat, statat, symlinkat, unlinkat,
 };
+#[cfg(unix)]
 use rustix::io::Errno;
+#[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
+#[cfg(unix)]
 use std::os::fd::{AsFd, OwnedFd};
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -119,9 +125,14 @@ impl ConfigFile {
     }
 
     fn at_destination(path: PathBuf, destination: PathBuf) -> Result<Self> {
+        #[cfg(unix)]
         let parent = destination
             .parent()
             .expect("configuration files have a parent");
+        #[cfg(windows)]
+        let entry =
+            read_config(&destination).with_context(|| format!("reading {}", path.display()))?;
+        #[cfg(unix)]
         let entry = match open_config_dir(parent, false) {
             Ok(dir) => read_config_at(&dir, destination.file_name().unwrap()),
             Err(Errno::NOENT) => Ok(None),
@@ -147,6 +158,7 @@ impl ConfigFile {
     }
 }
 
+#[cfg(unix)]
 fn open_config_dir(path: &Path, create: bool) -> rustix::io::Result<OwnedFd> {
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let mut components = path.components();
@@ -169,6 +181,7 @@ fn open_config_dir(path: &Path, create: bool) -> rustix::io::Result<OwnedFd> {
     Ok(dir)
 }
 
+#[cfg(unix)]
 fn read_config_at(dir: impl AsFd, name: &OsStr) -> Result<Option<ConfigEntry>> {
     let stat = match statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(stat) => stat,
@@ -208,6 +221,33 @@ pub(crate) struct Change {
     pub(crate) next: Option<ConfigEntry>,
 }
 
+enum ChangeKind {
+    Unchanged,
+    Create,
+    Remove,
+    Update,
+}
+
+impl ChangeKind {
+    fn completed(self) -> &'static str {
+        match self {
+            Self::Unchanged => "unchanged",
+            Self::Create => "created",
+            Self::Remove => "removed",
+            Self::Update => "updated",
+        }
+    }
+
+    fn planned(self) -> Option<&'static str> {
+        match self {
+            Self::Unchanged => None,
+            Self::Create => Some("create"),
+            Self::Remove => Some("remove"),
+            Self::Update => Some("update"),
+        }
+    }
+}
+
 impl Change {
     pub(crate) fn report(&self, out: &mut impl Write, dry_run: bool) -> io::Result<()> {
         let path = self.file.path.display();
@@ -218,20 +258,19 @@ impl Change {
     }
 
     pub(crate) fn planned_action(&self) -> Option<&'static str> {
-        match self.action() {
-            "unchanged" => None,
-            "created" => Some("create"),
-            "removed" => Some("remove"),
-            _ => Some("update"),
-        }
+        self.kind().planned()
     }
 
     pub(crate) fn action(&self) -> &'static str {
+        self.kind().completed()
+    }
+
+    fn kind(&self) -> ChangeKind {
         match (&self.file.entry, &self.next) {
-            (current, next) if current == next => "unchanged",
-            (None, Some(_)) => "created",
-            (Some(_), None) => "removed",
-            _ => "updated",
+            (current, next) if current == next => ChangeKind::Unchanged,
+            (None, Some(_)) => ChangeKind::Create,
+            (Some(_), None) => ChangeKind::Remove,
+            _ => ChangeKind::Update,
         }
     }
 
@@ -243,6 +282,7 @@ impl Change {
             .with_context(|| format!("updating {}", self.file.path.display()))
     }
 
+    #[cfg(unix)]
     fn replace(&self, next: Option<&ConfigEntry>) -> Result<()> {
         let path = &self.file.destination;
         let parent = path.parent().expect("configuration files have a parent");
@@ -260,12 +300,11 @@ impl Change {
         );
         let Some(next) = next else {
             unlinkat(&dir, name, AtFlags::empty()).context("removing file")?;
-            // Only the skill is ever removed; drop its directory once it is empty.
-            if let Some((grandparent, parent_name)) = parent.parent().zip(parent.file_name())
-                && let Ok(grandparent) = open_config_dir(grandparent, false)
-            {
-                let _ = unlinkat(grandparent, parent_name, AtFlags::REMOVEDIR);
-            }
+            drop(dir);
+            // Prune empty AEL-managed ancestor directories (e.g. `.agents/skills/<name>`,
+            // `.agents/skills`, `.agents`, `.pi/extensions`, `.pi`), stopping at the first
+            // non-empty or non-managed directory.
+            prune_empty_managed_ancestors(parent);
             return Ok(());
         };
         let mut pending = name.to_os_string();
@@ -299,5 +338,107 @@ impl Change {
             let _ = unlinkat(&dir, &pending, AtFlags::empty());
         }
         result.context("publishing replacement")
+    }
+}
+
+/// Remove `start` and its empty AEL-managed ancestors (such as `.agents/skills/<name>`,
+/// `.agents/skills`, `.agents`, `.pi/extensions` and `.pi`), stopping at the first directory
+/// that is non-empty or not managed by AEL.
+fn prune_empty_managed_ancestors(start: &Path) {
+    let mut dir = start;
+    for _ in 0..3 {
+        let (Some(name), Some(parent)) = (dir.file_name().and_then(|n| n.to_str()), dir.parent())
+        else {
+            break;
+        };
+        let top = matches!(name, ".agents" | ".claude" | ".pi");
+        let managed =
+            top || matches!(name, "skills" | "extensions" | "ael") || name.starts_with("ael-");
+        if !managed || !remove_empty_dir(parent, name) || top {
+            break;
+        }
+        dir = parent;
+    }
+}
+
+#[cfg(unix)]
+fn remove_empty_dir(parent: &Path, name: &str) -> bool {
+    open_config_dir(parent, false).is_ok_and(|fd| unlinkat(fd, name, AtFlags::REMOVEDIR).is_ok())
+}
+
+#[cfg(windows)]
+fn remove_empty_dir(parent: &Path, name: &str) -> bool {
+    fs::remove_dir(parent.join(name)).is_ok()
+}
+
+#[cfg(windows)]
+use ael_engine::spec_fs::windows::{open_file, pin_directory};
+
+#[cfg(windows)]
+pub(crate) fn directory_lock(dir: &Path) -> Result<File> {
+    let runtime = crate::daemon::client::runtime_dir_for(dir);
+    fs::create_dir_all(&runtime)?;
+    let file = open_file(&runtime.join("config.lock"), true)?;
+    file.lock()?;
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn read_config(path: &Path) -> Result<Option<ConfigEntry>> {
+    let read = || -> io::Result<ConfigEntry> {
+        let _parents = pin_directory(path.parent().unwrap(), false)?;
+        if path.symlink_metadata()?.is_symlink() {
+            return Ok(ConfigEntry::Link(fs::read_link(path)?));
+        }
+        let mut bytes = Vec::new();
+        open_file(path, false)?.read_to_end(&mut bytes)?;
+        // Git for Windows runs hooks through its shell without POSIX mode bits.
+        let mode = if path.file_name().unwrap() == "pre-commit" {
+            0o755
+        } else {
+            0o644
+        };
+        Ok(ConfigEntry::Regular(FileContents { bytes, mode }))
+    };
+    match read() {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        result => Ok(Some(result?)),
+    }
+}
+
+#[cfg(windows)]
+impl Change {
+    fn replace(&self, next: Option<&ConfigEntry>) -> Result<()> {
+        let path = &self.file.destination;
+        let parent = path.parent().unwrap();
+        let parents = pin_directory(parent, true)?;
+        let _lock = directory_lock(parent)?;
+        let current = read_config(path)?;
+        if current.as_ref() == next {
+            return Ok(());
+        }
+        ensure!(
+            current == self.file.entry,
+            "configuration changed during planning; rerun the command"
+        );
+        match next {
+            None => {
+                fs::remove_file(path)?;
+                drop(parents);
+                prune_empty_managed_ancestors(parent);
+            }
+            Some(ConfigEntry::Regular(contents)) => {
+                let mut pending = tempfile::NamedTempFile::new_in(parent)?;
+                pending.write_all(&contents.bytes)?;
+                pending.persist(path)?;
+            }
+            Some(ConfigEntry::Link(target)) => {
+                let staging = tempfile::tempdir_in(parent)?;
+                let link = staging.path().join("link");
+                std::os::windows::fs::symlink_file(target, &link)?;
+                fs::rename(link, path)?;
+            }
+        }
+        Ok(())
     }
 }

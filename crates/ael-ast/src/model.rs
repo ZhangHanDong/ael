@@ -135,7 +135,7 @@ impl LanguageId {
             ],
             Self::Go => &[
                 "Imports resolve to production package files through `go.mod` module roots, including nested modules, `go.work` workspaces and local `replace` directives.",
-                "A declaration is also named through its package: `binding::Binding` or `gin::Context`. When build tags give one declaration a file per platform, the anchor resolves to the file with the shortest path, and the lock tracks that file only.",
+                "A declaration is also named through its package: `binding::Binding` or `gin::Context`. When build tags give one declaration a file per platform, the anchor resolves to the file with the shortest path, and the pin file tracks that file only.",
                 "`t.Run(\"name\", ...)` subtests with a literal name are test symbols under their test, with `_` for whitespace: `TestContext::serves_file`. Subtests named by a variable, as in table-driven tests, are not indexed.",
                 "Files with a `// Code generated ... DO NOT EDIT.` header are owned, checked and anchorable, but `ael scan` leaves their symbols out of its counts and lists.",
             ],
@@ -463,6 +463,9 @@ pub enum ImportRef {
         raw: String,
         normalized: Option<RepoPath>,
         bindings: Option<TypeScriptBindings>,
+        /// Original names in a TypeScript import's named clause, including aliased specifiers.
+        /// Excludes default/namespace imports, re-exports, and dynamic imports.
+        named_imports: Vec<String>,
         /// Named imports that appear only as type specifiers in a mixed import.
         type_only_names: Vec<String>,
         /// Whether the request references only types.
@@ -626,7 +629,62 @@ pub(crate) enum ImportDestination {
     External(ExternalImport),
 }
 
+/// Re-exports contribute direct architectural edges. Nested C includes only
+/// contribute to reachability, even though both retain a forwarding hop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportRoute {
+    Direct,
+    Reexport,
+    TransitiveInclude,
+}
+
+impl ImportRoute {
+    fn classify(span: &SymbolSpan, forwarded: bool) -> Self {
+        if !forwarded {
+            Self::Direct
+        } else if matches!(span.import_ref(), Some(ImportRef::CHeader(_))) {
+            Self::TransitiveInclude
+        } else {
+            Self::Reexport
+        }
+    }
+}
+
 impl ImportResolution {
+    /// All file destinations and their routes from the originating import.
+    pub fn reachable_files<'a>(
+        &'a self,
+        span: &'a SymbolSpan,
+    ) -> impl Iterator<Item = (&'a ResolvedImportTarget, ImportRoute)> {
+        self.files.iter().map(move |target| {
+            (
+                target,
+                ImportRoute::classify(span, target.via_reexport.is_some()),
+            )
+        })
+    }
+
+    /// File edges for direct dependency reports, retaining re-export provenance.
+    pub fn direct_files<'a>(
+        &'a self,
+        span: &'a SymbolSpan,
+    ) -> impl Iterator<Item = &'a ResolvedImportTarget> {
+        self.reachable_files(span).filter_map(|(target, route)| {
+            (route != ImportRoute::TransitiveInclude).then_some(target)
+        })
+    }
+
+    /// External edges for direct dependency reports, excluding nested system headers.
+    pub fn direct_external<'a>(
+        &'a self,
+        span: &'a SymbolSpan,
+    ) -> impl Iterator<Item = &'a ResolvedExternalImport> {
+        self.external.iter().filter(move |target| {
+            ImportRoute::classify(span, target.via_reexport.is_some())
+                != ImportRoute::TransitiveInclude
+        })
+    }
+
     pub(crate) fn add(
         &mut self,
         destination: ImportDestination,

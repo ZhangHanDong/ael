@@ -17,7 +17,6 @@ pub mod ignore;
 pub mod manifests;
 pub mod map;
 pub mod mermaid;
-pub mod reconcile;
 pub mod reference;
 pub mod render;
 pub mod sarif;
@@ -26,18 +25,19 @@ pub mod schema;
 pub mod session;
 pub(crate) mod shell;
 pub mod spec_fs;
+pub mod vet;
 
 pub use crate::bound::{AnchorResolution, BoundWorkspace, ImportPrecedence};
 pub use crate::context::{
-    AnchorLockKind, ContextEnvelope, ContextOptions, ContextScope, SnippetOptions, UnresolvedAnchor,
+    AnchorPinKind, ContextEnvelope, ContextOptions, ContextScope, SnippetOptions, UnresolvedAnchor,
 };
 pub use crate::contract::{EditContractBatch, EditContractItem};
 pub use crate::diff::{
     BreakingChange, ContractTextChange, DiffReport, EntityChange, FieldChange, GraphDiff,
 };
 pub use crate::drift::{
-    CodeDriftComparer, DriftBase, LOCK_REL_PATH, LockedChange, LockedChangeKind,
-    LockedChangeStatus, effective_ignore_filter,
+    CodeDriftComparer, DriftBase, PINS_REL_PATH, PinnedChange, PinnedChangeKind,
+    PinnedChangeStatus, effective_ignore_filter,
 };
 pub use crate::error::{EngineError, EngineResult, ErrorCode};
 pub use crate::git::{
@@ -51,9 +51,6 @@ pub use crate::history::{
 pub use crate::ignore::{collect_auto_ignores, init_workspace_with_auto_ignores};
 pub use crate::manifests::{BuildUnit, BuildUnitKind, CodeOwnerRule, ManifestFacts};
 pub use crate::map::MapReport;
-pub use crate::reconcile::{
-    DEFAULT_RECONCILE_LIMIT, EdgePrecision, PagedSection, ReconcileOptions, ReconcileReport,
-};
 pub use crate::reference::{
     DocReport, DocSection, FieldDoc, FieldRequirement, FunctionDoc, InheritedFieldDoc, ModuleDoc,
     OntologyReference, SchemaDoc, TypeAliasDoc, rules_reference,
@@ -64,9 +61,10 @@ pub use crate::scan::{
 };
 pub use crate::session::{
     AssuranceSources, CheckOptions, CheckOutcome, CheckReport, Engine, EngineConfig,
-    EvaluatedCheck, FindingId, KnownFindings, LockReport, ShowEntityDetail, ShowQuery, ShowReport,
+    EvaluatedCheck, FindingId, KnownFindings, PinReport, ShowEntityDetail, ShowQuery, ShowReport,
     SourceSlice,
 };
 pub use crate::spec_fs::{SpecDir, SpecPath};
+pub use crate::vet::{DEFAULT_VET_LIMIT, EdgePrecision, PagedSection, VetOptions, VetReport};
 pub use ael_ast::{EXCLUDED_DIRS, IgnoreFilter, LanguageId, RepoPath};
-pub use ael_kcl::{InitReport, KclError, init_workspace_with_ignores};
+pub use ael_kcl::{InitReport, KclError, has_authored_files, init_workspace_with_ignores};

@@ -16,7 +16,9 @@ const platforms = [
   ['x86_64-apple-darwin', 'darwin-x64', 'darwin', 'x64'],
   ['x86_64-unknown-linux-gnu', 'linux-x64-gnu', 'linux', 'x64', 'glibc'],
   ['aarch64-unknown-linux-gnu', 'linux-arm64-gnu', 'linux', 'arm64', 'glibc'],
+  ['x86_64-pc-windows-msvc', 'win32-x64', 'win32', 'x64'],
 ];
+const binaryName = (os) => (os === 'win32' ? 'ael.exe' : 'ael');
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -41,9 +43,9 @@ function isAlive(pid) {
 }
 
 try {
-  for (const [target, platform] of platforms) {
+  for (const [target, platform, os] of platforms) {
     mkdirSync(join(binaries, target), { recursive: true });
-    writeFileSync(join(binaries, target, 'ael'), `#!/bin/sh
+    writeFileSync(join(binaries, target, binaryName(os)), `#!/bin/sh
 printf '%s:%s\\n' '${platform}' "$1"
 exit "$2"
 `);
@@ -72,14 +74,21 @@ exit "$2"
     assert.deepEqual(pkg.libc, libc ? [libc] : undefined);
   }
 
-  // (a) Every staged package ships the repo README and LICENSE and lists them for publishing.
-  const staged = ['ael', ...platforms.map(([, platform]) => `ael-${platform}`)];
+  // (a) Every staged package ships README and LICENSE and lists them for publishing.
+  const staged = ['ael', 'pi-ael', ...platforms.map(([, platform]) => `ael-${platform}`)];
   for (const name of staged) {
     for (const file of ['README.md', 'LICENSE']) {
       assert.ok(statSync(join(scope, name, file)).isFile(), `${name} is missing ${file}`);
       assert.ok(manifest(name).files.includes(file), `${name}/package.json files omits ${file}`);
     }
   }
+  const piExtension = manifest('pi-ael');
+  assert.equal(piExtension.name, '@0xff-ai/pi-ael');
+  assert.equal(piExtension.version, '2.3.4');
+  assert.equal(piExtension.peerDependencies?.['@earendil-works/pi-coding-agent'], '*');
+  assert.ok(statSync(join(scope, 'pi-ael', 'ael.ts')).isFile(), 'pi-ael is missing ael.ts');
+  assert.ok(piExtension.files.includes('ael.ts'), 'pi-ael/package.json files omits ael.ts');
+  assert.deepEqual(piExtension.pi?.extensions, ['./ael.ts']);
   assert.equal(manifest('ael').homepage, 'https://ael.sh');
   const stagedReadme = readFileSync(join(scope, 'ael', 'README.md'), 'utf8');
   assert.ok(
@@ -115,6 +124,29 @@ while :; do sleep 0.05; done
   assert.equal(result.signal, 'SIGTERM', `wrapper should die of SIGTERM, got ${JSON.stringify(result)}`);
   await delay(100);
   assert.ok(!isAlive(childPid), `wrapper SIGTERM orphaned child ${childPid}`);
+
+  // (c) Windows x64 resolves bin/ael.exe; unsupported Windows arm64 fails cleanly.
+  if (process.platform !== 'win32') {
+    const preload = (os, cpu) =>
+      `data:text/javascript,${encodeURIComponent(
+        `Object.defineProperty(process,'platform',{value:'${os}'});Object.defineProperty(process,'arch',{value:'${cpu}'});`,
+      )}`;
+    const winRun = spawnSync(
+      process.execPath,
+      ['--import', preload('win32', 'x64'), shim, 'win-arg', '0'],
+      { cwd: root, env, encoding: 'utf8' },
+    );
+    assert.equal(winRun.status, 0, winRun.stderr);
+    assert.equal(winRun.stdout, 'win32-x64:win-arg\n');
+
+    const winArm = spawnSync(
+      process.execPath,
+      ['--import', preload('win32', 'arm64'), shim, '--version'],
+      { cwd: root, env, encoding: 'utf8' },
+    );
+    assert.equal(winArm.status, 1);
+    assert.match(winArm.stderr, /unsupported platform \(win32\/arm64\)/);
+  }
 
   rmSync(join(scope, `ael-${host}`), { recursive: true });
   const missing = spawnSync(process.execPath, [shim, '--version'], { cwd: root, env, encoding: 'utf8' });

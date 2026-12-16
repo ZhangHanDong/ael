@@ -325,7 +325,7 @@ impl Graph {
         if let Some(error) = self
             .diagnostics
             .iter()
-            .find(|d| d.severity == Severity::Error && d.rule.category() == RuleCategory::Model)
+            .find(|d| d.severity == Severity::Error && d.rule.category() == RuleCategory::Spec)
         {
             return Err(format!("cannot assess an invalid graph: {}", error.message));
         }
@@ -378,6 +378,11 @@ impl Graph {
             claims.push(ClaimAssessment {
                 claim,
                 statement: entity.statement.clone(),
+                declared_gaps: binding
+                    .into_iter()
+                    .flat_map(|bind| &bind.unverified)
+                    .map(|gap| gap.reason.clone())
+                    .collect(),
                 critical: all_critical || obligations.iter().any(|item| item.critical),
                 assumptions,
                 challenged_assumptions,

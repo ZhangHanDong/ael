@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use ael_engine::{
-    AnchorLockKind, BoundWorkspace, ContextEnvelope, ContextOptions, ContextScope,
+    AnchorPinKind, BoundWorkspace, ContextEnvelope, ContextOptions, ContextScope,
     DEFAULT_HISTORY_COMMIT_LIMIT, Engine, EngineConfig, HistoryGitProvenance, HistoryReport,
     ProvenanceEvent, RepoScan, ScanOptions, ShowEntityDetail, ShowReport, SnippetOptions,
 };
@@ -173,7 +173,7 @@ ael.Flow("charge_flow") {
     ]
 }
 "#),
-        &[],
+        &[("src/api.rs", "pub fn handle() -> usize { 1 }\n")],
     );
 
     // `Use.via`/`Use.parts` pull the referenced part and interface, never their own hops.
@@ -279,10 +279,10 @@ ael.Operation(ref.component("vault"), "unseal") {
     title = "Fixture", statement = "Validate caller token and unseal key."
 }
 
-security.Bind(ref.component("vault")) { privilege = "privileged" }
-security.Bind(ref.interface("vault_api")) { integrity = "untrusted", confidentiality = "internal" }
-security.Bind(ref.component("vault").state("keys")) { integrity = "trusted", confidentiality = "secret" }
-security.Bind(ref.component("vault").operation("unseal")) { sanitizes = [ref.invariant("no_raw_key_leak")] }
+security.Label(ref.component("vault")) { privilege = "privileged" }
+security.Label(ref.interface("vault_api")) { integrity = "untrusted", confidentiality = "internal" }
+security.Label(ref.component("vault").state("keys")) { integrity = "trusted", confidentiality = "secret" }
+security.Label(ref.component("vault").operation("unseal")) { sanitizes = [ref.invariant("no_raw_key_leak")] }
 "#),
         &[],
         &["security"],
@@ -322,11 +322,18 @@ security.Bind(ref.component("vault").operation("unseal")) { sanitizes = [ref.inv
         .expect("state entity");
     assert_eq!(state.phases, ["active", "rotating", "revoked"]);
     let md = render::context(&env);
-    assert_md(&md, &["`phases`: [active, rotating, revoked]"], &[]);
+    assert_md(
+        &md,
+        &[
+            "form: store | persistence: memory | access: owner_only",
+            "phases: [active, rotating, revoked]",
+        ],
+        &[],
+    );
 }
 
 #[test]
-fn context_test_file_checks_reverse_lookup_locked_badges_and_config_description() {
+fn context_test_file_checks_reverse_lookup_pinned_badges_and_config_description() {
     let (mut repo, mut engine) = engine_with(
         &kcl(r#"
 ael.Component("ledger") {
@@ -380,22 +387,22 @@ impl.Bind(ref.invariant("wal_before_balance")) {
         ],
     );
     repo.commit("baseline");
-    engine.lock().expect("lockfile generation");
+    engine.pin().expect("pinfile generation");
 
-    // The invariant's context marks the locked check, label and code anchors.
+    // The invariant's context marks the pinned check, label and code anchors.
     let inv_key = key(EntityKind::Invariant, "wal_before_balance");
     let test_env = engine
         .context(&[inv_key.to_string()], &ContextOptions::default())
         .unwrap();
     for (kind, file) in [
-        (AnchorLockKind::Verifier, "tests/ledger_tests.rs"),
-        (AnchorLockKind::Label, "src/ledger/mod.rs"),
+        (AnchorPinKind::Verifier, "tests/ledger_tests.rs"),
+        (AnchorPinKind::Label, "src/ledger/mod.rs"),
     ] {
         assert!(
             test_env
                 .resolved_anchors
                 .iter()
-                .any(|a| a.entity == inv_key && a.locked == Some(kind) && a.file == file),
+                .any(|a| a.entity == inv_key && a.pinned == Some(kind) && a.file == file),
             "missing {kind:?} anchor at {file}: {:?}",
             test_env.resolved_anchors
         );
@@ -403,9 +410,9 @@ impl.Bind(ref.invariant("wal_before_balance")) {
     assert_md(
         &render::context(&test_env),
         &[
-            "[LOCKED: verifier]",
-            "[LOCKED: label]",
-            "[LOCKED: signature]",
+            "[PINNED: verifier]",
+            "[PINNED: label]",
+            "[PINNED: signature]",
         ],
         &[],
     );
@@ -426,7 +433,7 @@ impl.Bind(ref.invariant("wal_before_balance")) {
         .unwrap();
     assert_md(
         &render::context(&cmp_env),
-        &["`description`: Sync every commit to durable disk."],
+        &["description: Sync every commit to durable disk."],
         &["Second line omitted from 1-line summary."],
     );
 }
@@ -484,7 +491,7 @@ ael.Flow("hot_loop") {
             ("tests/hot_test.rs", "#[test]\nfn test_no_blocking() {}\n"),
         ],
     );
-    engine.lock().unwrap();
+    engine.pin().unwrap();
 
     let opts = ContextOptions {
         snippets: Some(SnippetOptions::default()),
@@ -501,7 +508,7 @@ ael.Flow("hot_loop") {
             "## Must not violate",
             "## Anchors & behavior",
             "forbids effects: [blocking]",
-            "`sla_tier`: tier0",
+            "sla_tier: tier0",
         ],
         &[],
     );
@@ -600,23 +607,24 @@ impl.Bind(ref.invariant("wal_order")) {{
     assert!(render::context(&env).contains("aaa_peer_test_11"));
 }
 
-/// `ael history` resolves aliases to the renamed entity, surfaces governing decisions and
+/// `ael history` follows renames through Git, surfaces governing decisions and
 /// assumptions, and reads provenance from both ASCII and non-ASCII `.ael/` spec filenames.
 #[rstest]
 #[case::ascii_spec_file("system.k")]
 #[case::utf8_spec_file("café.k")]
-fn history_walks_aliases_decisions_assumptions_and_spec_filenames(#[case] spec_file: &str) {
+fn history_walks_renames_decisions_assumptions_and_spec_filenames(#[case] spec_file: &str) {
     let mut repo = TestRepo::new();
-    repo.with_kcl_mod("repo", &[])
-        .spec(spec_file, &component_spec("old_store", "Initial store."));
+    repo.with_kcl_mod("repo", &[]).spec(
+        spec_file,
+        &component_spec("old_store", "Keep durable records on disk across crashes."),
+    );
     repo.commit("introduce old_store");
     repo.spec(
         spec_file,
         &kcl_arch(
             r#"
 ael.Component("storage") {
-    aliases = ["old_store"]
-    title = "Fixture", statement = "Renamed durable storage."
+    title = "Fixture", statement = "Keep durable records on disk across restarts."
     rationale = "Clarity across subsystems."
 }
 
@@ -639,10 +647,13 @@ ael.Decision("use_wal") {
 
     let mut engine = Engine::new(EngineConfig::new(repo.root())).unwrap();
     let report = engine
-        .history("old_store", DEFAULT_HISTORY_COMMIT_LIMIT)
+        .history("storage", DEFAULT_HISTORY_COMMIT_LIMIT)
         .unwrap();
     assert_eq!(report.entity, key(EntityKind::Component, "storage"));
-    assert_eq!(report.headline.as_deref(), Some("Renamed durable storage."));
+    assert_eq!(
+        report.headline.as_deref(),
+        Some("Keep durable records on disk across restarts.")
+    );
     assert_eq!(
         report.rationale.as_deref(),
         Some("Clarity across subsystems.")
@@ -676,7 +687,11 @@ ael.Decision("use_wal") {
         Some("Torn writes on crash.")
     );
     let decision_md = render::history::item(&decision, false);
-    assert_md(&decision_md, &["Rejected alternatives", "in_place"], &[]);
+    assert_md(
+        &decision_md,
+        &["Rejected alternatives", "in_place"],
+        &["## Governing decisions", "\n\n\n"],
+    );
 
     // A non-Git directory degrades to `HistoryGitProvenance::Unavailable`.
     let non_git = TestRepo::non_git();
@@ -694,6 +709,75 @@ ael.Decision("use_wal") {
         ng_report.git,
         HistoryGitProvenance::Unavailable(_)
     ));
+}
+
+#[test]
+fn history_follows_verifier_bindings_through_multiple_renames() {
+    let mut repo = TestRepo::new();
+    repo.with_kcl_mod("repo", &[]);
+    for (name, statement) in [
+        ("first", "Initial store."),
+        ("middle", "Persist records."),
+        ("last", "Keep data on disk."),
+    ] {
+        repo.spec("system.k", &component_spec(name, statement));
+        repo.spec(
+            "bindings.k",
+            &format!(
+                r#"import ael.impl
+import ael.ref
+
+impl.Bind(ref.component("{name}")) {{
+    verified_by = [impl.file("tests/store.rs")]
+}}
+"#
+            ),
+        );
+        repo.commit(name);
+    }
+    let mut engine = Engine::new(EngineConfig::new(repo.root())).unwrap();
+    let report = engine
+        .history("component.last", DEFAULT_HISTORY_COMMIT_LIMIT)
+        .unwrap();
+    let events: Vec<_> = report
+        .git
+        .commits()
+        .iter()
+        .map(|c| (c.subject.as_str(), c.event))
+        .collect();
+    assert_eq!(
+        events,
+        [
+            ("last", ProvenanceEvent::Renamed),
+            ("middle", ProvenanceEvent::Renamed),
+            ("first", ProvenanceEvent::Introduced)
+        ]
+    );
+}
+
+#[test]
+fn history_leaves_ambiguous_replacements_unmatched() {
+    let mut repo = TestRepo::new();
+    repo.with_kcl_mod("repo", &[]).spec(
+        "system.k",
+        &kcl_core(
+            r#"
+ael.Component("one") { title = "One", statement = "Persist records." }
+ael.Component("two") { title = "Two", statement = "Persist records." }
+"#,
+        ),
+    );
+    repo.commit("two stores");
+    repo.spec("system.k", &component_spec("store", "Persist records."));
+    repo.commit("consolidate");
+    let mut engine = Engine::new(EngineConfig::new(repo.root())).unwrap();
+    let report = engine
+        .history("component.store", DEFAULT_HISTORY_COMMIT_LIMIT)
+        .unwrap();
+    let [commit] = report.git.commits() else {
+        panic!("{:?}", report.git)
+    };
+    assert_eq!(commit.event, ProvenanceEvent::Introduced);
 }
 
 #[test]
@@ -872,6 +956,25 @@ fn scan_report_scopes_sections_and_renders_anchor_recipes() {
         .map(|g| g.group.as_str())
         .collect();
     assert_eq!(groups, ["crates/journal"]);
+    assert_eq!(scoped.build_units.total, 1);
+    assert_eq!(scoped.build_units.items[0].name, "journal");
+    assert_md(
+        &render::scan(&scoped),
+        &["1 unit omitted"],
+        &["crates/billing"],
+    );
+    let file_scan = engine
+        .scan_jsonl(&ScanOptions {
+            path: Some("crates/journal/src/manager.rs".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let units: Vec<_> = jsonl_rows(&file_scan)
+        .into_iter()
+        .filter(|row| row["record_type"] == "unit")
+        .map(|row| row["name"].clone())
+        .collect();
+    assert_eq!(units, ["journal"]);
     let symbols = &scoped.symbols.as_ref().unwrap().items;
     assert!(
         symbols
@@ -1028,7 +1131,7 @@ ael.Invariant("durability") {
     scope = [ref.component("core").operation("leaf")]
 }
 "#),
-        &[],
+        &[("src/api.rs", "pub fn handle() -> usize { 1 }\n")],
     );
     let env = inspect(
         &mut engine,
@@ -1039,12 +1142,413 @@ ael.Invariant("durability") {
         &render::context(&env),
         &[
             "blocking (transitive)",
-            "config.core::sync_mode in [strict]",
+            "`config.core::sync_mode` in [strict]",
             "invariant.durability",
         ],
         &[
-            "- `operation.core::entry` `when`:",
-            "- `operation.core::leaf` `when`:",
+            "- `operation.core::entry` when:",
+            "- `operation.core::leaf` when:",
         ],
+    );
+}
+
+#[test]
+fn inspect_renders_explicit_kinds_plain_labels_flow_steps_and_hoists_tradeoffs() {
+    let (_repo, mut engine) = engine_with(
+        &kcl(r#"
+ael.Component("api") {
+    title = "API\nGateway"
+    statement = "Handles incoming requests."
+    uses = [ref.component("store")]
+}
+ael.Component("store") {
+    title = "Storage engine."
+    statement = "Storage engine."
+}
+ael.Interface("wire") {
+    title = "Wire protocol"
+    statement = "Binary request framing."
+    mechanism = "wire"
+    description = "Length-prefixed frames."
+}
+ael.State(ref.component("store"), "cache") {
+    title = "Entry cache"
+    statement = "Caches hot records in memory."
+    form = "cache"
+    invalidation = "Evicts entries on write."
+}
+ael.Operation(ref.component("api"), "fetch") {
+    title = "Fetch record"
+    statement = "Reads a record through the cache."
+    interface = ref.interface("wire")
+    reads = [ref.component("store").state("cache")]
+    description = "Falls back to disk on a miss."
+}
+ael.Flow("serve_request") {
+    title = "Serve request"
+    statement = "Routes a request through cache lookup."
+    mode = "pipeline"
+    trigger = "Client connects."
+    steps = [
+        "Decode request frame."
+        ael.Step(ref.component("api").operation("fetch")) { action = "Resolve record." }
+    ]
+}
+ael.Requirement("fast_reads") {
+    title = "Fast reads"
+    statement = "Reads finish quickly."
+}
+ael.Requirement("fresh_reads") {
+    title = "Fresh reads"
+    statement = "Reads reflect committed writes."
+}
+ael.Measure("read_latency") {
+    title = "Read latency"
+    statement = "Time spent serving a read."
+    scope = [ref.component("api")]
+    unit = "ms"
+}
+ael.Invariant("bounded_reads") {
+    title = "Bounded reads"
+    statement = "Reads stay within budget."
+    category = "budget"
+    scope = [ref.component("api")]
+    bounds = [ael.Bound { measure = ref.measure("read_latency"), op = "<=", limit = 50, workload = "cold_start" }]
+}
+ael.Tradeoff("cache_vs_freshness") {
+    title = "Cache versus freshness"
+    statement = "Cache records in memory at the cost of explicit invalidation."
+    rationale = "Hot keys dominate traffic."
+    via = [ref.component("store").state("cache")]
+    sides = [
+        ael.TradeoffSide {
+            item = ref.requirement("fast_reads")
+            direction = "improves"
+            explanation = "Avoids disk reads."
+            measures = [ref.measure("read_latency")]
+        }
+        ael.TradeoffSide {
+            item = ref.requirement("fresh_reads")
+            direction = "degrades"
+            explanation = "Requires invalidation on write."
+        }
+    ]
+}
+"#),
+        &[("src/api.rs", "pub fn handle() -> usize { 1 }\n")],
+    );
+
+    // Single-root State: heading carries kind + title, statement is standalone prose, State fields labeled.
+    let state_env = inspect(
+        &mut engine,
+        &["state.store::cache"],
+        ContextOptions::default(),
+    );
+    let state_compact = render::compact_context(&state_env);
+    assert!(
+        state_compact.starts_with(
+            "# State `state.store::cache` — Entry cache\n\nCaches hot records in memory.\n\n- form: cache | persistence: memory | access: owner_only\n- invalidation: Evicts entries on write.\n"
+        ),
+        "{state_compact}"
+    );
+    assert_md(
+        &state_compact,
+        &[],
+        &["`title`:", "`invalidation`:", "\n\n\n"],
+    );
+
+    // Full view promotes entity sections to `##` and backticks unannotated `uses:`.
+    let state_full = render::context(&state_env);
+    assert_md(
+        &state_full,
+        &[
+            "## Components",
+            "## Operations",
+            "## Flows",
+            "## Measures",
+            "[mode: pipeline]",
+            "[unit: ms]",
+            "description: Falls back to disk on a miss.",
+            "  - steps:\n    1. Decode request frame.\n    2. `operation.api::fetch` — Resolve record.",
+            "## Rationale\n- `tradeoff.cache_vs_freshness`",
+            "    - measures: `measure.read_latency`",
+        ],
+        &["### Components", "### Operations", "### Flows", "\n\n\n"],
+    );
+
+    // Single-root Flow: qualified mode tag and top-level numbered steps.
+    let flow_env = inspect(
+        &mut engine,
+        &["flow.serve_request"],
+        ContextOptions::default(),
+    );
+    let flow_compact = render::compact_context(&flow_env);
+    assert_md(
+        &flow_compact,
+        &[
+            "# Flow `flow.serve_request` [mode: pipeline] — Serve request\n\nRoutes a request through cache lookup.\n\n- trigger: Client connects.\n- steps:\n  1. Decode request frame.\n  2. `operation.api::fetch` — Resolve record.",
+        ],
+        &[],
+    );
+
+    // Single-root Interface & Invariant: qualified mechanism/category tags, labeled description and workload.
+    let iface_env = inspect(&mut engine, &["interface.wire"], ContextOptions::default());
+    assert_md(
+        &render::compact_context(&iface_env),
+        &[
+            "# Interface `interface.wire` [mechanism: wire] — Wire protocol",
+            "- description: Length-prefixed frames.",
+        ],
+        &[],
+    );
+    let inv_env = inspect(
+        &mut engine,
+        &["invariant.bounded_reads"],
+        ContextOptions::default(),
+    );
+    assert_md(
+        &render::compact_context(&inv_env),
+        &[
+            "# Invariant `invariant.bounded_reads` [category: budget] — Bounded reads",
+            "- bounds: `measure.read_latency` <= 50 ms (workload: cold_start)",
+        ],
+        &[],
+    );
+
+    // Single-root Component with newline in title normalizes heading and backticks `uses:`.
+    let api_env = inspect(&mut engine, &["component.api"], ContextOptions::default());
+    let api_compact = render::compact_context(&api_env);
+    assert!(
+        api_compact.starts_with(
+            "# Component `component.api` — API Gateway\n\nHandles incoming requests.\n"
+        ),
+        "{api_compact}"
+    );
+    assert_md(&api_compact, &["- uses: `component.store`"], &[]);
+    let store_env = inspect(&mut engine, &["component.store"], ContextOptions::default());
+    let store_compact = render::compact_context(&store_env);
+    assert!(
+        store_compact.starts_with(
+            "# Component `component.store` — Storage engine.\n\n- visibility: public\n"
+        ),
+        "{store_compact}"
+    );
+    assert_eq!(
+        store_compact.matches("Storage engine.").count(),
+        1,
+        "{store_compact}"
+    );
+
+    // Single-root Tradeoff is hoisted to top rather than left under `## Rationale`.
+    let trd_env = inspect(
+        &mut engine,
+        &["tradeoff.cache_vs_freshness"],
+        ContextOptions::default(),
+    );
+    let trd_compact = render::compact_context(&trd_env);
+    assert_md(
+        &trd_compact,
+        &[
+            "# Tradeoff `tradeoff.cache_vs_freshness` — Cache versus freshness\n\nCache records in memory at the cost of explicit invalidation.\n\n- rationale: Hot keys dominate traffic.\n- via: `state.store::cache`\n- side `requirement.fast_reads` [improves]: Avoids disk reads.\n  - measures: `measure.read_latency`",
+        ],
+        &["## Rationale", "`rationale`:", "`via`:", "`side`"],
+    );
+
+    // Multi-root inspect keeps `# Context: ...` heading and prefixes each root with its kind and `title:`.
+    let multi_env = inspect(
+        &mut engine,
+        &["component.api", "state.store::cache"],
+        ContextOptions::default(),
+    );
+    let multi_md = render::compact_context(&multi_env);
+    assert_md(
+        &multi_md,
+        &[
+            "# Context: component.api, state.store::cache\n- Component `component.api` — Handles incoming requests.\n  - title: API Gateway",
+            "- State `state.store::cache` — Caches hot records in memory.\n  - title: Entry cache\n  - form: cache | persistence: memory | access: owner_only",
+        ],
+        &[],
+    );
+
+    // Show (`--kind`, `--all`), history, map, and scan clarity checks.
+    let by_kind = render::show(
+        &engine
+            .show(&ael_engine::ShowQuery::ByKind(EntityKind::State))
+            .unwrap(),
+    );
+    assert!(
+        by_kind.starts_with("# State (1)\n\n- `state.store::cache`"),
+        "{by_kind}"
+    );
+
+    let all_md = render::show(&engine.show(&ael_engine::ShowQuery::All).unwrap());
+    assert_md(
+        &all_md,
+        &[
+            "## Requirement `requirement.fast_reads`\nsource: .ael/system.k:",
+            "\ntitle: \"Fast reads\"\n",
+            "tradeoffs:\n  - `tradeoff.cache_vs_freshness` — Cache records in memory at the cost of explicit invalidation.\n    - rationale: Hot keys dominate traffic.",
+            "\nincoming:\n  <--sides-- tradeoff.cache_vs_freshness",
+        ],
+        &["  title:", "  tradeoffs:", "`rationale`:"],
+    );
+
+    let history_md =
+        render::history::item(&engine.history("state.store::cache", 0).unwrap(), false);
+    assert_md(
+        &history_md,
+        &["# History: `state.store::cache`\n\n- **Kind:** State\n"],
+        &[],
+    );
+
+    let map_md = render::map(&engine.map().unwrap());
+    assert_md(
+        &map_md,
+        &["## Components\n\n! marks forbidden imports"],
+        &[],
+    );
+
+    let scan_md = render::scan(
+        &engine
+            .scan_report(&ael_engine::ScanOptions::default())
+            .unwrap(),
+    );
+    assert_md(
+        &scan_md,
+        &[
+            "| Group | Files | LOC | Pub types/fns | Fan-in | Fan-out | Instability | Cycle | Commits |",
+        ],
+        &["| Pub T/F | Ca | Ce | I |"],
+    );
+}
+
+#[test]
+fn inspect_and_history_polish_inverse_relations_transitions_multi_heading_and_self_tradeoff() {
+    let (_repo, mut engine) = engine_with(
+        &kcl(r#"
+ael.Component("group") { title = "Group", statement = "Top-level subsystem." }
+ael.Component("a") { title = "A", statement = "Child A.", parent = ref.component("group") }
+ael.Component("b") { title = "B", statement = "Child B.", parent = ref.component("group") }
+ael.Component("c") { title = "C", statement = "Child C.", parent = ref.component("group") }
+ael.Component("d") { title = "D", statement = "Child D.", parent = ref.component("group") }
+ael.State(ref.component("a"), "session") {
+    title = "Session"
+    statement = "Tracks active session state."
+    form = "cache"
+    invalidation = "Expires on logout."
+    phases = ["cold", "warm"]
+    transitions = [
+        ael.Transition {
+            from = "cold"
+            to = "warm"
+            via = [ref.component("a").operation("warm_up")]
+            condition = "First request succeeds."
+        }
+    ]
+}
+ael.Operation(ref.component("a"), "warm_up") {
+    title = "Warm up"
+    statement = "Loads session state."
+    reads = [ref.component("a").state("session")]
+    writes = [ref.component("a").state("session")]
+}
+ael.Requirement("fast") { title = "Fast", statement = "Stay fast." }
+ael.Requirement("fresh") { title = "Fresh", statement = "Stay fresh." }
+ael.Decision("dec_one") {
+    title = "Decision one"
+    statement = "First decision."
+    rationale = "First reason."
+    governs = [ref.component("a")]
+}
+ael.Decision("dec_two") {
+    title = "Decision two"
+    statement = "Second decision."
+    rationale = "Second reason."
+    governs = [ref.component("a")]
+}
+ael.Tradeoff("speed_vs_freshness") {
+    title = "Speed versus freshness"
+    statement = "Cache warm sessions at the cost of explicit invalidation."
+    rationale = "Cold loads are expensive."
+    via = [ref.component("a").state("session")]
+    sides = [
+        ael.TradeoffSide { item = ref.requirement("fast"), direction = "improves", explanation = "Avoids cold loads." }
+        ael.TradeoffSide { item = ref.requirement("fresh"), direction = "degrades", explanation = "Needs invalidation." }
+    ]
+}
+"#),
+        &[],
+    );
+
+    // Parent component shows `parent of:` rather than `incoming parent:`.
+    let group_md = render::compact_context(&inspect(
+        &mut engine,
+        &["component.group"],
+        ContextOptions::default(),
+    ));
+    assert_md(
+        &group_md,
+        &["- parent of: `component.a`, `component.b`, `component.c`, `component.d`"],
+        &["incoming parent"],
+    );
+
+    // State shows grouped `transitions:` and proper inverse labels (`read by`, `written by`, `mediates`).
+    let state_md = render::compact_context(&inspect(
+        &mut engine,
+        &["state.a::session"],
+        ContextOptions::default(),
+    ));
+    assert_md(
+        &state_md,
+        &[
+            "- phases: [cold, warm]\n- transitions:\n  - `cold -> warm` via [`operation.a::warm_up`] [when: First request succeeds.]",
+            "- read by: `operation.a::warm_up`",
+            "- written by: `operation.a::warm_up`",
+            "- mediates: `tradeoff.speed_vs_freshness`",
+        ],
+        &["incoming reads", "incoming writes", "incoming via"],
+    );
+
+    // >3 matched roots collapse the `# Context:` heading instead of listing every key.
+    let many_md = render::compact_context(&inspect(
+        &mut engine,
+        &["component.a", "component.b", "component.c", "component.d"],
+        ContextOptions::default(),
+    ));
+    assert!(
+        many_md.starts_with("# Context: 4 entities\n- Component `component.a`"),
+        "{many_md}"
+    );
+
+    // History on a Tradeoff inlines Via/Sides without repeating Statement/Rationale or empty decisions.
+    let trd_history = render::history::item(
+        &engine.history("tradeoff.speed_vs_freshness", 0).unwrap(),
+        false,
+    );
+    assert_md(
+        &trd_history,
+        &[
+            "- **Kind:** Tradeoff",
+            "- **Via:** `state.a::session`",
+            "- **Sides:**",
+        ],
+        &[
+            "## Structural tradeoffs",
+            "## Governing decisions",
+            "\n\n\n",
+        ],
+    );
+    assert_eq!(
+        trd_history.matches("Cold loads are expensive.").count(),
+        1,
+        "{trd_history}"
+    );
+
+    // History with multiple governing decisions separates consecutive `###` sections with a blank line.
+    let a_history = render::history::item(&engine.history("component.a", 0).unwrap(), false);
+    assert_md(
+        &a_history,
+        &["- **Rationale:** First reason.\n\n### `decision.dec_two`"],
+        &["\n\n\n"],
     );
 }

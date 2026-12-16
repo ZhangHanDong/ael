@@ -13,14 +13,15 @@ Editor notes — how to write in this file (invisible when rendered):
   is the visible effect (e.g. "starts faster").
 - Concise: one bullet per change, one or two lines. Fold related commits
   and PRs into a single entry. Omit internal churn (test refactors, CI
-  upkeep, docs wording) unless it changes what users can do. Group under
-  Added / Changed / Fixed, omitting empty groups.
+  upkeep, docs wording) unless it changes what users can do. Group broad releases by user-facing
+  area with plain bullets. For breaking releases, put one copyable prompt
+  for coding agents immediately below the release heading.
+  Follow the release skill for tone and examples.
 - Linked: link the PR an entry comes from; where there is no PR, link the
   commit instead (short hash as link text). Link issues fixed.
-- Credit reporters: end the file with a footnote thanking the GitHub users
-  who reported the issues behind the release's fixes, by linked username
-  with a link to each issue. Verify the reporter from the issue itself,
-  not from the fixing PR.
+- Lead each entry with what changed for the reader. Thank contributors and
+  reporters at the end of the release, linking their names and work.
+  Verify the reporter from the issue itself.
 -->
 
 # Changelog
@@ -46,14 +47,166 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Rust callers of `ael-engine` now consume typed reports directly. The CLI and daemon
-  format those reports as text and Markdown, including pull request comments.
-- **Breaking** — Removed `--max-tokens`, the HTTP `max_tokens` parameter and Rust `TokenBudget`.
-  `ael inspect` defaults to full context. Use `--scope essential` for roots, direct invariants,
-  constraints and root decisions. Workbench offers the same two scopes in Agent Spotlight.
-- Moved the four guides into [handbook/](handbook/) and unified `ael doc` inside the CLI.
-- Use `ael skill` to list, read, install, or remove `ael-init`, `ael-edit`, and `ael-code`.
-  `ael hook` leaves skills alone. Use `ael skill show init|edit|code` in place of `ael doc skill`.
+- Integrated upstream v0.3.0. Use `ael pin` and `ael vet`. The matrix and delivery report retain declared `impl.Gap` limits alongside verified cases.
+
+## [0.3.0] - 2026-12-16
+
+```text
+Migrate this repository from AEL 0.2.0 to 0.3.0. Check scripts, CI, agent
+instructions, integrations, and the spec. Apply only changes that affect us.
+Ask a human reviewer before editing .ael/, running ael pin, or changing who
+can approve spec edits. Never add spec-acceptance bypasses to coding-agent
+instructions.
+
+Rename .ael/ael.lock to .ael/ael.pins with `git mv .ael/ael.lock .ael/ael.pins`
+(do not run `ael pin` first), and replace `ael lock` with `ael pin`. Replace
+`ael reconcile` and `ael check --depth` with `ael vet`, `ael check --only-new`
+with `ael check --incremental`, `ael schema` with `ael dev json-schema`,
+and `ael setup --yes` with `ael setup --non-interactive`. Drop `--mode` and
+its value from `ael setup` calls: setup now initializes `.ael/` when missing
+and leaves the first spec to your coding agent. Replace
+`ael setup --mode skip` with `ael skill install`. Refresh installed agent
+skills with `ael skill install`.
+
+Update rule IDs in CI filters, SARIF consumers, scripts, and waivers: replace
+`drift/needs-lock` with `pin/needs-update`, `drift/invariant-changed` with
+`verify/rerun-required`, `model/readonly-spec` with `spec/readonly`, and all
+other `model/*` rules (`config-gate`, `duplicate-id`, `import-isolation`,
+`invalid-bind`, `invalid-dependency`, `invalid-waiver`, `schema`,
+`unresolved-ref`) with `spec/*`. Handle the new `pin/invalid` rule (unmigrated
+`.ael/ael.lock` or corrupt `.ael/ael.pins`), and remove references to
+`lint/external-aliases-without-packages`.
+
+In human-reviewed CI scripts that compare pull requests against a protected
+base branch, replace `ael check --yes` with `ael check --allow-spec-edit`. For
+git pre-commit acceptance, replace `git -c ael.architect=true` with
+`git -c ael.allowSpecEdit=true`. For Claude Code hook invocations, replace
+`AEL_ARCHITECT` with `AEL_ALLOW_SPEC_EDIT` (standalone `ael check` ignores
+this variable).
+
+Remove entity aliases and rename `security.Bind` to `security.Label` in `.ael/`.
+Put each entity's promise or boundary in `statement` and move implementation
+mechanisms to `description`. Replace `--max-tokens`, HTTP `max_tokens`, and
+Rust `TokenBudget` with `full` or `essential` scope (pass `--full` to
+`ael inspect` when a script expects the 2-hop neighborhood). Update edit
+contract JSON readers for `ownership`, `operations[id]`, anchor `purposes[id]`,
+and `pin_state` (removing `owners[].purpose`); map JSON readers for `facets`
+and `pin_status` (removing `invariants`, `forbidden_effects`, and
+`lock_status`); inspect JSON readers (removing `budget`, `truncated`,
+`omitted`, `estimated_tokens`, and `hard_clamped`, and renaming
+`resolved_anchors[].locked` to `pinned`); check JSON readers for `phases`;
+context JSON readers for `pinned`; and diff JSON readers for
+`pinned_changes`. Adapt Rust callers to typed `ael-engine` reports.
+
+Run affected tests and `ael check`. Summarize the changes, any findings, and
+any spec or pin updates awaiting human approval.
+```
+
+### Writing and reviewing specs
+
+- `ael pin` and `.ael/ael.pins` replace `ael lock` and `.ael/ael.lock` for
+  recording anchored signatures, bound tests, and `@ael-label` sections,
+  avoiding confusion with auto-regenerated package lockfiles ([#103](https://github.com/0xff-ai/ael/pull/103)).
+- `ael check` rejects unmigrated lockfiles and corrupt pins. `ael pin` refuses
+  to overwrite the baseline ([#127](https://github.com/0xff-ai/ael/pull/127)).
+- `ael inspect` labels entity kinds, relationship direction and state transitions.
+  `ael history` shows each tradeoff once, and `ael vet` separates tables from surrounding text ([#133](https://github.com/0xff-ai/ael/pull/133), [#134](https://github.com/0xff-ai/ael/pull/134)).
+- `ael vet` compares your spec with imports and files that often change
+  together, and flags invariants without verifiers or bindings where a whole
+  file is the only evidence ([#62](https://github.com/0xff-ai/ael/pull/62), [#66](https://github.com/0xff-ai/ael/pull/66)).
+- `ael vet` no longer flags whole-file tests in languages AEL cannot parse
+  when every binding explains its purpose. Review them with `ael vet --section evidence` ([#104](https://github.com/0xff-ai/ael/issues/104), [#111](https://github.com/0xff-ai/ael/pull/111)).
+- Record what is still untested and why with `impl.Gap`. Declared gaps appear
+  alongside verifiers in `ael contract`, `ael vet`, `ael inspect`, and the
+  Workbench ([#66](https://github.com/0xff-ai/ael/pull/66)).
+- `ael history` follows unambiguous renames through Git, so you no longer need
+  to keep old entity aliases in `.ael/` ([#61](https://github.com/0xff-ai/ael/pull/61)).
+- An empty `.ael/` directory, or one with only its scaffold, now reports a
+  missing spec cleanly instead of exiting with an internal error ([#90](https://github.com/0xff-ai/ael/pull/90), [#103](https://github.com/0xff-ai/ael/pull/103)).
+
+### Checks and pull requests
+
+- Architecture checks do less work when refreshing TypeScript imports and
+  component boundaries ([#98](https://github.com/0xff-ai/ael/issues/98), [#100](https://github.com/0xff-ai/ael/pull/100)).
+
+- `ael check --incremental --base main` reports only new findings while still
+  failing closed when spec errors block code verification ([#62](https://github.com/0xff-ai/ael/pull/62), [#103](https://github.com/0xff-ai/ael/pull/103)).
+- `ael diff --fail-on-breaking` catches removal of the last verifier for an
+  obligation, even when you declare a gap in its place ([#66](https://github.com/0xff-ai/ael/pull/66)).
+- Pull request comments now summarize changes to contracts, pinned verifiers,
+  gaps, and waivers, staying quiet on routine code changes ([#68](https://github.com/0xff-ai/ael/pull/68)).
+
+### Working with coding agents
+
+- AEL ships four focused skills: `ael-understand`, `ael-init`, `ael-edit`, and
+  `ael-code`. Manage them with `ael skill` ([#46](https://github.com/0xff-ai/ael/pull/46), [#56](https://github.com/0xff-ai/ael/pull/56), [#103](https://github.com/0xff-ai/ael/pull/103)).
+- `ael setup` no longer takes `--mode`. It initializes `.ael/` when it is
+  missing, leaves an existing `.ael/` untouched, installs the agent skills,
+  and hands off to your coding agent to write the first spec; it no longer
+  writes `.ael/system.k`. To install only the skills, run
+  `ael skill install`. Passing `--mode` prints a migration hint ([#127](https://github.com/0xff-ai/ael/pull/127)).
+- `ael setup` lets you choose where to install skills and prints a copyable
+  prompt for each skill ([#131](https://github.com/0xff-ai/ael/pull/131), [#132](https://github.com/0xff-ai/ael/pull/132)).
+- `ael-init` now prompts agents to check whether low-level components should
+  forbid higher-level dependencies and whether hot paths should forbid blocking or I/O ([#105](https://github.com/0xff-ai/ael/issues/105), [#106](https://github.com/0xff-ai/ael/issues/106), [#111](https://github.com/0xff-ai/ael/pull/111)).
+- Pi coding agents can enforce AEL session maps and edit checks with
+  `ael hook install pi`, which installs the bundled Pi extension directly
+  without needing an npm package ([#33](https://github.com/0xff-ai/ael/pull/33),
+  [edbab1c](https://github.com/0xff-ai/ael/commit/edbab1c910c204a75d45ad3e5fcd7a4caad26206)).
+- CLI commands run from any subdirectory inside a Git worktree automatically
+  locate the nearest `.ael/` workspace and resolve relative file arguments ([#103](https://github.com/0xff-ai/ael/pull/103)).
+- `ael inspect <id>` prints a compact direct-relations summary by default;
+  pass `--full` for the full two-hop neighborhood ([#57](https://github.com/0xff-ai/ael/pull/57), [#103](https://github.com/0xff-ai/ael/pull/103)).
+- `ael contract <file>` separates file-local obligations from component
+  boundaries and distinguishes unowned production files from tests and ignored
+  paths ([#65](https://github.com/0xff-ai/ael/pull/65), [#103](https://github.com/0xff-ai/ael/pull/103)).
+- All four [handbook guides](https://github.com/0xff-ai/ael/tree/v0.3.0/handbook/) are available offline through `ael doc` ([#55](https://github.com/0xff-ai/ael/pull/55)).
+
+### Platforms and installation
+
+- Native CLIs and per-worktree daemons now build, package, and run on Windows
+  (`ael-x86_64-pc-windows-msvc.zip`), macOS, and Linux ([#45](https://github.com/0xff-ai/ael/issues/45),
+  [#50](https://github.com/0xff-ai/ael/pull/50), [#93](https://github.com/0xff-ai/ael/pull/93),
+  [#111](https://github.com/0xff-ai/ael/pull/111)).
+- macOS release binaries are signed with an Apple Developer ID, notarized by
+  Apple, and keep function symbols (`debuginfo` stripped)
+  ([#114](https://github.com/0xff-ai/ael/pull/114)).
+- Release archives, the `ael-wasm.wasm` WASI engine for the browser Workbench,
+  and multi-arch container images (`ghcr.io/0xff-ai/ael` for linux/amd64 and
+  linux/arm64, running non-root with `AEL_NO_DAEMON=1`) ship with GitHub
+  build-provenance attestations verifiable with `gh attestation verify`
+  ([c94009d](https://github.com/0xff-ai/ael/commit/c94009d3ec21f5ee3ab5424584dc6e5ba2952f52)).
+- Stable releases publish a Homebrew formula alongside GitHub Release archives,
+  container images, and the shell installer; npm publishing is now opt-in
+  ([#94](https://github.com/0xff-ai/ael/pull/94),
+  [c94009d](https://github.com/0xff-ai/ael/commit/c94009d3ec21f5ee3ab5424584dc6e5ba2952f52)).
+
+### Language support
+
+- TypeScript indexing recognizes functions defined with `Effect.fn`, wrapped
+  callable exports, and registered test suites including `@effect/vitest` ([#38](https://github.com/0xff-ai/ael/pull/38), [#103](https://github.com/0xff-ai/ael/pull/103)).
+- Go import resolution handles `/v2+` major-version module suffixes ([#103](https://github.com/0xff-ai/ael/pull/103)).
+- Mixed-language repositories accept ownership globs for files AEL does not
+  parse, such as Lean files in a Go project ([#31](https://github.com/0xff-ai/ael/pull/31)).
+
+### Workbench and integrations
+
+- Embed the Workbench in your own application and register custom tabs with
+  `definePerspective` ([#29](https://github.com/0xff-ai/ael/pull/29)).
+- The Workbench rejects truncated GitHub file trees instead of opening an
+  incomplete repository ([#34](https://github.com/0xff-ai/ael/pull/34)).
+- Edit contract JSON normalizes each operation once under `operations[id]` and
+  records per-operation anchor purposes under `purposes[id]` ([#64](https://github.com/0xff-ai/ael/pull/64)).
+- Rust callers of `ael-engine` receive typed report structs directly ([#59](https://github.com/0xff-ai/ael/pull/59)).
+
+### Thanks
+
+- [@SBoudrias](https://github.com/SBoudrias) reported slow architecture refreshes ([#98](https://github.com/0xff-ai/ael/issues/98)) and implemented the speedup ([#100](https://github.com/0xff-ai/ael/pull/100)).
+- [@artile](https://github.com/artile) added Effect support for TypeScript ([#38](https://github.com/0xff-ai/ael/pull/38)).
+- [@berkantay](https://github.com/berkantay) made agent skills readable from the CLI and verified the CLI test suite on macOS ([#46](https://github.com/0xff-ai/ael/pull/46), [#50](https://github.com/0xff-ai/ael/pull/50)).
+- [@caioniehues](https://github.com/caioniehues) fixed empty `.ael/` workspace handling ([#90](https://github.com/0xff-ai/ael/pull/90)).
+- [@justmatias](https://github.com/justmatias) requested native Windows npm distribution ([#45](https://github.com/0xff-ai/ael/issues/45)).
+- [@tjm8874](https://github.com/tjm8874) reported the ownership mismatch in a Go and Lean repository ([#28](https://github.com/0xff-ai/ael/issues/28)).
 
 ## [0.2.0] - 2026-12-11
 
@@ -90,6 +243,11 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   instead of dropping or clipping them
   ([#18](https://github.com/0xff-ai/ael/pull/18)).
 
+### Thanks
+
+- [@Nitewriter](https://github.com/Nitewriter) reported [#12](https://github.com/0xff-ai/ael/issues/12) and [#13](https://github.com/0xff-ai/ael/issues/13).
+- [@ikyyyhashmap](https://github.com/ikyyyhashmap) reported [#20](https://github.com/0xff-ai/ael/issues/20).
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
@@ -98,15 +256,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   repository's intent, architecture, behaviour, and reasoning, and browse
   it all in the Workbench.
 
----
-
-*Thanks to [@Nitewriter](https://github.com/Nitewriter) for reporting
-[#12](https://github.com/0xff-ai/ael/issues/12) and
-[#13](https://github.com/0xff-ai/ael/issues/13), and to
-[@ikyyyhashmap](https://github.com/ikyyyhashmap) for reporting
-[#20](https://github.com/0xff-ai/ael/issues/20) — the issues behind this
-release's fixes.*
-
-[Unreleased]: https://github.com/0xff-ai/ael/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/0xff-ai/ael/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/0xff-ai/ael/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/0xff-ai/ael/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/0xff-ai/ael/compare/v0.1.0-rc.1...v0.1.0

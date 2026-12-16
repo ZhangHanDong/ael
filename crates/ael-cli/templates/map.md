@@ -1,18 +1,34 @@
+{% macro ids(label, list) -%}
+{%- if !list.ids.is_empty() %}
+{{ label }}: {{ list.ids.join(", ") }}{% if list.omitted > 0 %} (+{{ list.omitted }} more){% endif %}
+{%- endif %}
+{%- endmacro -%}
+{% import "rules.md" as facts -%}
 # System map: {{ map.system }}
 
-{{ map.total_entities }} entities | lock: {{ map.lock_status.label() }}
+{{ map.total_entities }} entities | pins: {{ map.pin_status.label() }} | unverified gaps: {{ map.unverified_gaps }}
+intent: {{ map.facets.intent }} | architecture: {{ map.facets.architecture }} | behavior: {{ map.facets.behavior }} | reasoning: {{ map.facets.reasoning }}
+{{- ids("Requirements", map.facets.requirements) }}
+{{- ids("Decisions", map.facets.decisions) }}
+{{- ids("Flows", map.facets.flows) }}
 {%- if map.corpus_status == CorpusStatus::Partial %}
 
 > **Warning:** The spec compiled partially. This map shows the entities that compiled. Run `ael check` for details.
 {%- endif %}
 
-Component IDs omit `component.`. A forbid covers the subtrees of both components.
+{%- if !map.components.is_empty() %}
 
-| Component | Parent | Owns | Forbids | Statement |
-| --- | --- | --- | --- | --- |
-{%- for component in map.components %}
-| {{ crate::render::md_cell(component.id) }} | {{ crate::render::md_cell(component.parent.as_deref().unwrap_or("")) }} | {{ self::owns_markdown(component) }} | {{ self::forbids_markdown(component) }} | {{ crate::render::md_cell(component.statement) }} |
+## Components
+
+! marks forbidden imports across both subtrees.
+{%- for c in map.components %}
+- {{ c.id }}
+  {%- if let Some(parent) = c.parent %} (in {{ parent }}){% endif %}
+  {%- if !c.owns.is_empty() %} [{{ self::ownership(c) }}]{% endif %}
+  {%- if !c.forbids.is_empty() %} !{{ c.forbids|join(", ") }}{% endif %}
+  {%- if !c.statement.is_empty() %} — {{ self::md_cell(c.statement) }}{% endif %}
 {%- endfor %}
+{%- endif %}
 {%- if !map.external_components.is_empty() %}
 
 External components: {{ map.external_components.join(", ") }}
@@ -22,8 +38,9 @@ External components: {{ map.external_components.join(", ") }}
 
 ## {{ heading }}
 {%- for rule in rules.iter() %}
-
 - `{{ rule.entity }}`{% if !rule.category.is_empty() %} ({{ rule.category }}){% endif %}: {{ rule.statement }}
+  {%- if !rule.scope.is_empty() %} scope {{ rule.scope|join(",") }}{% endif %}
+  {{- facts::qualifications(rule) }}
 {%- endfor %}
 {%- endif %}
 {%- endfor %}
@@ -33,11 +50,7 @@ External components: {{ map.external_components.join(", ") }}
 {%- endif %}
 {%- if !map.forbidden_effects.is_empty() %}
 
-## Forbidden effects
-{%- for entry in map.forbidden_effects %}
-
-- `{{ entry.entity }}` forbids {{ entry.effects|join(", ") }}
-{%- endfor %}
+Forbidden effects on {{ map.forbidden_effects.len() }} operations or flows. See `ael inspect --kind operation`.
 {%- endif %}
 
-Before you edit a file, run `ael contract <file>`. To expand an id, run `ael inspect <id>`. Before you finish, run `ael check`.
+Before you edit a file, run `ael contract <file>`. List a kind with `ael inspect --kind <kind>`. Expand an ID with `ael inspect <id>`. Before you finish, run `ael check`.

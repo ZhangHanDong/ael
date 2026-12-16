@@ -1,18 +1,22 @@
-use std::fs::{self, Permissions};
+use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use ael_engine::{Engine, SpecDir};
 use anyhow::{Context, Result};
+#[cfg(unix)]
 use rustix::fs::{Access, access};
+#[cfg(unix)]
 use rustix::io::Errno;
+#[cfg(unix)]
 use rustix::process::{Pid, test_kill_process};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::daemon::client::{read_daemon_info, socket_path_for};
+use crate::daemon::client::DaemonPaths;
 use crate::hook::{self, HookStatus, State as HookState};
 use crate::{exit_from_bool, open_engine, write_json};
 
@@ -23,8 +27,9 @@ enum Id {
     Git,
     Corpus,
     SpecChanges,
-    Lock,
+    Pin,
     ClaudeCode,
+    Pi,
     Skill,
     GitPreCommit,
     HookPath,
@@ -36,9 +41,10 @@ impl Id {
         match self {
             Self::Kcl => "KCL toolchain",
             Self::Git => "Git",
-            Self::Corpus => "AEL corpus",
+            Self::Corpus => "AEL spec",
             Self::SpecChanges => "Git status",
-            Self::Lock => "Lock",
+            Self::Pin => "Pin",
+            Self::Pi => "Pi",
             Self::ClaudeCode => "Claude Code",
             Self::Skill => "Agent skills",
             Self::GitPreCommit => "Git pre-commit",
@@ -108,9 +114,11 @@ pub(crate) fn run(
     let root = root
         .canonicalize()
         .with_context(|| format!("resolving {}", root.display()))?;
-    let scratch = tempfile::Builder::new()
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    builder.permissions(fs::Permissions::from_mode(0o700));
+    let scratch = builder
         .prefix("ael-doctor-")
-        .permissions(Permissions::from_mode(0o700))
         .tempdir()
         .context("creating KCL scratch directory")?;
     // SAFETY: CLI dispatch reaches this command on the main thread before any threads
@@ -123,7 +131,7 @@ pub(crate) fn run(
     let kcl = kcl_check();
     let git = git_check(&root);
     let mut corpus = inspect_corpus(&root);
-    let lock = lock_check(&root, corpus.as_mut().ok().map(|(engine, _)| engine));
+    let pin = pin_check(&root, corpus.as_mut().ok().map(|(engine, _)| engine));
     let corpus = match corpus {
         Ok((_, entities)) => {
             let noun = if entities == 1 { "entity" } else { "entities" };
@@ -131,8 +139,11 @@ pub(crate) fn run(
         }
         Err(check) => check,
     };
-    let mut results = vec![kcl, git, corpus, lock];
-    results.extend(spec_changes_check(&root));
+    let ready = corpus.status == Status::Ok;
+    let mut results = vec![kcl, git, corpus, pin];
+    if ready {
+        results.extend(spec_changes_check(&root));
+    }
     results.extend(integration_checks(&root));
     results.push(daemon_check(&root, use_daemon));
     let report = Report {
@@ -175,8 +186,13 @@ pub(crate) fn ael_on_path() -> bool {
 pub(crate) fn on_path(name: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|paths| {
         std::env::split_paths(&paths).any(|dir| {
-            let bin = dir.join(name);
-            bin.is_file() && access(&bin, Access::EXEC_OK).is_ok()
+            #[cfg(unix)]
+            {
+                let bin = dir.join(name);
+                bin.is_file() && access(&bin, Access::EXEC_OK).is_ok()
+            }
+            #[cfg(windows)]
+            dir.join(name).with_extension("exe").is_file()
         })
     })
 }
@@ -243,9 +259,6 @@ fn git_check(root: &Path) -> Check {
 }
 
 fn spec_changes_check(root: &Path) -> Option<Check> {
-    if !root.join(".ael").is_dir() {
-        return None;
-    }
     let output = Command::new("git")
         .current_dir(root)
         .args([
@@ -258,29 +271,48 @@ fn spec_changes_check(root: &Path) -> Option<Check> {
         ])
         .output()
         .ok()?;
-    (output.status.success() && !output.stdout.is_empty()).then(|| {
-        Check::new(
-            Id::SpecChanges,
-            Status::Warn,
-            "uncommitted .ael/ changes (`ael check` asks to accept them)",
-            Some(r#"git add .ael && git commit -m "chore: add AEL architecture spec""#),
-        )
-    })
+    if !output.status.success() || output.stdout.is_empty() {
+        return None;
+    }
+    let tracked = Command::new("git")
+        .current_dir(root)
+        .args(["rev-parse", "--verify", "--quiet", "HEAD:./.ael"])
+        .output()
+        .ok()?;
+    let fix = if tracked.status.success() {
+        "ael diff"
+    } else {
+        r#"git add .ael && git commit -m "chore: add AEL architecture spec""#
+    };
+    Some(Check::new(
+        Id::SpecChanges,
+        Status::Warn,
+        "uncommitted .ael/ changes",
+        Some(fix),
+    ))
 }
 
 fn inspect_corpus(root: &Path) -> std::result::Result<(Engine, usize), Check> {
     let compile_failure = |detail| Check::new(Id::Corpus, Status::Fail, detail, Some("ael check"));
-    match root.join(".ael").try_exists() {
+    let ael_dir = root.join(".ael");
+    match ael_dir.try_exists() {
         Ok(true) => {}
         Ok(false) => {
             return Err(Check::new(
                 Id::Corpus,
                 Status::Fail,
                 ".ael/ missing",
-                Some("ael init"),
+                Some("ael setup"),
             ));
         }
         Err(err) => return Err(compile_failure(format!("cannot inspect .ael/ ({err})"))),
+    }
+
+    let author = |detail| Check::new(Id::Corpus, Status::Fail, detail, Some("ael doc authoring"));
+    if !ael_engine::has_authored_files(&ael_dir)
+        .map_err(|err| compile_failure(format!("cannot inspect .ael/ ({err:#})")))?
+    {
+        return Err(author("Write the first spec in .ael/system.k"));
     }
 
     // The local compiler may regenerate .ael/.gen, which read-only checks ignore.
@@ -292,23 +324,35 @@ fn inspect_corpus(root: &Path) -> std::result::Result<(Engine, usize), Check> {
     if let Some(error) = workspace.compile_error_messages().first() {
         return Err(compile_failure(format!("compile failed ({error})")));
     }
+    if map.total_entities == 0 {
+        return Err(author(
+            "Spec compiled with 0 entities. Define the first entity in .ael/.",
+        ));
+    }
     Ok((engine, map.total_entities))
 }
 
-fn lock_check(root: &Path, engine: Option<&mut Engine>) -> Check {
-    let warn = |detail| Check::new(Id::Lock, Status::Warn, detail, Some("ael lock"));
-    match SpecDir::new(root).read_lock() {
-        Ok(None) => return warn(".ael/ael.lock missing".to_owned()),
-        Err(err) => return warn(format!("{err:#}")),
+fn pin_check(root: &Path, engine: Option<&mut Engine>) -> Check {
+    let Some(engine) = engine else {
+        return Check::new(Id::Pin, Status::Warn, "waiting for a healthy spec", None);
+    };
+    let warn = |detail| Check::new(Id::Pin, Status::Warn, detail, Some("ael pin"));
+    match SpecDir::new(root).read_pins() {
+        Ok(None) => return warn(".ael/ael.pins missing".to_owned()),
+        Err(err) => {
+            let fix = if SpecDir::is_legacy_lock_error(&err) {
+                "git mv .ael/ael.lock .ael/ael.pins"
+            } else {
+                "ael pin"
+            };
+            return Check::new(Id::Pin, Status::Fail, format!("{err:#}"), Some(fix));
+        }
         Ok(Some(_)) => {}
     }
-    let Some(engine) = engine else {
-        return Check::new(Id::Lock, Status::Warn, "waiting for a healthy corpus", None);
-    };
-    match engine.lock_is_current() {
-        Ok(true) => Check::ok(Id::Lock, "in sync"),
+    match engine.pins_are_current() {
+        Ok(true) => Check::ok(Id::Pin, "in sync"),
         Ok(false) => warn("out of date; run `ael check` to see what changed".to_owned()),
-        Err(err) => warn(format!("cannot check the lock ({err})")),
+        Err(err) => warn(format!("cannot check the pins ({err})")),
     }
 }
 
@@ -372,38 +416,63 @@ fn integration_checks(root: &Path) -> Vec<Check> {
     // Share the hook status command's checks for AEL ownership and stale configuration.
     let local = hook::statuses(root, false);
     let ael_missing = !ael_on_path();
-    let global = (ael_missing || local.claude_code.state != HookState::Installed)
-        .then(|| hook::statuses(root, true));
+    let global = hook::statuses(root, true);
     let (claude, scope) = if local.claude_code.state != HookState::Installed
-        && let Some(global) = &global
         && (global.claude_code.state == HookState::Installed
             || (local.claude_code.state == HookState::Missing
                 && global.claude_code.state != HookState::Missing))
     {
-        (global, " (global)")
+        (&global, " (global)")
     } else {
         (&local, " (project)")
     };
     let issues = crate::skill::issues(root);
     let skill = if issues.is_empty() {
         Check::ok(Id::Skill, "all project skills current")
+    } else if issues.len() > 2 && issues.iter().all(|item| item.ends_with(" missing")) {
+        Check::new(
+            Id::Skill,
+            Status::Warn,
+            format!("{} project skills missing", issues.len()),
+            Some("ael skill install --all"),
+        )
     } else {
         Check::new(
             Id::Skill,
             Status::Warn,
             issues.join("; "),
-            Some("ael skill install"),
+            Some("ael skill install --all"),
         )
+    };
+    let git_fix = if local
+        .git_pre_commit
+        .error
+        .as_deref()
+        .is_some_and(|e| e.contains("repository-local core.hooksPath"))
+    {
+        "git config --local core.hooksPath .githooks"
+    } else {
+        GIT_FIX
     };
     let mut results = vec![
         claude.claude_code.check(Id::ClaudeCode, scope, CLAUDE_FIX),
         skill,
-        local.git_pre_commit.check(Id::GitPreCommit, "", GIT_FIX),
+        local.git_pre_commit.check(Id::GitPreCommit, "", git_fix),
     ];
+    for (pi, scope, fix) in [
+        (&local.pi, " (project)", "ael hook install pi"),
+        (&global.pi, " (global)", "ael hook install pi --global"),
+    ] {
+        if pi.state != HookState::Missing {
+            results.push(pi.check(Id::Pi, scope, fix));
+        }
+    }
     if ael_missing
         && (local.claude_code.claude_uses_bare_ael()
             || local.git_pre_commit.git_uses_bare_ael()
-            || global.is_some_and(|hooks| hooks.claude_code.claude_uses_bare_ael()))
+            || global.claude_code.claude_uses_bare_ael()
+            || local.pi.bare_pi
+            || global.pi.bare_pi)
     {
         results.push(Check::new(
             Id::HookPath,
@@ -419,15 +488,11 @@ fn daemon_check(root: &Path, use_daemon: bool) -> Check {
     if !use_daemon {
         return Check::ok(Id::Daemon, "disabled (AEL_NO_DAEMON / --no-daemon)");
     }
-    if let Some(info) = read_daemon_info(root)
+    let paths = DaemonPaths::new(root);
+    if let Some(info) = paths.read_info()
         && info.root == root
-        && info.socket == socket_path_for(root)
-        && info
-            .socket
-            .symlink_metadata()
-            .is_ok_and(|meta| meta.file_type().is_socket())
-        && let Some(pid) = i32::try_from(info.pid).ok().and_then(Pid::from_raw)
-        && matches!(test_kill_process(pid), Ok(()) | Err(Errno::PERM))
+        && info.socket == paths.socket()
+        && daemon_alive(&info)
     {
         return Check::ok(Id::Daemon, format!("running (pid {})", info.pid));
     }
@@ -435,4 +500,22 @@ fn daemon_check(root: &Path, use_daemon: bool) -> Check {
         Id::Daemon,
         "idle/on-demand (auto-starts on first hook or CLI call)",
     )
+}
+
+fn daemon_alive(info: &crate::daemon::protocol::DaemonInfo) -> bool {
+    #[cfg(unix)]
+    {
+        if info
+            .socket
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.file_type().is_socket())
+            && let Some(pid) = i32::try_from(info.pid).ok().and_then(Pid::from_raw)
+        {
+            return matches!(test_kill_process(pid), Ok(()) | Err(Errno::PERM));
+        }
+        false
+    }
+    #[cfg(windows)]
+    crate::daemon::block_on(crate::daemon::client::DaemonClient::new(info.socket.clone()).health())
+        .is_ok_and(|status| status.pid == info.pid)
 }

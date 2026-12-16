@@ -43,6 +43,11 @@ function Requirement({
         <p className="t-body mt-1 text-secondary">{row.statement}</p>
         <Path soft path={row.claim} className="t-mono-s" />
       </details>
+      {row.declared_gaps?.map((gap) => (
+        <p key={gap}>
+          <strong>{t('尚未覆盖', 'Not covered')}</strong> · {gap}
+        </p>
+      ))}
       {!!row.assumptions.length && (
         <p>
           {t('适用前提', 'Assumptions')} · {row.assumptions.join(', ')}
@@ -181,7 +186,7 @@ export function CaseList(props: Cases) {
       ? 'all'
       : task
         ? 'task'
-        : loaded && report.claims.some((c) => c.status !== 'verified_within_scope')
+        : loaded && report.claims.some((c) => c.status !== 'verified_within_scope' || c.declared_gaps?.length)
           ? 'attention'
           : 'all',
     expanded: focus ? [focus] : (task?.claims.slice(0, 1) ?? []),
@@ -280,6 +285,7 @@ export function CaseList(props: Cases) {
                       ))}
                     <span>
                       {loaded && criticalGap(c) ? t('关键 · ', 'Critical · ') : ''}
+                      {c.declared_gaps?.length ? t('有未覆盖项 · ', 'Has limits · ') : ''}
                       {!c.obligations.length
                         ? t('未设场景', 'No cases')
                         : loaded

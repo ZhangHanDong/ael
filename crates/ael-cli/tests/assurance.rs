@@ -63,14 +63,51 @@ fn report(repo: &TestRepo, args: &[&str], code: i32) -> CheckReport {
 }
 
 fn fixture() -> TestRepo {
+    fixture_for(SYSTEM)
+}
+
+fn fixture_for(spec: &str) -> TestRepo {
     let mut repo = TestRepo::new();
     repo.with_kcl_mod("pool", &[])
-        .spec("system.k", &kcl(SYSTEM))
+        .spec("system.k", &kcl(spec))
         .write("src/lib.rs", "pub fn capacity() -> usize { 8 }\n")
         .write("checks/cap.txt", "Ninth admission must wait.\n");
-    run(&repo, &["lock"], 0);
+    run(&repo, &["pin"], 0);
     repo.commit("Declare the cap and its verifier");
     repo
+}
+
+#[test]
+fn a_passing_scope_keeps_declared_gaps_visible() {
+    let spec = SYSTEM.replace(
+        "    obligations = [",
+        r#"    unverified = [impl.Gap {reason = "Recovery after a worker crash is untested."}]
+    obligations = ["#,
+    );
+    let repo = fixture_for(&spec);
+    let inventory = report(&repo, &["assurance", "--json"], 1);
+    let before = inventory.evaluated().unwrap().assurance.as_ref().unwrap();
+    assert_eq!(before.coverage.critical_gaps, 1);
+    assert_eq!(
+        before.claims[0].declared_gaps,
+        ["Recovery after a worker crash is untested."]
+    );
+    repo.write("results.json", &bundle(&before.revision).to_string());
+    let assessed = report(
+        &repo,
+        &[
+            "assurance",
+            "--json",
+            "--require-complete",
+            "--evidence",
+            "results.json",
+        ],
+        0,
+    );
+    let run = assessed.evaluated().unwrap().assurance.as_ref().unwrap();
+    assert_eq!(run.coverage.supported_scopes, 1);
+    assert_eq!(run.claims[0].status, AssuranceStatus::VerifiedWithinScope);
+    assert_eq!(run.claims[0].declared_gaps, before.claims[0].declared_gaps);
 }
 
 fn bundle(revision: &str) -> Value {
@@ -119,10 +156,10 @@ fn assurance_check_and_shorthand_share_results_and_reject_mixed_flags() {
 #[test]
 fn an_invalid_plan_or_missing_verifier_stops_before_assessment() {
     for (invalid, rule) in [
-        (SYSTEM.replace(r#"["native"]"#, "[]"), Rule::ModelSchema),
+        (SYSTEM.replace(r#"["native"]"#, "[]"), Rule::SpecSchema),
         (
             SYSTEM.replace(r#"["native"]"#, r#"["native", "native"]"#),
-            Rule::ModelInvalidBind,
+            Rule::SpecInvalidBind,
         ),
     ] {
         let repo = TestRepo::non_git();

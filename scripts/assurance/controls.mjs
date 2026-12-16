@@ -121,7 +121,7 @@ test('independent release blocks unapproved changes, missing endorsements and a 
   file(join(inputs, 'intents.json'), intents);
   for (const name of ['plan.json', 'intents.json', 'expectations.json'])
     copyFileSync(join(inputs, name), join(authority, name));
-  execute(cli, 'lock');
+  execute(cli, 'pin');
   execute('git', 'add', '.');
   execute(
     'git',
@@ -228,7 +228,7 @@ test('a candidate that reports success for missing evidence cannot pass bootstra
     candidate,
     [
       '#!/bin/sh',
-      'if [ "$1" = lock ]; then exec "$CONTROL_CLI" "$@"; fi',
+      'if [ "$1" = pin ]; then exec "$CONTROL_CLI" "$@"; fi',
       'printf "%s" "$1" > "$CONTROL_MARKER"',
       `echo '{"assurance":{"passed":true}}'`,
       'exit 0',

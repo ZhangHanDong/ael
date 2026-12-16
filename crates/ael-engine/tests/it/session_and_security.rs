@@ -85,9 +85,9 @@ fn history_of(engine: &mut Engine, id: &str) -> ael_engine::HistoryReport {
     engine.history(id, DEFAULT_HISTORY_COMMIT_LIMIT).unwrap()
 }
 
-fn only_new() -> CheckOptions {
+fn incremental() -> CheckOptions {
     CheckOptions {
-        only_new: true,
+        incremental: true,
         ..CheckOptions::default()
     }
 }
@@ -266,19 +266,19 @@ fn spec_changes_against_a_base_with_ael_need_acceptance() {
     for file in [".ael/system.k", ".ael/extra.k"] {
         assert_diag(
             report.diagnostics(),
-            Rule::ModelReadonlySpec,
+            Rule::SpecReadonly,
             Some(Severity::Error),
             file,
             file,
         );
     }
 
-    // Accepting the change clears `model/readonly-spec` and the check passes.
+    // Accepting the change clears `spec/readonly` and the check passes.
     let accepted = engine.check(&accepted_opts()).unwrap();
     assert!(accepted.passed(), "{accepted:?}");
     assert_no_rule(
         accepted.diagnostics(),
-        Rule::ModelReadonlySpec,
+        Rule::SpecReadonly,
         "accepted change",
     );
 
@@ -291,7 +291,7 @@ fn spec_changes_against_a_base_with_ael_need_acceptance() {
             .check(&CheckOptions::default())
             .unwrap()
             .diagnostics(),
-        Rule::ModelReadonlySpec,
+        Rule::SpecReadonly,
         Some(Severity::Error),
         ".ael/extra.k",
         "deleted spec file",
@@ -314,7 +314,7 @@ fn accepting_a_spec_change_downgrades_nothing_else() {
         Rule::BindBrokenAnchor,
         Some(Severity::Error),
         "alpha",
-        "broken anchor with --yes",
+        "broken anchor with --allow-spec-edit",
     );
     assert!(!accepted.passed());
     assert!(!accepted.is_readonly_spec_violation());
@@ -322,7 +322,7 @@ fn accepting_a_spec_change_downgrades_nothing_else() {
         report
             .diagnostics()
             .iter()
-            .filter(|d| d.rule != Rule::ModelReadonlySpec)
+            .filter(|d| d.rule != Rule::SpecReadonly)
             .map(|d| (d.rule, d.severity, d.message.clone()))
             .collect::<Vec<_>>()
     };
@@ -339,13 +339,13 @@ fn accepting_a_spec_that_fails_to_compile_shows_its_errors() {
 
     let plain = engine.check(&CheckOptions::default()).unwrap();
     assert!(plain.is_readonly_spec_violation());
-    let schema_errors = error_count_of(&plain, Rule::ModelSchema);
+    let schema_errors = error_count_of(&plain, Rule::SpecSchema);
     assert!(schema_errors > 0, "{plain:?}");
 
-    // `--yes` accepts the `.ael/` change but neither hides nor adds schema errors.
+    // `--allow-spec-edit` accepts the `.ael/` change but neither hides nor adds schema errors.
     let accepted = engine.check(&accepted_opts()).unwrap();
     assert!(!accepted.passed() && !accepted.is_readonly_spec_violation());
-    assert_eq!(error_count_of(&accepted, Rule::ModelSchema), schema_errors);
+    assert_eq!(error_count_of(&accepted, Rule::SpecSchema), schema_errors);
 }
 
 #[test]
@@ -363,7 +363,7 @@ fn a_spec_change_that_cannot_load_blocks_the_check_until_accepted() {
     assert!(
         diagnostics
             .iter()
-            .any(|d| d.rule == Rule::ModelReadonlySpec && d.message.contains(".ael/kcl.mod")),
+            .any(|d| d.rule == Rule::SpecReadonly && d.message.contains(".ael/kcl.mod")),
         "{blocked:?}"
     );
 
@@ -383,11 +383,7 @@ fn spec_is_writable_when_the_base_has_no_ael() {
 
     let report = check(&repo, &frozen_head_opts());
     assert!(report.passed(), "{report:?}");
-    assert_no_rule(
-        report.diagnostics(),
-        Rule::ModelReadonlySpec,
-        "no base spec",
-    );
+    assert_no_rule(report.diagnostics(), Rule::SpecReadonly, "no base spec");
 }
 
 #[test]
@@ -396,7 +392,7 @@ fn an_implicit_base_is_absent_before_the_first_commit_or_outside_git() {
         write_minimal_workspace(&repo);
         let report = check(&repo, &CheckOptions::default());
         assert!(report.passed(), "{report:?}");
-        let report = check(&repo, &only_new());
+        let report = check(&repo, &incremental());
         assert!(report.passed() && report.known == Some(KnownFindings::default()));
 
         // An explicit base must resolve, whether given per check or configured on the engine.
@@ -431,12 +427,12 @@ fn spec_fs_containment_and_spec_mutations() {
         &["system", "core.k"]
     );
 
-    // 2. Structured EngineError variants & codes (`MissingCorpus` on empty dir).
+    // 2. Structured EngineError variants & codes (`MissingSpec` on empty dir).
     let empty = TestRepo::non_git();
     let mut empty_engine = Engine::new(EngineConfig::new(empty.root())).unwrap();
     let missing_err = empty_engine.map().unwrap_err();
-    assert!(matches!(missing_err, EngineError::MissingCorpus));
-    assert_eq!(missing_err.code(), "missing_corpus");
+    assert!(matches!(missing_err, EngineError::MissingSpec));
+    assert_eq!(missing_err.code(), "missing_spec");
 
     let repo = TestRepo::non_git();
     write_minimal_workspace(&repo);
@@ -877,8 +873,8 @@ fn readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config() {
             clean_report
                 .diagnostics()
                 .iter()
-                .all(|d| d.rule != Rule::ModelReadonlySpec),
-            "{}: clean nested .ael/sub/ must not trigger model/readonly-spec: {:?}",
+                .all(|d| d.rule != Rule::SpecReadonly),
+            "{}: clean nested .ael/sub/ must not trigger spec/readonly: {:?}",
             case.name,
             clean_report.diagnostics()
         );
@@ -890,7 +886,7 @@ fn readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config() {
         assert!(!report.passed(), "{}: must fail", case.name);
         assert_diag(
             report.diagnostics(),
-            Rule::ModelReadonlySpec,
+            Rule::SpecReadonly,
             Some(Severity::Error),
             case.needle,
             case.name,
@@ -932,11 +928,11 @@ impl.Bind(ref.component("healthy")) { owns = [impl.glob("src/healthy.rs")] }
     repo.write("src/healthy.rs", "pub fn ok() {}\n");
     repo.commit("clean baseline");
 
-    // Lock the clean graph so a later partial graph cannot silently overwrite `.ael/ael.lock`.
+    // Pin the clean graph so a later partial graph cannot silently overwrite `.ael/ael.pins`.
     let mut engine = engine(&repo);
-    engine.lock().expect("lock must succeed on clean workspace");
-    let lock = fs::read_to_string(repo.path(".ael/ael.lock")).unwrap();
-    repo.commit("commit clean lockfile");
+    engine.pin().expect("pin must succeed on clean workspace");
+    let pin = fs::read_to_string(repo.path(".ael/ael.pins")).unwrap();
+    repo.commit("commit clean pinfile");
 
     // A healthy workspace reports no compile errors and no `compile_errors` wire field.
     let healthy = "component.healthy";
@@ -947,16 +943,16 @@ impl.Bind(ref.component("healthy")) { owns = [impl.glob("src/healthy.rs")] }
     let wire = serde_json::to_value(&show).unwrap();
     assert!(wire.get("compile_errors").is_none());
 
-    // A sibling directory with a `model/schema` error leaves the healthy directories queryable.
+    // A sibling directory with a `spec/schema` error leaves the healthy directories queryable.
     repo.spec("broken/bad.k", &kcl(DUPLICATE_TRADEOFF_SIDES));
 
-    // 1. `lock` refuses to overwrite `.ael/ael.lock` from a partial graph.
-    let lock_err = engine.lock().expect_err("lock must refuse incomplete");
-    assert!(matches!(lock_err, EngineError::Compile(_)), "{lock_err:?}");
-    let lock_now = fs::read_to_string(repo.path(".ael/ael.lock")).unwrap();
-    assert_eq!(lock_now, lock);
+    // 1. `pin` refuses to overwrite `.ael/ael.pins` from a partial graph.
+    let pin_err = engine.pin().expect_err("pin must refuse incomplete");
+    assert!(matches!(pin_err, EngineError::Compile(_)), "{pin_err:?}");
+    let pin_now = fs::read_to_string(repo.path(".ael/ael.pins")).unwrap();
+    assert_eq!(pin_now, pin);
 
-    // 2. `diff` refuses a worktree with `model/schema` errors and names it.
+    // 2. `diff` refuses a worktree with `spec/schema` errors and names it.
     let refuse = |engine: &mut Engine| engine.diff(&GitRev::head(), &DiffTarget::Worktree);
     let wt_err = refuse(&mut engine).expect_err("broken worktree");
     assert!(matches!(wt_err, EngineError::Compile(_)), "{wt_err:?}");
@@ -976,10 +972,10 @@ impl.Bind(ref.component("healthy")) { owns = [impl.glob("src/healthy.rs")] }
         assert_eq!(errors.len(), 1, "{errors:?}");
     }
 
-    // 4. `check` locates the `model/schema` error.
-    let report = engine.check(&CheckOptions::default()).expect("ModelSchema");
+    // 4. `check` locates the `spec/schema` error.
+    let report = engine.check(&CheckOptions::default()).expect("SpecSchema");
     assert!(!report.passed());
-    assert_error(&report, Rule::ModelSchema, "distinct items");
+    assert_error(&report, Rule::SpecSchema, "distinct items");
 
     // 5. A committed broken base makes `diff` refuse and `arch/deprecated-caller` report it.
     repo.commit("base with broken dir");
@@ -991,7 +987,7 @@ impl.Bind(ref.component("healthy")) { owns = [impl.glob("src/healthy.rs")] }
     repo.spec("changes/dep.k", &kcl_change(DEPRECATE_HEALTHY_CHANGE));
     let report = engine.check(&CheckOptions::default()).expect("broken base");
     assert!(!report.passed());
-    assert_error(&report, Rule::ArchDeprecatedCaller, "model/schema");
+    assert_error(&report, Rule::ArchDeprecatedCaller, "spec/schema");
 }
 
 #[cfg(unix)]
@@ -1090,7 +1086,7 @@ pub fn entry() {
     repo.commit("rust workspace forbidden dep");
 
     let report = check(&repo, &CheckOptions::default());
-    assert_no_rule(report.diagnostics(), Rule::ModelSchema, "clean schema");
+    assert_no_rule(report.diagnostics(), Rule::SpecSchema, "clean schema");
     assert_eq!(
         error_count_of(&report, Rule::ArchForbiddenDep),
         2,
@@ -1117,33 +1113,33 @@ pub fn entry() {
 }
 
 #[test]
-fn lock_is_current_tracks_missing_current_and_stale_lockfile_without_writing() {
+fn pins_are_current_tracks_missing_current_and_stale_pinfile_without_writing() {
     let mut repo = TestRepo::new();
     write_minimal_workspace(&repo);
     repo.commit("baseline");
 
-    let mut locker = Engine::new(EngineConfig::new(repo.root())).unwrap();
+    let mut engine = Engine::new(EngineConfig::new(repo.root())).unwrap();
 
-    // 1. A missing lockfile is not current, and asking does not create one.
-    assert!(!locker.lock_is_current().unwrap());
-    assert!(!repo.path(".ael/ael.lock").exists());
+    // 1. A missing pinfile is not current, and asking does not create one.
+    assert!(!engine.pins_are_current().unwrap());
+    assert!(!repo.path(".ael/ael.pins").exists());
 
-    // 2. After `engine.lock()` the lockfile is current.
-    locker.lock().unwrap();
-    let lock_bytes_before = fs::read(repo.path(".ael/ael.lock")).unwrap();
-    assert!(locker.lock_is_current().unwrap());
+    // 2. After `engine.pin()` the pinfile is current.
+    engine.pin().unwrap();
+    let pin_bytes_before = fs::read(repo.path(".ael/ael.pins")).unwrap();
+    assert!(engine.pins_are_current().unwrap());
 
-    // 3. A body-only edit keeps it current: the lock holds no code bodies.
+    // 3. A body-only edit keeps it current: the pin file holds no code bodies.
     repo.write("src/lib.rs", "pub fn alpha() -> i32 { 99 }\n");
-    assert!(locker.lock_is_current().unwrap());
+    assert!(engine.pins_are_current().unwrap());
 
-    // 4. A signature edit makes it stale without mutating `.ael/ael.lock`.
+    // 4. A signature edit makes it stale without mutating `.ael/ael.pins`.
     repo.write("src/lib.rs", "pub fn alpha() -> i64 { 99 }\n");
-    assert!(!locker.lock_is_current().unwrap());
+    assert!(!engine.pins_are_current().unwrap());
     assert_eq!(
-        fs::read(repo.path(".ael/ael.lock")).unwrap(),
-        lock_bytes_before,
-        "lock_is_current must never write to `.ael/ael.lock`"
+        fs::read(repo.path(".ael/ael.pins")).unwrap(),
+        pin_bytes_before,
+        "pins_are_current must never write to `.ael/ael.pins`"
     );
 }
 
@@ -1243,7 +1239,7 @@ fn computes_without_api() {
     repo.spec("system.k", MODEL)
         .write("src/core.rs", CORE_RS)
         .spec("bindings.k", BINDINGS);
-    engine.lock().unwrap();
+    engine.pin().unwrap();
     let report = engine.check(&strict_opts()).unwrap();
     assert!(
         report.passed() && report.diagnostics().is_empty(),
@@ -1328,10 +1324,10 @@ fn guide_kcl_blocks_compile_and_pass_strict_check_with_negative_extension_check(
         .spec("ext/endpoint.k", &blocks[1])
         .spec("api/endpoints.k", &blocks[2]);
     repo.commit("init authoring guide workspace");
-    let mut locked = engine(&repo);
-    locked.lock().expect("authoring guide blocks");
-    repo.commit("lock authoring guide workspace");
-    let report = locked.check(&strict_opts()).expect("authoring blocks");
+    let mut pinned = engine(&repo);
+    pinned.pin().expect("authoring guide blocks");
+    repo.commit("pin authoring guide workspace");
+    let report = pinned.check(&strict_opts()).expect("authoring blocks");
     assert_passed(&report);
 
     // 2. The Endpoint `check:` rejects `idempotent = True` without `idempotency_header`.
@@ -1352,9 +1348,9 @@ ext.Endpoint(ref.component("api"), "bad_put") {
     );
     let report = check(&negative, &CheckOptions::default());
     assert!(!report.passed());
-    assert_error(&report, Rule::ModelSchema, "idempotency_header");
+    assert_error(&report, Rule::SpecSchema, "idempotency_header");
 
-    // 3. The workflow.md migration block compiles against its host entities and passes `--strict --yes`.
+    // 3. The workflow.md migration block compiles against its host entities and passes `--strict --allow-spec-edit`.
     let workflow = extract_fenced_kcl_blocks(WORKFLOW);
     assert_eq!(workflow.len(), 1);
     let mut repo = spec_repo(
@@ -1372,7 +1368,7 @@ ext.Endpoint(ref.component("api"), "bad_put") {
     let report = engine(&repo)
         .check(&CheckOptions {
             strict: true,
-            yes: true,
+            allow_spec_edit: true,
             ..Default::default()
         })
         .expect("workflow guide Change block");
@@ -1524,7 +1520,7 @@ fn rust_external_forbids_match_component_ids_and_normalized_packages(
 }
 
 #[test]
-fn check_reports_one_lock_finding_per_shared_symbol_with_operation_decisions() {
+fn check_reports_one_pin_finding_per_shared_symbol_with_operation_decisions() {
     let repo = kcl_repo(
         r#"
 ael.Component("core") { title = "Fixture", statement = "Core." }
@@ -1544,16 +1540,16 @@ impl.Bind(ref.component("core").operation("run")) { code = [impl.symbol("run")] 
     repo.write("src/lib.rs", "pub fn run() -> u32 { 1 }\n");
     let mut engine = engine(&repo);
 
-    // Without a lockfile the shared anchor is one finding, not one per binding.
-    let unlocked = engine.check(&CheckOptions::default()).unwrap();
-    let [missing] = unlocked.diagnostics() else {
-        panic!("{unlocked:?}");
+    // Without a pinfile the shared anchor is one finding, not one per binding.
+    let unpinned = engine.check(&CheckOptions::default()).unwrap();
+    let [missing] = unpinned.diagnostics() else {
+        panic!("{unpinned:?}");
     };
-    assert_eq!(missing.rule, Rule::DriftNeedsLock);
-    let needs_lock = missing.message.contains("`.ael/ael.lock` is missing");
-    assert!(needs_lock, "{}", missing.message);
+    assert_eq!(missing.rule, Rule::PinNeedsUpdate);
+    let needs_pin = missing.message.contains("`.ael/ael.pins` is missing");
+    assert!(needs_pin, "{}", missing.message);
 
-    engine.lock().unwrap();
+    engine.pin().unwrap();
     repo.write("src/lib.rs", "pub fn run() -> u64 { 2 }\n");
     let report = engine.check(&CheckOptions::default()).unwrap();
     let [drift] = report.diagnostics() else {
@@ -1566,7 +1562,7 @@ impl.Bind(ref.component("core").operation("run")) { code = [impl.symbol("run")] 
 }
 
 #[test]
-fn only_new_check_includes_gitignored_tracked_source_in_the_baseline() {
+fn incremental_check_includes_gitignored_tracked_source_in_the_baseline() {
     let mut repo = TestRepo::new();
     write_minimal_workspace(&repo);
     repo.write("unowned.ts", "export function unowned() {}\n");
@@ -1578,20 +1574,26 @@ fn only_new_check_includes_gitignored_tracked_source_in_the_baseline() {
     let report = engine.check(&CheckOptions::default()).unwrap();
     assert!(has_rule(&report, Rule::BindUnownedFile), "{report:?}");
 
-    // `.gitignore` does not remove a tracked file from the base, so only-new shows nothing new.
-    let report = engine.check(&only_new()).unwrap();
+    // `.gitignore` does not remove a tracked file from the base, so incremental shows nothing new.
+    let report = engine.check(&incremental()).unwrap();
     assert!(report.diagnostics().is_empty(), "{report:?}");
-    assert!(!report.passed());
+    assert!(report.passed());
 }
 
 #[test]
-fn only_new_check_counts_known_findings_and_keeps_the_full_verdict() {
+fn incremental_check_counts_known_findings_without_failing() {
     let mut repo = TestRepo::new();
     write_minimal_workspace(&repo);
     repo.write("unowned.ts", "export function unowned() {}\n");
     repo.commit("base with an unowned file");
 
-    let report = check(&repo, &only_new());
+    let report = check(
+        &repo,
+        &CheckOptions {
+            strict: true,
+            ..incremental()
+        },
+    );
     assert!(report.diagnostics().is_empty(), "{report:?}");
     assert_eq!(
         report.known,
@@ -1601,12 +1603,11 @@ fn only_new_check_counts_known_findings_and_keeps_the_full_verdict() {
             spec_errors: 0,
         })
     );
-    // Only the displayed diagnostics are filtered; the verdict stays that of the full check.
-    assert!(!report.passed());
+    assert!(report.passed());
 }
 
 #[test]
-fn only_new_check_ignores_reexport_line_shifts() {
+fn incremental_check_ignores_reexport_line_shifts() {
     let (repo, mut engine) = committed_kcl_engine(
         r#"
 ael.Component("root") { title = "Fixture", statement = "Crate root." }
@@ -1626,14 +1627,14 @@ impl.Bind(ref.component("private")) { owns = [impl.glob("src/private.rs")] }
         ],
     );
 
-    // A new leading line shifts the re-export, which only-new must not report as a new finding.
+    // A new leading line shifts the re-export, which incremental must not report as a new finding.
     repo.write(
         "src/lib.rs",
         "// Barrel.\nmod private;\nmod caller;\npub use private::Secret;\n",
     );
     let report = engine.check(&CheckOptions::default()).unwrap();
     assert!(has_rule(&report, Rule::ArchForbiddenDep), "{report:?}");
-    let report = engine.check(&only_new()).unwrap();
+    let report = engine.check(&incremental()).unwrap();
     assert!(report.diagnostics().is_empty(), "{report:?}");
 }
 
@@ -1648,7 +1649,7 @@ fn warm_baseline_check_reuses_diagnostics_without_reading_exported_blobs() {
         );
     repo.commit("base");
 
-    let opts = only_new();
+    let opts = incremental();
     let mut engine = engine(&repo);
     let first = engine.check(&opts).unwrap();
     assert!(
@@ -1700,10 +1701,10 @@ change.Change("migration") {
     let pinned = GitRev::parse(repo.commit("trusted base with active migration")).unwrap();
     let opts = CheckOptions {
         base: Some(pinned),
-        ..only_new()
+        ..incremental()
     };
     let full = CheckOptions {
-        only_new: false,
+        incremental: false,
         ..opts.clone()
     };
     let mut engine = engine(&repo);
@@ -1712,7 +1713,7 @@ change.Change("migration") {
         Rule::BindUnownedFile
     ));
 
-    // The pinned base already has the unowned file, so only-new hides it.
+    // The pinned base already has the unowned file, so incremental hides it.
     let report = engine.check(&opts).unwrap();
     assert!(!has_rule(&report, Rule::BindUnownedFile));
     assert!(!has_rule(&report, Rule::ArchDeprecatedCaller));
@@ -1723,7 +1724,7 @@ change.Change("migration") {
         &engine.check(&full).unwrap(),
         Rule::ArchDeprecatedCaller
     ));
-    // A stale cached base would not know the deprecated caller, so only-new would show it.
+    // A stale cached base would not know the deprecated caller, so incremental would show it.
     assert!(!has_rule(
         &engine.check(&opts).unwrap(),
         Rule::ArchDeprecatedCaller
@@ -2000,9 +2001,9 @@ impl.Bind(ref.component("private")) { owns = [impl.glob("src/private/**")] }
     fs::rename(repo.root().join(CALLER), renamed).unwrap();
     assert!(warm_has(&repo, &mut engine, Rule::BindUnownedFile));
     repo.spec("system.k", &rename);
-    assert!(warm_has(&repo, &mut engine, Rule::ModelReadonlySpec));
+    assert!(warm_has(&repo, &mut engine, Rule::SpecReadonly));
     let accepted = CheckOptions {
-        yes: true,
+        allow_spec_edit: true,
         ..frozen_head_opts()
     };
     let report = assert_warm_cold_parity(&repo, &mut engine, &accepted);
@@ -2011,19 +2012,19 @@ impl.Bind(ref.component("private")) { owns = [impl.glob("src/private/**")] }
         .remove("src/renamed.mjs")
         .write(CALLER, CLEAN_CALLER)
         .write(BARREL, EMPTY_BARREL);
-    let readonly = warm_has(&repo, &mut engine, Rule::ModelReadonlySpec);
+    let readonly = warm_has(&repo, &mut engine, Rule::SpecReadonly);
     assert!(!readonly);
 
     // Committing the updated spec makes it the base, and reverting it is a spec change again.
     let updated = SPEC.replace("Caller.", "Updated caller.");
     repo.spec("system.k", &updated);
-    assert!(warm_has(&repo, &mut engine, Rule::ModelReadonlySpec));
+    assert!(warm_has(&repo, &mut engine, Rule::SpecReadonly));
     repo.commit("update trusted corpus");
     assert!(assert_warm_cold_parity(&repo, &mut engine, &opts).passed());
     repo.spec("system.k", SPEC);
-    assert!(warm_has(&repo, &mut engine, Rule::ModelReadonlySpec));
+    assert!(warm_has(&repo, &mut engine, Rule::SpecReadonly));
     repo.spec("system.k", &updated);
-    assert!(!warm_has(&repo, &mut engine, Rule::ModelReadonlySpec));
+    assert!(!warm_has(&repo, &mut engine, Rule::SpecReadonly));
 }
 
 #[test]

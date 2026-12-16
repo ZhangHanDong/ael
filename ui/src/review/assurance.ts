@@ -31,11 +31,12 @@ export function filterClaims(report: AssuranceReport, filter: Filter, query: str
   return report.claims.filter((claim) => {
     const supported = claim.status === 'verified_within_scope';
     if (filter === 'Supported' && !supported) return false;
-    if (filter === 'All gaps' && supported) return false;
+    if (filter === 'All gaps' && supported && !claim.declared_gaps?.length) return false;
     if (filter === 'Critical gaps' && !criticalGap(claim)) return false;
     return (
       includes(claim.claim) ||
       includes(claim.statement) ||
+      claim.declared_gaps?.some(includes) ||
       claim.obligations.some(
         (o) =>
           includes(o.property) ||
@@ -58,6 +59,7 @@ function declarations(report: AssuranceReport) {
       c.critical,
       c.assumptions,
       c.challenged_assumptions,
+      c.declared_gaps ?? [],
       c.obligations.map((o) => [
         o.id,
         o.property,
@@ -128,6 +130,8 @@ function identifier(value: string) {
 /** A local file is an unauthenticated snapshot. It never updates the live verdict. */
 export function readSnapshot(value: unknown, current: AssuranceReport): AssuranceReport {
   const checked = CheckReport.parse(value);
+  if (checked.status === 'evaluated' && Object.values(checked.phases).includes('blocked'))
+    throw new Error('A required phase was blocked');
   const report = checked.status === 'evaluated' ? checked.assurance : undefined;
   if (!report || !identifier(report.revision)) throw new Error('Missing assurance data');
   if (declarations(current) !== declarations(report)) throw new Error('Different assurance plan');

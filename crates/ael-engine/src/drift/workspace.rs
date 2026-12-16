@@ -6,17 +6,17 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use ael_ast::{IgnoreFilter, ImportRef, SymbolIndex, SymbolSpan, language_for_path, parse_tree};
+use ael_ast::{IgnoreFilter, ImportRef, SymbolIndex, SymbolSpan, language_for_path};
 use ael_model::{
-    Diagnostic, EdgeRel, EntityKey, EntityKind, ForbiddenOrigin, GoverningDecision, Graph,
-    Lockfile, Rule, Severity, SourceLoc,
+    Diagnostic, EdgeRel, EntityKey, EntityKind, ForbiddenOrigin, GoverningDecision, Graph, Pinfile,
+    Rule, Severity, SourceLoc,
 };
 use anyhow::Result;
 
 use crate::bound::{BoundWorkspace, CleanSources, ImportComponentHit, ImportPrecedence};
 use crate::drift::anchors::{diff_label_scope_hashes, governing_decision};
 use crate::drift::git_drift::changed_signature_spans;
-use crate::drift::lock::{LOCK_REL_PATH, LockedCoverage, find_locked_symbol};
+use crate::drift::pin::{PINS_REL_PATH, PinnedCoverage, find_pinned_symbol};
 use crate::git::{DiffTarget, GitRepo, GitRev};
 
 /// Comparison base for live signature and `@ael-label` critical-section drift checks.
@@ -43,16 +43,17 @@ impl<'a> DriftBase<'a> {
 /// `arch/forbidden-dep` diagnostics.
 #[derive(Debug, Default)]
 pub(crate) struct CodeVerifyOutcome {
+    pub source_checked: bool,
     pub diagnostics: Vec<Diagnostic>,
     pub forbidden_imports: ForbiddenImports,
 }
 
-/// Mode distinguishing live-workspace drift checks against a base `SymbolIndex` + `LockedCoverage`
+/// Mode distinguishing live-workspace drift checks against a base `SymbolIndex` + `PinnedCoverage`
 /// from two-revision `ael diff` checks that already hold a bound `before` workspace.
 pub(crate) enum DriftMode<'a> {
     Workspace {
         before: &'a SymbolIndex,
-        locked_coverage: &'a LockedCoverage,
+        pinned_coverage: &'a PinnedCoverage,
     },
     Revisions {
         before: &'a BoundWorkspace<'a>,
@@ -75,14 +76,14 @@ impl<'a> CodeDriftComparer<'a> {
         base: &'a GitRev,
         before: &'a SymbolIndex,
         after: &'a BoundWorkspace<'a>,
-        locked_coverage: &'a LockedCoverage,
+        pinned_coverage: &'a PinnedCoverage,
     ) -> Self {
         Self {
             repo_root,
             base,
             mode: DriftMode::Workspace {
                 before,
-                locked_coverage,
+                pinned_coverage,
             },
             after,
         }
@@ -113,11 +114,11 @@ impl<'a> CodeDriftComparer<'a> {
         }
     }
 
-    const fn locked_coverage(&self) -> Option<&'a LockedCoverage> {
+    const fn pinned_coverage(&self) -> Option<&'a PinnedCoverage> {
         match self.mode {
             DriftMode::Workspace {
-                locked_coverage, ..
-            } => Some(locked_coverage),
+                pinned_coverage, ..
+            } => Some(pinned_coverage),
             DriftMode::Revisions { .. } => None,
         }
     }
@@ -127,18 +128,18 @@ impl<'a> CodeDriftComparer<'a> {
     pub(crate) fn check_base_drift(
         &self,
         changed_files: &[String],
-        lock: Option<&Lockfile>,
+        pin: Option<&Pinfile>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for file in changed_files {
-            self.check_signature_drift_vs_base(file, lock, diagnostics);
+            self.check_signature_drift_vs_base(file, pin, diagnostics);
         }
 
         let changed_set: BTreeSet<&str> = changed_files.iter().map(String::as_str).collect();
         self.check_label_drift(&changed_set, false, None, diagnostics);
     }
 
-    fn has_potential_base_drift(&self, ignore: &IgnoreFilter, lock: Option<&Lockfile>) -> bool {
+    fn has_potential_base_drift(&self, ignore: &IgnoreFilter, pin: Option<&Pinfile>) -> bool {
         let has_labels = self.after.graph().impl_bindings.values().any(|binding| {
             binding.code_label_refs().next().is_some()
                 || binding
@@ -165,7 +166,7 @@ impl<'a> CodeDriftComparer<'a> {
             return false;
         }
         let mut potential = Vec::new();
-        self.check_base_drift(&files, lock, &mut potential);
+        self.check_base_drift(&files, pin, &mut potential);
         !potential.is_empty()
     }
 
@@ -215,14 +216,14 @@ impl<'a> CodeDriftComparer<'a> {
     fn check_signature_drift_vs_base(
         &self,
         file: &str,
-        lock: Option<&Lockfile>,
+        pin: Option<&Pinfile>,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         for (span, canonical, owner) in self.changed_signature_owners(file) {
-            // Lock verification already reports owners whose signature is in the lock.
-            if lock
-                .and_then(|lock| lock.entities.get(owner))
-                .and_then(|entry| find_locked_symbol(&entry.signatures, &canonical, span))
+            // Pin verification already reports owners whose signature is in the pin file.
+            if pin
+                .and_then(|pin| pin.entities.get(owner))
+                .and_then(|entry| find_pinned_symbol(&entry.signatures, &canonical, span))
                 .is_some()
             {
                 continue;
@@ -259,7 +260,7 @@ impl<'a> CodeDriftComparer<'a> {
 
             for label in labels {
                 let query = label.as_str();
-                if self.locked_coverage().is_some_and(|covered| {
+                if self.pinned_coverage().is_some_and(|covered| {
                     covered
                         .labels
                         .contains(&(entity.key.clone(), query.to_string()))
@@ -411,7 +412,6 @@ struct NamedImport<'a> {
 /// holds for one workspace and one set of violating files.
 #[derive(Default)]
 pub(crate) struct PrecedentCache<'a> {
-    forbidden: Option<ForbiddenMap>,
     /// The named imports of each file that imports nothing forbidden.
     named: Option<BTreeMap<&'a str, Vec<NamedImport<'a>>>>,
     /// Each lowercased imported symbol's positions in `named`, in path order.
@@ -419,8 +419,6 @@ pub(crate) struct PrecedentCache<'a> {
     owners: BTreeMap<&'a str, BTreeSet<&'a EntityKey>>,
     components: BTreeMap<*const SymbolSpan, BTreeMap<&'a EntityKey, ImportPrecedence>>,
 }
-
-type ForbiddenMap = BTreeMap<EntityKey, BTreeMap<EntityKey, ForbiddenOrigin>>;
 
 /// Boundary metadata survives waiver evaluation without changing the diagnostic wire format.
 #[derive(Debug, Default)]
@@ -573,11 +571,12 @@ impl<'a> ForbiddenHit<'a> {
 }
 
 impl BoundWorkspace<'_> {
-    /// Verify workspace source anchors, `.ael/ael.lock`, ownership/drift rules, forbidden source
+    /// Verify workspace source anchors, `.ael/ael.pins`, ownership/drift rules, forbidden source
     /// imports, and signature/label drift relative to `base`.
     #[must_use]
     pub fn verify_code(&self, base: &DriftBase<'_>, ignore: &IgnoreFilter) -> Vec<Diagnostic> {
-        let mut outcome = self.verify_code_detailed(base, ignore, false, None);
+        let pins = self.spec_dir().map_or(Ok(None), |dir| dir.read_pins());
+        let mut outcome = self.verify_code_detailed(base, ignore, pins, false, None);
         self.dedup_signature_diagnostics(&mut outcome.diagnostics);
         outcome
             .forbidden_imports
@@ -592,58 +591,50 @@ impl BoundWorkspace<'_> {
         &self,
         base: &DriftBase<'_>,
         ignore: &IgnoreFilter,
+        pins: Result<Option<Pinfile>>,
         checks_resolve: bool,
         mut clean: Option<&mut CleanSources>,
     ) -> CodeVerifyOutcome {
-        let (loaded_lock, lock_load_diag) = match self.spec_dir() {
-            Some(spec_dir) => match spec_dir.read_lock() {
-                Ok(lock) => (lock, None),
-                Err(err) => (
-                    None,
-                    Some(
-                        Diagnostic::new(
-                            Rule::BindBrokenAnchor,
-                            format!("failed to load `{LOCK_REL_PATH}`: {err:#}"),
-                        )
-                        .with_loc(Some(SourceLoc {
-                            file: PathBuf::from(LOCK_REL_PATH),
-                            line: 1,
-                        })),
-                    ),
-                ),
-            },
-            None => (None, None),
-        };
-
-        let lock_has_source = loaded_lock.as_ref().is_some_and(|lock| {
-            lock.entities.values().any(|e| {
+        let loaded_pin = pins.as_ref().ok().and_then(Option::as_ref);
+        let pin_has_source = loaded_pin.is_some_and(|pin| {
+            pin.entities.values().any(|e| {
                 !e.signatures.is_empty() || !e.verifier_symbols.is_empty() || !e.labels.is_empty()
             })
         });
         let expect_source = self.index().has_source()
             || base.cached_index.is_some_and(SymbolIndex::has_source)
-            || lock_has_source;
+            || pin_has_source;
 
         let mut diagnostics = if expect_source && checks_resolve && self.anchors_resolve() {
             Vec::new()
         } else {
             self.verify_anchors_expecting_source(expect_source)
         };
-        let lock_missing =
-            self.spec_dir().is_some() && loaded_lock.is_none() && lock_load_diag.is_none();
-        if let Some(diag) = lock_load_diag {
-            diagnostics.push(diag);
-        }
-
-        let locked_coverage = if let Some(lock) = &loaded_lock {
-            let outcome = self.verify_lock(lock);
+        let pinned_coverage = if let Some(pin) = loaded_pin {
+            let outcome = self.verify_pins(pin);
             diagnostics.extend(outcome.diagnostics);
             outcome.coverage
         } else {
-            if lock_missing {
-                diagnostics.extend(self.missing_lock_diagnostic());
+            if let Err(err) = &pins {
+                let is_legacy = crate::spec_fs::SpecDir::is_legacy_lock_error(err);
+                let (file, msg) = if is_legacy {
+                    (crate::spec_fs::LEGACY_PINS_REL_PATH, format!("{err:#}"))
+                } else {
+                    (
+                        PINS_REL_PATH,
+                        format!("failed to load `{PINS_REL_PATH}`: {err:#}"),
+                    )
+                };
+                diagnostics.push(Diagnostic::new(Rule::PinInvalid, msg).with_loc(Some(
+                    SourceLoc {
+                        file: PathBuf::from(file),
+                        line: 1,
+                    },
+                )));
+            } else if self.spec_dir().is_some() {
+                diagnostics.extend(self.missing_pin_diagnostic());
             }
-            LockedCoverage::default()
+            PinnedCoverage::default()
         };
 
         let mut forbidden_imports = ForbiddenImports::default();
@@ -669,8 +660,8 @@ impl BoundWorkspace<'_> {
                 && let Err(err) = self.check_base_code_drift(
                     base,
                     ignore,
-                    loaded_lock.as_ref(),
-                    &locked_coverage,
+                    loaded_pin,
+                    &pinned_coverage,
                     clean,
                     &mut diagnostics,
                 )
@@ -687,20 +678,21 @@ impl BoundWorkspace<'_> {
         }
 
         CodeVerifyOutcome {
+            source_checked: expect_source,
             diagnostics,
             forbidden_imports,
         }
     }
 
-    /// One `drift/needs-lock` warning when `.ael/ael.lock` is missing but the spec binds
+    /// One `pin/needs-update` warning when `.ael/ael.pins` is missing but the spec binds
     /// signatures, verifiers, or labels that it would record.
-    fn missing_lock_diagnostic(&self) -> Option<Diagnostic> {
-        let unlocked = self.verify_lock(&Lockfile::new()).diagnostics.len();
-        (unlocked > 0).then(|| {
+    fn missing_pin_diagnostic(&self) -> Option<Diagnostic> {
+        let unpinned = self.verify_pins(&Pinfile::new()).diagnostics.len();
+        (unpinned > 0).then(|| {
             Diagnostic::new(
-                Rule::DriftNeedsLock,
+                Rule::PinNeedsUpdate,
                 format!(
-                    "`{LOCK_REL_PATH}` is missing. The spec binds {unlocked} signature(s), verifier(s), or label(s) that are not locked. Run `ael lock`."
+                    "`{PINS_REL_PATH}` is missing. The spec binds {unpinned} signature(s), verifier(s), or label(s) that are not pinned. Run `ael pin`."
                 ),
             )
         })
@@ -765,22 +757,22 @@ impl BoundWorkspace<'_> {
             .entity
             .as_ref()
             .expect("signature diagnostic has an entity");
-        // Resolve lock references to the same canonical name as Git signature findings.
+        // Resolve pin references to the same canonical name as Git signature findings.
         let (anchor, _) = diag
             .message
             .strip_prefix("signature of anchored symbol `")
             .and_then(|message| message.split_once(&format!("` for {entity} changed since ")))
-            .expect("lock signature diagnostic names its anchor");
+            .expect("pin signature diagnostic names its anchor");
         let reference = self
             .graph()
             .symbol_refs(entity)
             .into_iter()
             .find(|sym| sym.to_string() == anchor)
-            .expect("lock signature diagnostic references a bound symbol");
+            .expect("pin signature diagnostic references a bound symbol");
         let (crate::bound::AnchorResolution::Unique(span), _) =
             self.resolve_symbol_for(entity, reference)
         else {
-            unreachable!("lock verification reports signatures for resolved anchors");
+            unreachable!("pin verification reports signatures for resolved anchors");
         };
         span.canonical_name().into_owned()
     }
@@ -844,18 +836,19 @@ impl BoundWorkspace<'_> {
         diagnostics: &mut Vec<Diagnostic>,
         mut paths: Option<&mut BTreeMap<String, bool>>,
     ) {
-        let forbidden_map = self.graph().forbidden_component_origins();
-        if forbidden_map.is_empty() {
+        if !self.graph().entities.values().any(|entity| {
+            entity
+                .as_component()
+                .is_some_and(|component| !component.forbids.is_empty())
+        }) {
             return;
         }
-
         for file in self.index().parsed_files() {
             let owners = self.file_components(file);
             for (diagnostic, boundary) in self.file_forbidden_imports(
                 file,
                 self.index().file_imports(file),
                 &owners,
-                &forbidden_map,
                 paths.as_deref_mut(),
             ) {
                 imports.insert(&diagnostic, boundary);
@@ -869,12 +862,12 @@ impl BoundWorkspace<'_> {
         file: &str,
         import_spans: impl Iterator<Item = &'s SymbolSpan>,
         owners: &BTreeSet<&EntityKey>,
-        forbidden_map: &ForbiddenMap,
         mut paths: Option<&mut BTreeMap<String, bool>>,
     ) -> Vec<(Diagnostic, ForbiddenBoundary)> {
+        // Resolving an unindexed relative import may probe several paths on disk.
         let sources: Vec<_> = owners
             .iter()
-            .filter_map(|&owner| Some((owner, forbidden_map.get(owner)?)))
+            .map(|&owner| (owner, self.graph().component_forbids(owner)))
             .filter(|(_, forbids)| !forbids.is_empty())
             .collect();
         if sources.is_empty() {
@@ -890,15 +883,18 @@ impl BoundWorkspace<'_> {
             let is_rust_inline = span.import_binding().is_none()
                 && matches!(span.import_ref(), Some(ImportRef::RustPath(_)));
             for (target, hit) in self.import_components_with_paths(span, paths.as_deref_mut()) {
-                for &(source, forbids) in &sources {
-                    let Some(origin) = forbids.get(target).filter(|_| source != target) else {
+                for (source, forbids) in &sources {
+                    if *source == target {
+                        continue;
+                    }
+                    let Some((declared_by, entry)) = forbids.origin(target) else {
                         continue;
                     };
-                    let pair = (source, &origin.declared_by, origin.entry.key());
+                    let pair = (*source, declared_by, entry);
                     if is_rust_inline {
                         ForbiddenHit::record(inline_hits.entry(pair), span, target, hit.clone());
                     } else {
-                        explicit_pairs.insert(pair.clone());
+                        explicit_pairs.insert(pair);
                         ForbiddenHit::record(
                             explicit_hits.entry((pair, span.start_line())),
                             span,
@@ -917,9 +913,9 @@ impl BoundWorkspace<'_> {
             .into_iter()
             .filter(|(pair, _)| !explicit_pairs.contains(pair));
         let mut findings = Vec::new();
-        for ((source, _, _), hit) in explicit.chain(inline) {
+        for ((source, declared_by, entry), hit) in explicit.chain(inline) {
             let target = &hit.target;
-            let origin = &forbidden_map[source][target];
+            let origin = ForbiddenOrigin::from((declared_by, entry));
             let via_suffix = hit.import.route.map_or_else(String::new, |route| {
                 format!(
                     ", re-exported at `{}:{}` from `{}`",
@@ -945,9 +941,7 @@ impl BoundWorkspace<'_> {
                     file: PathBuf::from(file),
                     line: hit.first_line as u64,
                 }));
-            let boundary = ForbiddenBoundary {
-                origin: origin.clone(),
-            };
+            let boundary = ForbiddenBoundary { origin };
             findings.push((diagnostic, boundary));
         }
         findings
@@ -985,24 +979,18 @@ impl BoundWorkspace<'_> {
         let file = loc.file.to_str()?;
         let graph = self.graph();
         let PrecedentCache {
-            forbidden,
             named,
             by_symbol,
             owners,
             components,
         } = cache;
-        let forbids = forbidden
-            .get_or_insert_with(|| graph.forbidden_component_origins())
-            .get(source)?;
+        let forbids = graph.component_forbids(source);
+        let forbidden = |target: &&EntityKey| *target != source && forbids.origin(target).is_some();
         let violating: Vec<_> = self
             .named_imports(file)
             .into_iter()
             .filter(|import| import.span.start_line() as u64 == loc.line)
-            .filter(|import| {
-                self.import_components(import.span)
-                    .keys()
-                    .any(|target| *target != source && forbids.contains_key(*target))
-            })
+            .filter(|import| self.import_components(import.span).keys().any(forbidden))
             .collect();
         let matching_names: BTreeSet<_> = violating
             .iter()
@@ -1065,11 +1053,7 @@ impl BoundWorkspace<'_> {
             let targets = components
                 .entry(std::ptr::from_ref(import.span))
                 .or_insert_with(|| self.import_components(import.span));
-            if targets
-                .keys()
-                .any(|key| *key != source && forbids.contains_key(*key))
-                || !self.declares_all(import.span, &facade_names)
-            {
+            if targets.keys().any(forbidden) || !self.declares_all(import.span, &facade_names) {
                 continue;
             }
             if let Some((target, _)) = targets.iter().find(|(target, precedence)| {
@@ -1107,7 +1091,7 @@ impl BoundWorkspace<'_> {
         let spans = self.index().file_imports(file);
         let path = Path::new(file);
         let mut imports = match language_for_path(path).map(ael_ast::LanguageSpec::language_id) {
-            Some(ael_ast::LanguageId::TypeScript) => self.named_typescript_imports(path, spans),
+            Some(ael_ast::LanguageId::TypeScript) => Self::named_typescript_imports(spans),
             Some(ael_ast::LanguageId::Rust) => spans
                 .filter_map(|span| {
                     let ImportRef::RustPath(specifier) = span.import_ref()? else {
@@ -1153,85 +1137,32 @@ impl BoundWorkspace<'_> {
     }
 
     fn named_typescript_imports<'s>(
-        &self,
-        path: &Path,
         spans: impl Iterator<Item = &'s SymbolSpan>,
     ) -> Vec<NamedImport<'s>> {
-        // The index intentionally carries module paths for TypeScript, even for destructured
-        // imports. Read only indexed files and recover original names from their import syntax.
-        let spans: BTreeMap<_, _> = spans
+        spans
             .filter_map(|span| {
-                let raw = match span.import_ref()? {
-                    ImportRef::RelativePath { raw, .. } | ImportRef::TypeScriptPath { raw, .. } => {
-                        raw
-                    }
-                    _ => return None,
+                let ImportRef::TypeScriptPath {
+                    raw, named_imports, ..
+                } = span.import_ref()?
+                else {
+                    return None;
                 };
-                Some(((span.start_line(), raw.as_str()), span))
+                Some(named_imports.iter().map(move |symbol| NamedImport {
+                    span,
+                    specifier: raw.clone(),
+                    symbol: symbol.clone(),
+                }))
             })
-            .collect();
-        if spans.is_empty() {
-            return Vec::new();
-        }
-
-        let Some((source, tree)) = (|| {
-            let language = language_for_path(path)?.ts_language(path);
-            let path = self.spec_dir()?.resolve_local_file(path.to_str()?).ok()?;
-            let source = std::fs::read_to_string(path).ok()?;
-            let tree = parse_tree(&language, &source)?;
-            Some((source, tree))
-        })() else {
-            return Vec::new();
-        };
-
-        let mut imports = Vec::new();
-        let root = tree.root_node();
-        for stmt in root.named_children(&mut root.walk()) {
-            if stmt.kind() != "import_statement" {
-                continue;
-            }
-            let Some(specifier) = stmt
-                .child_by_field_name("source")
-                .and_then(|node| node.utf8_text(source.as_bytes()).ok())
-                .map(|literal| literal.trim_matches(['\'', '"']))
-            else {
-                continue;
-            };
-            let Some(&span) = spans.get(&(stmt.start_position().row + 1, specifier)) else {
-                continue;
-            };
-            for clause in stmt
-                .named_children(&mut stmt.walk())
-                .filter(|node| node.kind() == "import_clause")
-            {
-                for named in clause
-                    .named_children(&mut clause.walk())
-                    .filter(|node| node.kind() == "named_imports")
-                {
-                    for item in named.named_children(&mut named.walk()) {
-                        if let Some(symbol) = item
-                            .child_by_field_name("name")
-                            .and_then(|node| node.utf8_text(source.as_bytes()).ok())
-                        {
-                            imports.push(NamedImport {
-                                span,
-                                specifier: specifier.to_string(),
-                                symbol: symbol.trim_matches(['\'', '"']).to_string(),
-                            });
-                        }
-                    }
-                }
-            }
-        }
-        imports
+            .flatten()
+            .collect()
     }
 
     fn check_base_code_drift(
         &self,
         base: &DriftBase<'_>,
         ignore: &IgnoreFilter,
-        lock: Option<&Lockfile>,
-        locked_coverage: &LockedCoverage,
+        pin: Option<&Pinfile>,
+        pinned_coverage: &PinnedCoverage,
         clean: Option<&mut CleanSources>,
         diagnostics: &mut Vec<Diagnostic>,
     ) -> Result<()> {
@@ -1255,7 +1186,7 @@ impl BoundWorkspace<'_> {
             base.display_rev,
             before,
             self,
-            locked_coverage,
+            pinned_coverage,
         );
         // A worktree status can only select which source files to compare. When the complete
         // set of relevant anchor files cannot produce drift, no subset from Git can produce it.
@@ -1263,13 +1194,13 @@ impl BoundWorkspace<'_> {
             if clean
                 .as_ref()
                 .and_then(|cache| cache.base_drift.as_ref())
-                .is_some_and(|(rev, cached_lock)| rev == base.rev && cached_lock.as_ref() == lock)
+                .is_some_and(|(rev, cached_pin)| rev == base.rev && cached_pin.as_ref() == pin)
             {
                 return Ok(());
             }
-            if !comparer.has_potential_base_drift(ignore, lock) {
+            if !comparer.has_potential_base_drift(ignore, pin) {
                 if let Some(clean) = clean {
-                    clean.base_drift = Some((base.rev.clone(), lock.cloned()));
+                    clean.base_drift = Some((base.rev.clone(), pin.cloned()));
                 }
                 return Ok(());
             }
@@ -1283,7 +1214,7 @@ impl BoundWorkspace<'_> {
             return Ok(());
         }
 
-        comparer.check_base_drift(&changed_files, lock, diagnostics);
+        comparer.check_base_drift(&changed_files, pin, diagnostics);
         Ok(())
     }
 }

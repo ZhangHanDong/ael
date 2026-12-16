@@ -218,10 +218,8 @@ export function createWorkbenchRouter(options?: {
   });
 }
 
-export const router = createWorkbenchRouter();
-
 declare module '@tanstack/react-router' {
   interface Register {
-    router: typeof router;
+    router: ReturnType<typeof createWorkbenchRouter>;
   }
 }

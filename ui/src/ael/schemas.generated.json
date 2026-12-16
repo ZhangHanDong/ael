@@ -65,17 +65,17 @@
         "type": "object"
       },
       "Rule": {
-        "description": "Typed identifier for every AEL model, architecture, security, bind, drift, and lint rule.",
+        "description": "Typed identifier for every AEL diagnostic rule.",
         "enum": [
-          "model/import-isolation",
-          "model/unresolved-ref",
-          "model/duplicate-id",
-          "model/invalid-bind",
-          "model/invalid-waiver",
-          "model/config-gate",
-          "model/schema",
-          "model/invalid-dependency",
-          "model/readonly-spec",
+          "spec/import-isolation",
+          "spec/unresolved-ref",
+          "spec/duplicate-id",
+          "spec/invalid-bind",
+          "spec/invalid-waiver",
+          "spec/config-gate",
+          "spec/schema",
+          "spec/invalid-dependency",
+          "spec/readonly",
           "arch/visibility",
           "arch/forbidden-dep",
           "arch/undeclared-call",
@@ -90,13 +90,13 @@
           "drift/signature-changed",
           "drift/label-modified",
           "drift/verifier-modified",
-          "drift/needs-lock",
-          "drift/invariant-changed",
+          "pin/invalid",
+          "pin/needs-update",
+          "verify/rerun-required",
           "lint/orphan-requirement",
           "lint/unverified-invariant",
           "lint/unverified-measure",
-          "lint/challenged-assumption",
-          "lint/external-aliases-without-packages"
+          "lint/challenged-assumption"
         ],
         "type": "string"
       },
@@ -147,7 +147,7 @@
         "type": "string"
       },
       "governing_decisions": {
-        "description": "Decisions behind this diagnostic, usually those that govern its entity or that entity's\ncomponent. For `arch/forbidden-dep`, the decisions behind the `forbids` entry. For a\nchanged or unlocked anchor, also the decisions behind the invariants the entity preserves.",
+        "description": "Decisions behind this diagnostic, usually those that govern its entity or that entity's\ncomponent. For `arch/forbidden-dep`, the decisions behind the `forbids` entry. For a\nchanged or unpinned anchor, also the decisions behind the invariants the entity preserves.",
         "items": {
           "$ref": "#/$defs/GoverningDecision"
         },
@@ -203,7 +203,7 @@
             "type": "string"
           },
           "governing_decisions": {
-            "description": "Decisions behind this diagnostic, usually those that govern its entity or that entity's\ncomponent. For `arch/forbidden-dep`, the decisions behind the `forbids` entry. For a\nchanged or unlocked anchor, also the decisions behind the invariants the entity preserves.",
+            "description": "Decisions behind this diagnostic, usually those that govern its entity or that entity's\ncomponent. For `arch/forbidden-dep`, the decisions behind the `forbids` entry. For a\nchanged or unpinned anchor, also the decisions behind the invariants the entity preserves.",
             "items": {
               "$ref": "#/$defs/GoverningDecision"
             },
@@ -431,6 +431,25 @@
         ],
         "type": "object"
       },
+      "CheckPhases": {
+        "additionalProperties": false,
+        "properties": {
+          "code_boundaries": {
+            "$ref": "#/$defs/PhaseState"
+          },
+          "drift_and_pins": {
+            "$ref": "#/$defs/PhaseState"
+          },
+          "spec_compile": {
+            "$ref": "#/$defs/PhaseState"
+          },
+          "static_graph": {
+            "$ref": "#/$defs/PhaseState"
+          }
+        },
+        "required": ["spec_compile", "static_graph", "code_boundaries", "drift_and_pins"],
+        "type": "object"
+      },
       "ClaimAssessment": {
         "additionalProperties": false,
         "properties": {
@@ -451,6 +470,13 @@
           },
           "critical": {
             "type": "boolean"
+          },
+          "declared_gaps": {
+            "description": "Explicit limits from impl.Gap. They remain visible even when all planned cases pass.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "obligations": {
             "items": {
@@ -496,61 +522,9 @@
         "required": ["modeled_public_symbols", "total_public_symbols"],
         "type": "object"
       },
-      "DepthAdvisory": {
-        "oneOf": [
-          {
-            "additionalProperties": false,
-            "properties": {
-              "entity": {
-                "$ref": "#/$defs/EntityKey"
-              },
-              "kind": {
-                "const": "no_transitions",
-                "type": "string"
-              }
-            },
-            "required": ["kind", "entity"],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "entity": {
-                "$ref": "#/$defs/EntityKey"
-              },
-              "kind": {
-                "const": "isolated_phase",
-                "type": "string"
-              },
-              "phase": {
-                "type": "string"
-              }
-            },
-            "required": ["kind", "entity", "phase"],
-            "type": "object"
-          },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "entity": {
-                "$ref": "#/$defs/EntityKey"
-              },
-              "glob": {
-                "type": "string"
-              },
-              "kind": {
-                "const": "catchall_component",
-                "type": "string"
-              }
-            },
-            "required": ["kind", "entity", "glob"],
-            "type": "object"
-          }
-        ]
-      },
       "Diagnostic": {
         "additionalProperties": false,
-        "description": "Validation, grounding, lock, or lint diagnostic.",
+        "description": "Validation, grounding, pin, or lint diagnostic.",
         "properties": {
           "entity": {
             "anyOf": [
@@ -788,18 +762,23 @@
         "required": ["revision", "validity", "record"],
         "type": "object"
       },
+      "PhaseState": {
+        "description": "Execution state before baseline diagnostics are subtracted. Ran says nothing about success.",
+        "enum": ["ran", "inapplicable", "blocked"],
+        "type": "string"
+      },
       "Rule": {
-        "description": "Typed identifier for every AEL model, architecture, security, bind, drift, and lint rule.",
+        "description": "Typed identifier for every AEL diagnostic rule.",
         "enum": [
-          "model/import-isolation",
-          "model/unresolved-ref",
-          "model/duplicate-id",
-          "model/invalid-bind",
-          "model/invalid-waiver",
-          "model/config-gate",
-          "model/schema",
-          "model/invalid-dependency",
-          "model/readonly-spec",
+          "spec/import-isolation",
+          "spec/unresolved-ref",
+          "spec/duplicate-id",
+          "spec/invalid-bind",
+          "spec/invalid-waiver",
+          "spec/config-gate",
+          "spec/schema",
+          "spec/invalid-dependency",
+          "spec/readonly",
           "arch/visibility",
           "arch/forbidden-dep",
           "arch/undeclared-call",
@@ -814,13 +793,13 @@
           "drift/signature-changed",
           "drift/label-modified",
           "drift/verifier-modified",
-          "drift/needs-lock",
-          "drift/invariant-changed",
+          "pin/invalid",
+          "pin/needs-update",
+          "verify/rerun-required",
           "lint/orphan-requirement",
           "lint/unverified-invariant",
           "lint/unverified-measure",
-          "lint/challenged-assumption",
-          "lint/external-aliases-without-packages"
+          "lint/challenged-assumption"
         ],
         "type": "string"
       },
@@ -981,7 +960,7 @@
         "type": "object"
       },
       "WaiverRule": {
-        "description": "Target of a scoped rule waiver: must be a single explicit waivable [`Rule`] slug.\n\nUnrecognized strings (including category names like `\"drift\"` or wildcards like `\"*\"`) are\npreserved as [`WaiverRule::Unknown`] so validation emits a structured `model/invalid-waiver`\ndiagnostic instead of aborting deserialization.",
+        "description": "Target of a scoped rule waiver: must be a single explicit waivable [`Rule`] slug.\n\nUnrecognized strings (including category names like `\"drift\"` or wildcards like `\"*\"`) are\npreserved as [`WaiverRule::Unknown`] so validation emits a structured `spec/invalid-waiver`\ndiagnostic instead of aborting deserialization.",
         "type": "string"
       }
     },
@@ -1006,7 +985,7 @@
         "type": "object"
       },
       {
-        "description": "Full workspace and code verification ran to completion.",
+        "description": "The workspace was evaluated, possibly with blocked source checks.",
         "properties": {
           "active_changes": {
             "items": {
@@ -1031,12 +1010,6 @@
           "coverage_label": {
             "type": "string"
           },
-          "depth": {
-            "items": {
-              "$ref": "#/$defs/DepthAdvisory"
-            },
-            "type": ["array", "null"]
-          },
           "diagnostics": {
             "items": {
               "$ref": "#/$defs/AgentDiagnostic"
@@ -1048,6 +1021,12 @@
             "maximum": 18446744073709551615,
             "minimum": 0,
             "type": "integer"
+          },
+          "incremental_base": {
+            "type": ["string", "null"]
+          },
+          "phases": {
+            "$ref": "#/$defs/CheckPhases"
           },
           "resolved_verifiers": {
             "default": 0,
@@ -1082,6 +1061,7 @@
         },
         "required": [
           "status",
+          "phases",
           "entities",
           "active_changes",
           "diagnostics",
@@ -1102,7 +1082,7 @@
             "type": "null"
           }
         ],
-        "description": "Counts of the diagnostics the base already had, which only-new left out."
+        "description": "Counts of the diagnostics the base already had, omitted by `--incremental`."
       },
       "strict": {
         "type": "boolean"
@@ -1631,12 +1611,6 @@
         "additionalProperties": false,
         "description": "Materialized AEL entity preserving both strongly typed core fields and repo-local\n`.ael/ext/*.k` extension fields.\n\n`key.kind` is guaranteed to equal `body.kind()`.",
         "properties": {
-          "aliases": {
-            "items": {
-              "$ref": "#/$defs/EntityId"
-            },
-            "type": "array"
-          },
           "body": {
             "$ref": "#/$defs/EntityBody"
           },
@@ -1972,6 +1946,17 @@
         ],
         "description": "Governing rule entity referenced by [`ComponentForbid::per`]\n(`ConstraintRef | InvariantRef | DecisionRef`, matching `schema/ael/arch.k`)."
       },
+      "Gap": {
+        "additionalProperties": false,
+        "description": "A declared limit of the evidence for an obligation.",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
       "InterfaceRef": {
         "additionalProperties": false,
         "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
@@ -2138,6 +2123,12 @@
             },
             "type": "array"
           },
+          "unverified": {
+            "items": {
+              "$ref": "#/$defs/Gap"
+            },
+            "type": "array"
+          },
           "verified_by": {
             "items": {
               "$ref": "#/$defs/SourceAnchor"
@@ -2152,17 +2143,17 @@
         "description": "Deterministic merged security binding attached to an entity in [`crate::Graph`].",
         "properties": {
           "confidentiality": {
-            "description": "Data confidentiality classification for interfaces and state matching `schema/packs/security/bind.k`.",
+            "description": "Data confidentiality classification for interfaces and state matching `schema/packs/security/label.k`.",
             "enum": ["public", "internal", "secret"],
             "type": "string"
           },
           "integrity": {
-            "description": "Data integrity classification for interfaces and state matching `schema/packs/security/bind.k`.",
+            "description": "Data integrity classification for interfaces and state matching `schema/packs/security/label.k`.",
             "enum": ["trusted", "validated", "untrusted"],
             "type": "string"
           },
           "privilege": {
-            "description": "Component execution privilege level matching `schema/packs/security/bind.k`.",
+            "description": "Component execution privilege level matching `schema/packs/security/label.k`.",
             "enum": ["privileged", "internal", "untrusted"],
             "type": "string"
           },
@@ -2392,6 +2383,10 @@
           "owner": {
             "$ref": "#/$defs/EntityKey"
           },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
+          },
           "workload": {
             "type": "string"
           }
@@ -2498,8 +2493,8 @@
           "file": {
             "type": "string"
           },
-          "locked": {
-            "description": "What `.ael/ael.lock` records for a [`ResolvedAnchor`]: a signature, a verifier, or a label.",
+          "pinned": {
+            "description": "What `.ael/ael.pins` records for a [`ResolvedAnchor`]: a signature, a verifier, or a label.",
             "enum": ["signature", "verifier", "label"],
             "type": "string"
           },
@@ -3048,9 +3043,31 @@
           {
             "additionalProperties": false,
             "properties": {
+              "entity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EntityKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "kind": {
                 "const": "drift",
                 "type": "string"
+              },
+              "loc": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SourceLoc"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "message": {
                 "type": "string"
@@ -3060,9 +3077,20 @@
               },
               "severity": {
                 "$ref": "#/$defs/Severity"
+              },
+              "verifier_kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/VerifierKind"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               }
             },
-            "required": ["kind", "severity", "rule", "message"],
+            "required": ["kind", "entity", "loc", "verifier_kind", "severity", "rule", "message"],
             "type": "object"
           }
         ]
@@ -3148,7 +3176,7 @@
       },
       "Diagnostic": {
         "additionalProperties": false,
-        "description": "Validation, grounding, lock, or lint diagnostic.",
+        "description": "Validation, grounding, pin, or lint diagnostic.",
         "properties": {
           "entity": {
             "anyOf": [
@@ -3371,13 +3399,37 @@
         "required": ["field", "before", "after"],
         "type": "object"
       },
+      "GapChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "key": {
+            "$ref": "#/$defs/EntityKey"
+          }
+        },
+        "required": ["key", "before", "after"],
+        "type": "object"
+      },
       "GitRev": {
         "description": "Validated non-empty Git revision identifier (never starts with `-`).",
         "type": "string"
       },
-      "LockedChange": {
+      "PinnedChange": {
         "additionalProperties": false,
-        "description": "Advisory change to a locked signature, verifier or label surfaced in `ael diff`\n(`review required`, non-blocking).",
+        "description": "Advisory change to a pinned signature, verifier or label surfaced in `ael diff`\n(`review required`, non-blocking).",
         "properties": {
           "detail": {
             "type": "string"
@@ -3389,10 +3441,10 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/$defs/LockedChangeKind"
+            "$ref": "#/$defs/PinnedChangeKind"
           },
           "status": {
-            "$ref": "#/$defs/LockedChangeStatus"
+            "$ref": "#/$defs/PinnedChangeStatus"
           },
           "target": {
             "type": "string"
@@ -3401,38 +3453,64 @@
         "required": ["kind", "status", "entity", "target", "detail"],
         "type": "object"
       },
-      "LockedChangeKind": {
-        "description": "Kind of locked item (signature, verifier or label) tracked across revisions.",
+      "PinnedChangeKind": {
+        "description": "Kind of pinned item (signature, verifier or label) tracked across revisions.",
         "enum": ["signature", "verifier_symbol", "verifier_file", "label"],
         "type": "string"
       },
-      "LockedChangeStatus": {
-        "description": "Classification of an advisory locked change (`review required`).",
+      "PinnedChangeStatus": {
+        "description": "Classification of an advisory pinned change (`review required`).",
         "oneOf": [
           {
-            "const": "relocked",
-            "description": "The item changed and was re-locked in `.ael/ael.lock` to match the live head source.",
+            "const": "repinned",
+            "description": "The item changed and was repinned in `.ael/ael.pins` to match the live head source.",
             "type": "string"
           },
           {
             "const": "removed_or_repointed",
-            "description": "A base-locked verifier or label binding was removed or repointed in `.ael/`.",
+            "description": "A base-pinned verifier or label binding was removed or repointed in `.ael/`.",
             "type": "string"
           }
         ]
       },
+      "ReviewEntity": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "loc": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceLoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "title", "statement", "loc"],
+        "type": "object"
+      },
       "Rule": {
-        "description": "Typed identifier for every AEL model, architecture, security, bind, drift, and lint rule.",
+        "description": "Typed identifier for every AEL diagnostic rule.",
         "enum": [
-          "model/import-isolation",
-          "model/unresolved-ref",
-          "model/duplicate-id",
-          "model/invalid-bind",
-          "model/invalid-waiver",
-          "model/config-gate",
-          "model/schema",
-          "model/invalid-dependency",
-          "model/readonly-spec",
+          "spec/import-isolation",
+          "spec/unresolved-ref",
+          "spec/duplicate-id",
+          "spec/invalid-bind",
+          "spec/invalid-waiver",
+          "spec/config-gate",
+          "spec/schema",
+          "spec/invalid-dependency",
+          "spec/readonly",
           "arch/visibility",
           "arch/forbidden-dep",
           "arch/undeclared-call",
@@ -3447,13 +3525,13 @@
           "drift/signature-changed",
           "drift/label-modified",
           "drift/verifier-modified",
-          "drift/needs-lock",
-          "drift/invariant-changed",
+          "pin/invalid",
+          "pin/needs-update",
+          "verify/rerun-required",
           "lint/orphan-requirement",
           "lint/unverified-invariant",
           "lint/unverified-measure",
-          "lint/challenged-assumption",
-          "lint/external-aliases-without-packages"
+          "lint/challenged-assumption"
         ],
         "type": "string"
       },
@@ -3502,6 +3580,11 @@
         "required": ["change_id", "rule", "scope", "reason"],
         "type": "object"
       },
+      "VerifierKind": {
+        "description": "Typed verifier kind matching `schema/ael/impl/bind.k`.",
+        "enum": ["symbol", "label", "file"],
+        "type": "string"
+      },
       "WaivedDiagnostic": {
         "additionalProperties": false,
         "description": "A diagnostic exempted by an active [`Change`] waiver.",
@@ -3541,14 +3624,70 @@
         "required": ["rule", "scope", "reason"],
         "type": "object"
       },
+      "WaiverChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WaiverTerms"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WaiverTerms"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change_id": {
+            "type": "string"
+          },
+          "change_title": {
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/$defs/WaiverRule"
+          }
+        },
+        "required": ["change_id", "change_title", "rule", "before", "after", "applied"],
+        "type": "object"
+      },
       "WaiverRule": {
-        "description": "Target of a scoped rule waiver: must be a single explicit waivable [`Rule`] slug.\n\nUnrecognized strings (including category names like `\"drift\"` or wildcards like `\"*\"`) are\npreserved as [`WaiverRule::Unknown`] so validation emits a structured `model/invalid-waiver`\ndiagnostic instead of aborting deserialization.",
+        "description": "Target of a scoped rule waiver: must be a single explicit waivable [`Rule`] slug.\n\nUnrecognized strings (including category names like `\"drift\"` or wildcards like `\"*\"`) are\npreserved as [`WaiverRule::Unknown`] so validation emits a structured `spec/invalid-waiver`\ndiagnostic instead of aborting deserialization.",
         "type": "string"
+      },
+      "WaiverTerms": {
+        "additionalProperties": false,
+        "properties": {
+          "justification": {
+            "type": "string"
+          },
+          "scope": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": ["scope", "justification"],
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
-    "description": "Complete semantic diff, impact, locked-change, and code-drift report between two revisions.",
+    "description": "Complete semantic diff, impact, pinned-change, and code-drift report between two revisions.",
     "properties": {
       "active_changes": {
         "items": {
@@ -3583,6 +3722,13 @@
         },
         "type": "array"
       },
+      "gap_changes": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/GapChange"
+        },
+        "type": "array"
+      },
       "head": {
         "$ref": "#/$defs/DiffTarget"
       },
@@ -3598,9 +3744,16 @@
         },
         "type": "array"
       },
-      "locked_changes": {
+      "pinned_changes": {
         "items": {
-          "$ref": "#/$defs/LockedChange"
+          "$ref": "#/$defs/PinnedChange"
+        },
+        "type": "array"
+      },
+      "review_entities": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/ReviewEntity"
         },
         "type": "array"
       },
@@ -3615,9 +3768,19 @@
           "$ref": "#/$defs/WaivedDiagnostic"
         },
         "type": "array"
+      },
+      "waiver_changes": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/WaiverChange"
+        },
+        "type": "array"
       }
     },
     "required": [
+      "review_entities",
+      "gap_changes",
+      "waiver_changes",
       "base",
       "head",
       "changes",
@@ -3632,7 +3795,7 @@
     "$defs": {
       "DepthAdvisoryDoc": {
         "additionalProperties": false,
-        "description": "One `ael check --depth` advisory, from [`DepthAdvisory::TABLE`].",
+        "description": "One `ael vet` advisory, from [`DepthAdvisory::TABLE`].",
         "properties": {
           "slug": {
             "type": "string"
@@ -3676,8 +3839,8 @@
         "description": "Top-level consolidation category for every AEL diagnostic rule.",
         "oneOf": [
           {
-            "const": "model",
-            "description": "Structural, referential, and read-only integrity of the `.ael/` model (non-waivable errors).",
+            "const": "spec",
+            "description": "Structural, referential, and read-only integrity of the `.ael/` spec (non-waivable errors).",
             "type": "string"
           },
           {
@@ -3697,7 +3860,17 @@
           },
           {
             "const": "drift",
-            "description": "Code changed since the lockfile or base revision. A mismatch against the lock is an error: signature-changed, label-modified, and verifier-modified. needs-lock and invariant-changed are warnings. verifier-modified, label-modified, and needs-lock cannot be waived.",
+            "description": "Blocking differences against the pins or base revision.",
+            "type": "string"
+          },
+          {
+            "const": "pin",
+            "description": "Non-waivable reminders to refresh the pins.",
+            "type": "string"
+          },
+          {
+            "const": "verify",
+            "description": "Reminders to rerun affected verifiers.",
             "type": "string"
           },
           {
@@ -3750,7 +3923,7 @@
         "description": "Complete or filtered live AEL rule registry.",
         "properties": {
           "advisories": {
-            "description": "`ael check --depth` advisories. Filled only for the whole registry (`ael doc rules`).",
+            "description": "`ael vet` advisories. Filled only for the whole registry (`ael doc rules`).",
             "items": {
               "$ref": "#/$defs/DepthAdvisoryDoc"
             },
@@ -3844,6 +4017,7 @@
             "type": "array"
           },
           "lines": {
+            "description": "Inclusive source lines, or `[0, 0]` for an explicit file binding without a source index.",
             "items": {
               "format": "uint",
               "maximum": 18446744073709551615,
@@ -3854,21 +4028,18 @@
             "minItems": 2,
             "type": "array"
           },
-          "lock_state": {
-            "$ref": "#/$defs/LockState"
+          "pin_state": {
+            "$ref": "#/$defs/PinState"
           },
-          "operation": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/OperationContractDto"
+          "purposes": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
               },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "purpose": {
-            "type": ["string", "null"]
+              "type": "array"
+            },
+            "description": "Distinct purposes per owner. An owner with no purpose has no entry.",
+            "type": "object"
           },
           "signature": {
             "type": ["string", "null"]
@@ -3877,8 +4048,18 @@
             "type": "string"
           }
         },
-        "required": ["symbol", "lines", "entities", "signature", "lock_state", "operation"],
+        "required": ["symbol", "lines", "entities", "signature", "pin_state"],
         "type": "object"
+      },
+      "AssumptionStatus": {
+        "description": "Lifecycle status of an `Assumption` matching `schema/ael/reasoning.k`.",
+        "enum": ["active", "challenged"],
+        "type": "string"
+      },
+      "BoundOp": {
+        "description": "Comparison operator for a quantitative [`Bound`] matching `schema/ael/base.k`.",
+        "enum": ["<=", "<", ">=", ">", "=="],
+        "type": "string"
       },
       "BoundVerifierDto": {
         "additionalProperties": false,
@@ -3909,10 +4090,84 @@
         "required": ["entity", "kind", "target", "file", "line"],
         "type": "object"
       },
+      "CodeBindingDto": {
+        "additionalProperties": false,
+        "description": "A whole-file binding has no label and carries no implied signature or line number.",
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CodeLabelDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["entity"],
+        "type": "object"
+      },
+      "CodeLabelDto": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": ["tag", "line"],
+        "type": "object"
+      },
+      "ConfigGate": {
+        "additionalProperties": false,
+        "description": "Conditional activation gate referencing one `Config` knob and its active values.",
+        "properties": {
+          "any_of": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/$defs/ConfigRef"
+          }
+        },
+        "required": ["config", "any_of"],
+        "type": "object"
+      },
+      "ConfigRef": {
+        "additionalProperties": false,
+        "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "enum": ["config"],
+            "type": "string"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
       "ContractNoteCode": {
         "description": "Machine-readable code for a [`ContractNoteDto`].",
         "enum": [
           "unowned",
+          "source_unavailable",
           "tests_not_boundary_checked",
           "sibling_component_not_matched",
           "ignored_file"
@@ -3952,9 +4207,50 @@
         "required": ["entity", "via"],
         "type": "object"
       },
+      "DependencyDto": {
+        "additionalProperties": false,
+        "description": "A declared component edge with the origin of each referenced part.",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "observed_import_lines": {
+            "description": "One-based lines of indexed source imports resolving to this component.\nAbsent without a source index. An import does not establish a call or interface route.",
+            "items": {
+              "format": "uint",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": ["array", "null"],
+            "uniqueItems": true
+          },
+          "parts": {
+            "additionalProperties": {
+              "$ref": "#/$defs/PartOrigin"
+            },
+            "type": "object"
+          },
+          "purpose": {
+            "type": ["string", "null"]
+          },
+          "to": {
+            "type": "string"
+          },
+          "via": {
+            "description": "Only explicitly declared interfaces. A call alone cannot establish the route.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["from", "to"],
+        "type": "object"
+      },
       "EditContract": {
         "additionalProperties": false,
-        "description": "Local obligations for a repository file or directory.\n\nWraps [`ael_model::views::EditContract`] transparently on the wire while adding workspace\nprojection and Askama Markdown rendering.",
+        "description": "Local obligations for a repository file or directory.\n\nWraps [`ael_model::views::EditContract`] transparently on the wire while adding workspace\nprojection.",
         "properties": {
           "also_in_scope": {
             "$ref": "#/$defs/AlsoInScopeDto",
@@ -3966,11 +4262,25 @@
             },
             "type": "array"
           },
+          "assumptions": {
+            "description": "One definition for each resolved assumption referenced by the file's invariants.",
+            "items": {
+              "$ref": "#/$defs/HistoryAssumption"
+            },
+            "type": "array"
+          },
           "boundaries_enforced": {
             "type": "boolean"
           },
+          "code_bindings": {
+            "description": "Code attached to the whole file or a labeled section, independent of symbol ownership.",
+            "items": {
+              "$ref": "#/$defs/CodeBindingDto"
+            },
+            "type": "array"
+          },
           "component_verifiers": {
-            "description": "Verifiers of the owning components and of the rules scoped to them. Filled only when no\nverifier covers this file.",
+            "description": "Verifiers of the owning components and of the rules scoped to them.",
             "items": {
               "$ref": "#/$defs/BoundVerifierDto"
             },
@@ -3985,6 +4295,12 @@
           "decisions": {
             "items": {
               "$ref": "#/$defs/DecisionRefDto"
+            },
+            "type": "array"
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/$defs/DependencyDto"
             },
             "type": "array"
           },
@@ -4018,11 +4334,21 @@
             },
             "type": "array"
           },
+          "operations": {
+            "additionalProperties": {
+              "$ref": "#/$defs/OperationContractDto"
+            },
+            "description": "One body per operation, keyed by the IDs in `anchors` and `code_bindings`.",
+            "type": "object"
+          },
           "owners": {
             "items": {
               "$ref": "#/$defs/OwnerRef"
             },
             "type": "array"
+          },
+          "ownership": {
+            "$ref": "#/$defs/OwnershipOutcome"
           },
           "tests": {
             "items": {
@@ -4033,6 +4359,12 @@
           "under_test": {
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "unverified_gaps": {
+            "items": {
+              "$ref": "#/$defs/UnverifiedGap"
             },
             "type": "array"
           },
@@ -4049,7 +4381,7 @@
             "type": "array"
           }
         },
-        "required": ["kind", "exists", "owners", "boundaries_enforced"],
+        "required": ["kind", "ownership", "exists", "owners", "boundaries_enforced"],
         "type": "object"
       },
       "EditContractItem": {
@@ -4115,10 +4447,52 @@
         "required": ["entity", "title", "effects"],
         "type": "object"
       },
+      "EntityId": {
+        "description": "Validated non-empty canonical entity slug (`Entity.id`).",
+        "type": "string"
+      },
+      "EntityKey": {
+        "additionalProperties": false,
+        "description": "Stable canonical identifier for an entity across renames and file moves.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "$ref": "#/$defs/EntityKind"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "EntityKind": {
+        "description": "The 13 canonical entity kinds in AEL.",
+        "enum": [
+          "requirement",
+          "constraint",
+          "invariant",
+          "measure",
+          "component",
+          "interface",
+          "state",
+          "operation",
+          "flow",
+          "config",
+          "decision",
+          "tradeoff",
+          "assumption"
+        ],
+        "type": "string"
+      },
       "FileKind": {
         "description": "Classification of a file or directory target in an [`EditContract`].",
         "enum": ["directory", "source", "test", "other"],
         "type": "string"
+      },
+      "FiniteF64": {
+        "description": "Finite 64-bit floating-point value (rejects `NaN` and `±inf`, enabling total `Eq`/`Ord`/`Hash`).",
+        "format": "double",
+        "type": "number"
       },
       "ForbidRuleDto": {
         "additionalProperties": false,
@@ -4143,6 +4517,29 @@
         "required": ["target", "declared_by", "reason", "per"],
         "type": "object"
       },
+      "HistoryAssumption": {
+        "additionalProperties": false,
+        "description": "A referenced assumption and the consequence of relying on it.",
+        "properties": {
+          "if_broken": {
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/AssumptionStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "title", "statement", "if_broken", "status"],
+        "type": "object"
+      },
       "ItemError": {
         "additionalProperties": false,
         "description": "Per-item error payload shared by batch contract and history reports.",
@@ -4162,15 +4559,36 @@
         "enum": ["outside_repo", "invalid_path", "unknown_target", "workspace_error"],
         "type": "string"
       },
-      "LockState": {
-        "description": "Signature lock status for an [`AnchoredSymbolDto`].",
-        "enum": ["unavailable", "match", "unlocked", "signature_changed"],
-        "type": "string"
+      "MeasureRef": {
+        "additionalProperties": false,
+        "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "enum": ["measure"],
+            "type": "string"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
       },
       "OperationContractDto": {
         "additionalProperties": false,
-        "description": "Operation contract details attached to an anchored symbol.",
+        "description": "Caller contract for one operation bound to a file.",
         "properties": {
+          "description": {
+            "type": ["string", "null"]
+          },
+          "direct_effects": {
+            "description": "Effects declared here. Restrictions inherited from callers apply to the file separately.",
+            "items": {
+              "$ref": "#/$defs/Effect"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
           "errors": {
             "additionalProperties": {
               "type": "string"
@@ -4193,11 +4611,32 @@
             },
             "type": "array"
           },
+          "preserves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rationale": {
+            "type": ["string", "null"]
+          },
+          "satisfies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "statement": {
             "type": "string"
           },
           "title": {
             "type": "string"
+          },
+          "when": {
+            "items": {
+              "$ref": "#/$defs/ConfigGate"
+            },
+            "type": "array"
           }
         },
         "required": ["title", "statement", "pre", "post", "errors"],
@@ -4231,20 +4670,112 @@
         "required": ["entity", "glob", "primary"],
         "type": "object"
       },
+      "OwnershipOutcome": {
+        "description": "Production ownership eligibility is independent of which globs match a path.",
+        "enum": [
+          "owned",
+          "unowned_will_fail",
+          "ignored",
+          "test",
+          "non_source",
+          "directory",
+          "source_unavailable"
+        ],
+        "type": "string"
+      },
+      "ParsedBound": {
+        "additionalProperties": false,
+        "description": "Quantitative threshold bound declared on a `Requirement`, `Constraint`, or `Invariant`.",
+        "properties": {
+          "limit": {
+            "$ref": "#/$defs/FiniteF64"
+          },
+          "measure": {
+            "$ref": "#/$defs/MeasureRef"
+          },
+          "op": {
+            "$ref": "#/$defs/BoundOp"
+          },
+          "owner": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
+          },
+          "workload": {
+            "type": "string"
+          }
+        },
+        "required": ["owner", "measure", "op", "limit"],
+        "type": "object"
+      },
+      "PartOrigin": {
+        "additionalProperties": false,
+        "description": "A part can be named in `Use.parts`, called by an operation, or both.",
+        "properties": {
+          "declared": {
+            "description": "Listed in Use.parts.",
+            "type": "boolean"
+          },
+          "declared_callers": {
+            "description": "Local operations declaring this part in Operation.calls, independent of source observations.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": ["declared"],
+        "type": "object"
+      },
+      "PinState": {
+        "description": "Signature pin status for an [`AnchoredSymbolDto`].",
+        "enum": ["unavailable", "match", "unpinned", "signature_changed"],
+        "type": "string"
+      },
       "ScopeLevel": {
         "description": "Specificity level at which a rule applies to a file.",
-        "enum": ["symbol", "component", "ancestor"],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": ["symbol", "component", "ancestor"],
+            "type": "string"
+          },
+          {
+            "const": "binding",
+            "description": "Local code identified by a whole-file or label binding.",
+            "type": "string"
+          }
+        ]
       },
       "ScopedRuleDto": {
         "additionalProperties": false,
-        "description": "Invariant or constraint scoped to a file's symbol, owning component, or ancestor component.",
+        "description": "Invariant or constraint scoped to bound code, the owning component, or an ancestor.",
         "properties": {
+          "assumes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bounds": {
+            "items": {
+              "$ref": "#/$defs/ParsedBound"
+            },
+            "type": "array"
+          },
           "category": {
             "type": "string"
           },
+          "description": {
+            "type": ["string", "null"]
+          },
           "entity": {
             "type": "string"
+          },
+          "rationale": {
+            "type": ["string", "null"]
           },
           "scope": {
             "$ref": "#/$defs/ScopeLevel"
@@ -4257,9 +4788,31 @@
           },
           "via": {
             "type": "string"
+          },
+          "when": {
+            "items": {
+              "$ref": "#/$defs/ConfigGate"
+            },
+            "type": "array"
           }
         },
         "required": ["entity", "title", "category", "statement", "scope", "via"],
+        "type": "object"
+      },
+      "UnverifiedGap": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["entity", "reason", "partial"],
         "type": "object"
       }
     },
@@ -4493,7 +5046,7 @@
       },
       "HistoryAssumption": {
         "additionalProperties": false,
-        "description": "Live `Assumption` linked to an entity or one of its governing `Decision`s.",
+        "description": "A referenced assumption and the consequence of relying on it.",
         "properties": {
           "if_broken": {
             "type": "string"
@@ -4554,7 +5107,7 @@
       },
       "HistoryChange": {
         "additionalProperties": false,
-        "description": "Active [`Change`] deprecating, waiving, or motivated by an entity.",
+        "description": "Active [`Change`](crate::workspace::Change) deprecating, waiving, or motivated by an entity.",
         "properties": {
           "base": {
             "type": "string"
@@ -4636,12 +5189,6 @@
           "active_changes": {
             "items": {
               "$ref": "#/$defs/HistoryChange"
-            },
-            "type": "array"
-          },
-          "aliases": {
-            "items": {
-              "$ref": "#/$defs/EntityId"
             },
             "type": "array"
           },
@@ -4801,6 +5348,10 @@
           },
           "owner": {
             "$ref": "#/$defs/EntityKey"
+          },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
           },
           "workload": {
             "type": "string"
@@ -5089,7 +5640,7 @@
       },
       "HistoryAssumption": {
         "additionalProperties": false,
-        "description": "Live `Assumption` linked to an entity or one of its governing `Decision`s.",
+        "description": "A referenced assumption and the consequence of relying on it.",
         "properties": {
           "if_broken": {
             "type": "string"
@@ -5112,7 +5663,7 @@
       },
       "HistoryChange": {
         "additionalProperties": false,
-        "description": "Active [`Change`] deprecating, waiving, or motivated by an entity.",
+        "description": "Active [`Change`](crate::workspace::Change) deprecating, waiving, or motivated by an entity.",
         "properties": {
           "base": {
             "type": "string"
@@ -5232,6 +5783,10 @@
           },
           "owner": {
             "$ref": "#/$defs/EntityKey"
+          },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
           },
           "workload": {
             "type": "string"
@@ -5398,12 +5953,6 @@
         },
         "type": "array"
       },
-      "aliases": {
-        "items": {
-          "$ref": "#/$defs/EntityId"
-        },
-        "type": "array"
-      },
       "assumptions": {
         "items": {
           "$ref": "#/$defs/HistoryAssumption"
@@ -5499,6 +6048,44 @@
   },
   "MapReport": {
     "$defs": {
+      "BoundOp": {
+        "description": "Comparison operator for a quantitative [`Bound`] matching `schema/ael/base.k`.",
+        "enum": ["<=", "<", ">=", ">", "=="],
+        "type": "string"
+      },
+      "ConfigGate": {
+        "additionalProperties": false,
+        "description": "Conditional activation gate referencing one `Config` knob and its active values.",
+        "properties": {
+          "any_of": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/$defs/ConfigRef"
+          }
+        },
+        "required": ["config", "any_of"],
+        "type": "object"
+      },
+      "ConfigRef": {
+        "additionalProperties": false,
+        "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "enum": ["config"],
+            "type": "string"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
       "CorpusStatus": {
         "description": "Whether all available spec directories compiled successfully.",
         "enum": ["complete", "partial"],
@@ -5509,9 +6096,51 @@
         "enum": ["blocking", "allocates", "io", "unsafe"],
         "type": "string"
       },
+      "EntityId": {
+        "description": "Validated non-empty canonical entity slug (`Entity.id`).",
+        "type": "string"
+      },
+      "EntityKey": {
+        "additionalProperties": false,
+        "description": "Stable canonical identifier for an entity across renames and file moves.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "$ref": "#/$defs/EntityKind"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "EntityKind": {
+        "description": "The 13 canonical entity kinds in AEL.",
+        "enum": [
+          "requirement",
+          "constraint",
+          "invariant",
+          "measure",
+          "component",
+          "interface",
+          "state",
+          "operation",
+          "flow",
+          "config",
+          "decision",
+          "tradeoff",
+          "assumption"
+        ],
+        "type": "string"
+      },
+      "FiniteF64": {
+        "description": "Finite 64-bit floating-point value (rejects `NaN` and `±inf`, enabling total `Eq`/`Ord`/`Hash`).",
+        "format": "double",
+        "type": "number"
+      },
       "MapComponent": {
         "additionalProperties": false,
-        "description": "One internal component: its place in the tree, its boundaries, and its statement.",
+        "description": "A component with local details: its place in the tree, its boundaries, and its statement.",
         "properties": {
           "forbids": {
             "description": "IDs of the components it declares forbidden.",
@@ -5560,8 +6189,76 @@
         "required": ["entity", "effects"],
         "type": "object"
       },
-      "MapLockStatus": {
-        "description": "Whether `.ael/ael.lock` could be read. The map does not compare it with the code.",
+      "MapFacets": {
+        "additionalProperties": false,
+        "description": "Counts cover all compiled entities, independent of the navigation limit.",
+        "properties": {
+          "architecture": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "behavior": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "decisions": {
+            "$ref": "#/$defs/MapIds"
+          },
+          "flows": {
+            "$ref": "#/$defs/MapIds"
+          },
+          "intent": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reasoning": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "requirements": {
+            "$ref": "#/$defs/MapIds"
+          }
+        },
+        "required": [
+          "intent",
+          "architecture",
+          "behavior",
+          "reasoning",
+          "requirements",
+          "decisions",
+          "flows"
+        ],
+        "type": "object"
+      },
+      "MapIds": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "omitted": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["ids", "omitted"],
+        "type": "object"
+      },
+      "MapPinStatus": {
+        "description": "Whether `.ael/ael.pins` could be read. The map does not compare it with the code.",
         "enum": ["present", "missing", "unreadable"],
         "type": "string"
       },
@@ -5569,8 +6266,24 @@
         "additionalProperties": false,
         "description": "A constraint or a system-wide invariant.",
         "properties": {
+          "assumes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bounds": {
+            "items": {
+              "$ref": "#/$defs/ParsedBound"
+            },
+            "type": "array"
+          },
           "category": {
             "type": "string"
+          },
+          "description": {
+            "description": "A description can qualify the statement with runtime exceptions.",
+            "type": ["string", "null"]
           },
           "entity": {
             "type": "string"
@@ -5585,18 +6298,66 @@
           "statement": {
             "description": "The statement on one line.",
             "type": "string"
+          },
+          "when": {
+            "items": {
+              "$ref": "#/$defs/ConfigGate"
+            },
+            "type": "array"
           }
         },
         "required": ["entity", "statement"],
+        "type": "object"
+      },
+      "MeasureRef": {
+        "additionalProperties": false,
+        "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "enum": ["measure"],
+            "type": "string"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "ParsedBound": {
+        "additionalProperties": false,
+        "description": "Quantitative threshold bound declared on a `Requirement`, `Constraint`, or `Invariant`.",
+        "properties": {
+          "limit": {
+            "$ref": "#/$defs/FiniteF64"
+          },
+          "measure": {
+            "$ref": "#/$defs/MeasureRef"
+          },
+          "op": {
+            "$ref": "#/$defs/BoundOp"
+          },
+          "owner": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
+          },
+          "workload": {
+            "type": "string"
+          }
+        },
+        "required": ["owner", "measure", "op", "limit"],
         "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,
-    "description": "The system map: components with what they own and forbid, then the rules across them.\n\nWraps [`ael_model::views::MapReport`] transparently on the wire while adding Askama Markdown\nrendering.",
+    "description": "The system map: components with what they own and forbid, then the rules across them.",
     "properties": {
       "components": {
-        "description": "Internal components, each subtree after its parent.",
+        "description": "Detailed components, each subtree after its parent.",
         "items": {
           "$ref": "#/$defs/MapComponent"
         },
@@ -5612,11 +6373,14 @@
         "$ref": "#/$defs/CorpusStatus"
       },
       "external_components": {
-        "description": "IDs of external components.",
+        "description": "External components without declared forbids.",
         "items": {
           "type": "string"
         },
         "type": "array"
+      },
+      "facets": {
+        "$ref": "#/$defs/MapFacets"
       },
       "forbidden_effects": {
         "items": {
@@ -5638,8 +6402,8 @@
         "minimum": 0,
         "type": "integer"
       },
-      "lock_status": {
-        "$ref": "#/$defs/MapLockStatus"
+      "pin_status": {
+        "$ref": "#/$defs/MapPinStatus"
       },
       "system": {
         "description": "The single root component's ID, or `Repository` when there are several.",
@@ -5650,685 +6414,25 @@
         "maximum": 18446744073709551615,
         "minimum": 0,
         "type": "integer"
+      },
+      "unverified_gaps": {
+        "format": "uint",
+        "maximum": 18446744073709551615,
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
       "system",
       "corpus_status",
       "total_entities",
-      "lock_status",
+      "facets",
+      "unverified_gaps",
+      "pin_status",
       "components",
       "local_invariants"
     ],
     "title": "MapReport",
-    "type": "object"
-  },
-  "ReconcileReport": {
-    "$defs": {
-      "ComponentCohesionRow": {
-        "additionalProperties": false,
-        "description": "Per-component cohesion, coupling, and instability metrics.",
-        "properties": {
-          "cohesion": {
-            "format": "double",
-            "type": ["number", "null"]
-          },
-          "component": {
-            "type": "string"
-          },
-          "external_edges": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "fan_in": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "fan_out": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "in_cycle": {
-            "type": "boolean"
-          },
-          "instability": {
-            "format": "double",
-            "type": "number"
-          },
-          "internal_edges": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "owned_files": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "component",
-          "owned_files",
-          "internal_edges",
-          "external_edges",
-          "fan_in",
-          "fan_out",
-          "instability",
-          "in_cycle"
-        ],
-        "type": "object"
-      },
-      "ComponentCycle": {
-        "additionalProperties": false,
-        "description": "Strongly connected component (import cycle) of 2+ declared components.",
-        "properties": {
-          "components": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "crossing_edges": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["components", "crossing_edges"],
-        "type": "object"
-      },
-      "CrossBoundaryCoChangeRow": {
-        "additionalProperties": false,
-        "description": "Production file pair co-changing across component boundaries.",
-        "properties": {
-          "component_a": {
-            "type": "string"
-          },
-          "component_b": {
-            "type": "string"
-          },
-          "file_a": {
-            "type": "string"
-          },
-          "file_b": {
-            "type": "string"
-          },
-          "has_import": {
-            "type": "boolean"
-          },
-          "jaccard": {
-            "format": "double",
-            "type": "number"
-          },
-          "shared_commits": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "file_a",
-          "component_a",
-          "file_b",
-          "component_b",
-          "shared_commits",
-          "jaccard",
-          "has_import"
-        ],
-        "type": "object"
-      },
-      "DeclaredEdgeRow": {
-        "additionalProperties": false,
-        "description": "Declared `uses` edge with zero direct observed imports.",
-        "properties": {
-          "from": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": ["string", "null"]
-          },
-          "to": {
-            "type": "string"
-          },
-          "transitive": {
-            "default": 0,
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["from", "to", "transitive"],
-        "type": "object"
-      },
-      "EdgePrecision": {
-        "description": "Granularity of an observed import edge between two components or groups.",
-        "enum": ["file-level", "file-level (direct-include on C)"],
-        "type": "string"
-      },
-      "FailingForbidRow": {
-        "additionalProperties": false,
-        "description": "Declared `forbids` edge currently violated by live imports (exact `ael check` semantics).",
-        "properties": {
-          "from": {
-            "type": "string"
-          },
-          "samples": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "to": {
-            "type": "string"
-          },
-          "violation_count": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["from", "to", "violation_count", "samples"],
-        "type": "object"
-      },
-      "GitHistoryStatus": {
-        "additionalProperties": false,
-        "description": "Availability and coverage metadata for Git behavioral analysis.",
-        "properties": {
-          "commits_scanned": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "disabled": {
-            "default": false,
-            "type": "boolean"
-          },
-          "git_available": {
-            "type": "boolean"
-          },
-          "shallow": {
-            "type": "boolean"
-          }
-        },
-        "required": ["git_available", "disabled", "shallow", "commits_scanned"],
-        "type": "object"
-      },
-      "MultiOwnedFile": {
-        "additionalProperties": false,
-        "description": "Production file matched by more than one component's `owns` globs.",
-        "properties": {
-          "components": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "file": {
-            "type": "string"
-          }
-        },
-        "required": ["file", "components"],
-        "type": "object"
-      },
-      "PagedSection_ComponentCohesionRow": {
-        "additionalProperties": false,
-        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/ComponentCohesionRow"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_command": {
-            "type": ["string", "null"]
-          },
-          "offset": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["total", "offset", "limit", "items"],
-        "type": "object"
-      },
-      "PagedSection_CrossBoundaryCoChangeRow": {
-        "additionalProperties": false,
-        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/CrossBoundaryCoChangeRow"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_command": {
-            "type": ["string", "null"]
-          },
-          "offset": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["total", "offset", "limit", "items"],
-        "type": "object"
-      },
-      "PagedSection_DeclaredEdgeRow": {
-        "additionalProperties": false,
-        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/DeclaredEdgeRow"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_command": {
-            "type": ["string", "null"]
-          },
-          "offset": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["total", "offset", "limit", "items"],
-        "type": "object"
-      },
-      "PagedSection_FailingForbidRow": {
-        "additionalProperties": false,
-        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/FailingForbidRow"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_command": {
-            "type": ["string", "null"]
-          },
-          "offset": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["total", "offset", "limit", "items"],
-        "type": "object"
-      },
-      "PagedSection_MultiOwnedFile": {
-        "additionalProperties": false,
-        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/MultiOwnedFile"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_command": {
-            "type": ["string", "null"]
-          },
-          "offset": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["total", "offset", "limit", "items"],
-        "type": "object"
-      },
-      "PagedSection_ReconcileEdgeRow": {
-        "additionalProperties": false,
-        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/ReconcileEdgeRow"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_command": {
-            "type": ["string", "null"]
-          },
-          "offset": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["total", "offset", "limit", "items"],
-        "type": "object"
-      },
-      "PagedSection_UnownedPrefixRow": {
-        "additionalProperties": false,
-        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/$defs/UnownedPrefixRow"
-            },
-            "type": "array"
-          },
-          "limit": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "next_command": {
-            "type": ["string", "null"]
-          },
-          "offset": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "total": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["total", "offset", "limit", "items"],
-        "type": "object"
-      },
-      "ProdTestCoChangeRow": {
-        "additionalProperties": false,
-        "description": "Production-to-test file pair frequently co-changing in Git history.",
-        "properties": {
-          "component": {
-            "type": "string"
-          },
-          "jaccard": {
-            "format": "double",
-            "type": "number"
-          },
-          "prod_file": {
-            "type": "string"
-          },
-          "shared_commits": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "test_file": {
-            "type": "string"
-          }
-        },
-        "required": ["component", "prod_file", "test_file", "shared_commits", "jaccard"],
-        "type": "object"
-      },
-      "ReconcileEdgeRow": {
-        "additionalProperties": false,
-        "description": "Observed component-to-component import edge (agreement, divergence, or neutral one-way edge).",
-        "properties": {
-          "from": {
-            "type": "string"
-          },
-          "importing_files": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "precision": {
-            "$ref": "#/$defs/EdgePrecision"
-          },
-          "samples": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "to": {
-            "type": "string"
-          },
-          "transitive": {
-            "default": 0,
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": ["from", "to", "importing_files", "transitive", "precision"],
-        "type": "object"
-      },
-      "UnownedPrefixRow": {
-        "additionalProperties": false,
-        "description": "Unowned production files rolled up by directory prefix.",
-        "properties": {
-          "file_count": {
-            "format": "uint",
-            "maximum": 18446744073709551615,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "prefix": {
-            "type": "string"
-          },
-          "samples": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": ["prefix", "file_count", "samples"],
-        "type": "object"
-      }
-    },
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "additionalProperties": false,
-    "description": "Full structured report for `ael reconcile`.",
-    "properties": {
-      "absences": {
-        "$ref": "#/$defs/PagedSection_DeclaredEdgeRow"
-      },
-      "agreements": {
-        "$ref": "#/$defs/PagedSection_ReconcileEdgeRow"
-      },
-      "cohesion": {
-        "$ref": "#/$defs/PagedSection_ComponentCohesionRow"
-      },
-      "component_count": {
-        "format": "uint",
-        "maximum": 18446744073709551615,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "cross_boundary_cochange": {
-        "$ref": "#/$defs/PagedSection_CrossBoundaryCoChangeRow"
-      },
-      "cycles": {
-        "items": {
-          "$ref": "#/$defs/ComponentCycle"
-        },
-        "type": "array"
-      },
-      "divergences": {
-        "$ref": "#/$defs/PagedSection_ReconcileEdgeRow"
-      },
-      "empty_spec": {
-        "type": "boolean"
-      },
-      "failing_forbids": {
-        "$ref": "#/$defs/PagedSection_FailingForbidRow"
-      },
-      "focus_components": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "git": {
-        "$ref": "#/$defs/GitHistoryStatus"
-      },
-      "has_c_files": {
-        "type": "boolean"
-      },
-      "ignored_files": {
-        "format": "uint",
-        "maximum": 18446744073709551615,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "multi_owned": {
-        "$ref": "#/$defs/PagedSection_MultiOwnedFile"
-      },
-      "multi_owned_files": {
-        "format": "uint",
-        "maximum": 18446744073709551615,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "one_way_edges": {
-        "$ref": "#/$defs/PagedSection_ReconcileEdgeRow"
-      },
-      "owned_files": {
-        "format": "uint",
-        "maximum": 18446744073709551615,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "prod_test_cochange": {
-        "items": {
-          "$ref": "#/$defs/ProdTestCoChangeRow"
-        },
-        "type": "array"
-      },
-      "selected_section": {
-        "type": ["string", "null"]
-      },
-      "unowned_files": {
-        "format": "uint",
-        "maximum": 18446744073709551615,
-        "minimum": 0,
-        "type": "integer"
-      },
-      "unowned_prefixes": {
-        "$ref": "#/$defs/PagedSection_UnownedPrefixRow"
-      }
-    },
-    "required": [
-      "empty_spec",
-      "has_c_files",
-      "component_count",
-      "owned_files",
-      "unowned_files",
-      "multi_owned_files",
-      "ignored_files",
-      "git",
-      "unowned_prefixes",
-      "multi_owned",
-      "agreements",
-      "divergences",
-      "absences",
-      "failing_forbids",
-      "one_way_edges",
-      "cross_boundary_cochange",
-      "prod_test_cochange",
-      "cohesion",
-      "cycles"
-    ],
-    "title": "ReconcileReport",
     "type": "object"
   },
   "RenderedContext": {
@@ -6959,12 +7063,6 @@
         "additionalProperties": false,
         "description": "Materialized AEL entity preserving both strongly typed core fields and repo-local\n`.ael/ext/*.k` extension fields.\n\n`key.kind` is guaranteed to equal `body.kind()`.",
         "properties": {
-          "aliases": {
-            "items": {
-              "$ref": "#/$defs/EntityId"
-            },
-            "type": "array"
-          },
           "body": {
             "$ref": "#/$defs/EntityBody"
           },
@@ -7300,6 +7398,17 @@
         ],
         "description": "Governing rule entity referenced by [`ComponentForbid::per`]\n(`ConstraintRef | InvariantRef | DecisionRef`, matching `schema/ael/arch.k`)."
       },
+      "Gap": {
+        "additionalProperties": false,
+        "description": "A declared limit of the evidence for an obligation.",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
       "InterfaceRef": {
         "additionalProperties": false,
         "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
@@ -7466,6 +7575,12 @@
             },
             "type": "array"
           },
+          "unverified": {
+            "items": {
+              "$ref": "#/$defs/Gap"
+            },
+            "type": "array"
+          },
           "verified_by": {
             "items": {
               "$ref": "#/$defs/SourceAnchor"
@@ -7480,17 +7595,17 @@
         "description": "Deterministic merged security binding attached to an entity in [`crate::Graph`].",
         "properties": {
           "confidentiality": {
-            "description": "Data confidentiality classification for interfaces and state matching `schema/packs/security/bind.k`.",
+            "description": "Data confidentiality classification for interfaces and state matching `schema/packs/security/label.k`.",
             "enum": ["public", "internal", "secret"],
             "type": "string"
           },
           "integrity": {
-            "description": "Data integrity classification for interfaces and state matching `schema/packs/security/bind.k`.",
+            "description": "Data integrity classification for interfaces and state matching `schema/packs/security/label.k`.",
             "enum": ["trusted", "validated", "untrusted"],
             "type": "string"
           },
           "privilege": {
-            "description": "Component execution privilege level matching `schema/packs/security/bind.k`.",
+            "description": "Component execution privilege level matching `schema/packs/security/label.k`.",
             "enum": ["privileged", "internal", "untrusted"],
             "type": "string"
           },
@@ -7720,6 +7835,10 @@
           "owner": {
             "$ref": "#/$defs/EntityKey"
           },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
+          },
           "workload": {
             "type": "string"
           }
@@ -7826,8 +7945,8 @@
           "file": {
             "type": "string"
           },
-          "locked": {
-            "description": "What `.ael/ael.lock` records for a [`ResolvedAnchor`]: a signature, a verifier, or a label.",
+          "pinned": {
+            "description": "What `.ael/ael.pins` records for a [`ResolvedAnchor`]: a signature, a verifier, or a label.",
             "enum": ["signature", "verifier", "label"],
             "type": "string"
           },
@@ -8280,9 +8399,31 @@
           {
             "additionalProperties": false,
             "properties": {
+              "entity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EntityKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "kind": {
                 "const": "drift",
                 "type": "string"
+              },
+              "loc": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SourceLoc"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "message": {
                 "type": "string"
@@ -8292,9 +8433,20 @@
               },
               "severity": {
                 "$ref": "#/$defs/Severity"
+              },
+              "verifier_kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/VerifierKind"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               }
             },
-            "required": ["kind", "severity", "rule", "message"],
+            "required": ["kind", "entity", "loc", "verifier_kind", "severity", "rule", "message"],
             "type": "object"
           }
         ]
@@ -8380,7 +8532,7 @@
       },
       "Diagnostic": {
         "additionalProperties": false,
-        "description": "Validation, grounding, lock, or lint diagnostic.",
+        "description": "Validation, grounding, pin, or lint diagnostic.",
         "properties": {
           "entity": {
             "anyOf": [
@@ -8417,7 +8569,7 @@
       },
       "DiffReport": {
         "additionalProperties": false,
-        "description": "Complete semantic diff, impact, locked-change, and code-drift report between two revisions.",
+        "description": "Complete semantic diff, impact, pinned-change, and code-drift report between two revisions.",
         "properties": {
           "active_changes": {
             "items": {
@@ -8452,6 +8604,13 @@
             },
             "type": "array"
           },
+          "gap_changes": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/GapChange"
+            },
+            "type": "array"
+          },
           "head": {
             "$ref": "#/$defs/DiffTarget"
           },
@@ -8467,9 +8626,16 @@
             },
             "type": "array"
           },
-          "locked_changes": {
+          "pinned_changes": {
             "items": {
-              "$ref": "#/$defs/LockedChange"
+              "$ref": "#/$defs/PinnedChange"
+            },
+            "type": "array"
+          },
+          "review_entities": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/ReviewEntity"
             },
             "type": "array"
           },
@@ -8484,9 +8650,19 @@
               "$ref": "#/$defs/WaivedDiagnostic"
             },
             "type": "array"
+          },
+          "waiver_changes": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/WaiverChange"
+            },
+            "type": "array"
           }
         },
         "required": [
+          "review_entities",
+          "gap_changes",
+          "waiver_changes",
           "base",
           "head",
           "changes",
@@ -8684,13 +8860,37 @@
         "required": ["field", "before", "after"],
         "type": "object"
       },
+      "GapChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "key": {
+            "$ref": "#/$defs/EntityKey"
+          }
+        },
+        "required": ["key", "before", "after"],
+        "type": "object"
+      },
       "GitRev": {
         "description": "Validated non-empty Git revision identifier (never starts with `-`).",
         "type": "string"
       },
-      "LockedChange": {
+      "PinnedChange": {
         "additionalProperties": false,
-        "description": "Advisory change to a locked signature, verifier or label surfaced in `ael diff`\n(`review required`, non-blocking).",
+        "description": "Advisory change to a pinned signature, verifier or label surfaced in `ael diff`\n(`review required`, non-blocking).",
         "properties": {
           "detail": {
             "type": "string"
@@ -8702,10 +8902,10 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/$defs/LockedChangeKind"
+            "$ref": "#/$defs/PinnedChangeKind"
           },
           "status": {
-            "$ref": "#/$defs/LockedChangeStatus"
+            "$ref": "#/$defs/PinnedChangeStatus"
           },
           "target": {
             "type": "string"
@@ -8714,38 +8914,64 @@
         "required": ["kind", "status", "entity", "target", "detail"],
         "type": "object"
       },
-      "LockedChangeKind": {
-        "description": "Kind of locked item (signature, verifier or label) tracked across revisions.",
+      "PinnedChangeKind": {
+        "description": "Kind of pinned item (signature, verifier or label) tracked across revisions.",
         "enum": ["signature", "verifier_symbol", "verifier_file", "label"],
         "type": "string"
       },
-      "LockedChangeStatus": {
-        "description": "Classification of an advisory locked change (`review required`).",
+      "PinnedChangeStatus": {
+        "description": "Classification of an advisory pinned change (`review required`).",
         "oneOf": [
           {
-            "const": "relocked",
-            "description": "The item changed and was re-locked in `.ael/ael.lock` to match the live head source.",
+            "const": "repinned",
+            "description": "The item changed and was repinned in `.ael/ael.pins` to match the live head source.",
             "type": "string"
           },
           {
             "const": "removed_or_repointed",
-            "description": "A base-locked verifier or label binding was removed or repointed in `.ael/`.",
+            "description": "A base-pinned verifier or label binding was removed or repointed in `.ael/`.",
             "type": "string"
           }
         ]
       },
+      "ReviewEntity": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "loc": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SourceLoc"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "title", "statement", "loc"],
+        "type": "object"
+      },
       "Rule": {
-        "description": "Typed identifier for every AEL model, architecture, security, bind, drift, and lint rule.",
+        "description": "Typed identifier for every AEL diagnostic rule.",
         "enum": [
-          "model/import-isolation",
-          "model/unresolved-ref",
-          "model/duplicate-id",
-          "model/invalid-bind",
-          "model/invalid-waiver",
-          "model/config-gate",
-          "model/schema",
-          "model/invalid-dependency",
-          "model/readonly-spec",
+          "spec/import-isolation",
+          "spec/unresolved-ref",
+          "spec/duplicate-id",
+          "spec/invalid-bind",
+          "spec/invalid-waiver",
+          "spec/config-gate",
+          "spec/schema",
+          "spec/invalid-dependency",
+          "spec/readonly",
           "arch/visibility",
           "arch/forbidden-dep",
           "arch/undeclared-call",
@@ -8760,13 +8986,13 @@
           "drift/signature-changed",
           "drift/label-modified",
           "drift/verifier-modified",
-          "drift/needs-lock",
-          "drift/invariant-changed",
+          "pin/invalid",
+          "pin/needs-update",
+          "verify/rerun-required",
           "lint/orphan-requirement",
           "lint/unverified-invariant",
           "lint/unverified-measure",
-          "lint/challenged-assumption",
-          "lint/external-aliases-without-packages"
+          "lint/challenged-assumption"
         ],
         "type": "string"
       },
@@ -8815,6 +9041,11 @@
         "required": ["change_id", "rule", "scope", "reason"],
         "type": "object"
       },
+      "VerifierKind": {
+        "description": "Typed verifier kind matching `schema/ael/impl/bind.k`.",
+        "enum": ["symbol", "label", "file"],
+        "type": "string"
+      },
       "WaivedDiagnostic": {
         "additionalProperties": false,
         "description": "A diagnostic exempted by an active [`Change`] waiver.",
@@ -8854,9 +9085,65 @@
         "required": ["rule", "scope", "reason"],
         "type": "object"
       },
+      "WaiverChange": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WaiverTerms"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WaiverTerms"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change_id": {
+            "type": "string"
+          },
+          "change_title": {
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/$defs/WaiverRule"
+          }
+        },
+        "required": ["change_id", "change_title", "rule", "before", "after", "applied"],
+        "type": "object"
+      },
       "WaiverRule": {
-        "description": "Target of a scoped rule waiver: must be a single explicit waivable [`Rule`] slug.\n\nUnrecognized strings (including category names like `\"drift\"` or wildcards like `\"*\"`) are\npreserved as [`WaiverRule::Unknown`] so validation emits a structured `model/invalid-waiver`\ndiagnostic instead of aborting deserialization.",
+        "description": "Target of a scoped rule waiver: must be a single explicit waivable [`Rule`] slug.\n\nUnrecognized strings (including category names like `\"drift\"` or wildcards like `\"*\"`) are\npreserved as [`WaiverRule::Unknown`] so validation emits a structured `spec/invalid-waiver`\ndiagnostic instead of aborting deserialization.",
         "type": "string"
+      },
+      "WaiverTerms": {
+        "additionalProperties": false,
+        "properties": {
+          "justification": {
+            "type": "string"
+          },
+          "scope": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": ["scope", "justification"],
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -10162,12 +10449,6 @@
         "additionalProperties": false,
         "description": "Materialized AEL entity preserving both strongly typed core fields and repo-local\n`.ael/ext/*.k` extension fields.\n\n`key.kind` is guaranteed to equal `body.kind()`.",
         "properties": {
-          "aliases": {
-            "items": {
-              "$ref": "#/$defs/EntityId"
-            },
-            "type": "array"
-          },
           "body": {
             "$ref": "#/$defs/EntityBody"
           },
@@ -10486,6 +10767,17 @@
         ],
         "description": "Governing rule entity referenced by [`ComponentForbid::per`]\n(`ConstraintRef | InvariantRef | DecisionRef`, matching `schema/ael/arch.k`)."
       },
+      "Gap": {
+        "additionalProperties": false,
+        "description": "A declared limit of the evidence for an obligation.",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["reason"],
+        "type": "object"
+      },
       "InterfaceRef": {
         "additionalProperties": false,
         "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
@@ -10762,6 +11054,10 @@
           "owner": {
             "$ref": "#/$defs/EntityKey"
           },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
+          },
           "workload": {
             "type": "string"
           }
@@ -10893,6 +11189,12 @@
                 },
                 "type": "array"
               },
+              "unverified": {
+                "items": {
+                  "$ref": "#/$defs/Gap"
+                },
+                "type": "array"
+              },
               "verified_by": {
                 "items": {
                   "$ref": "#/$defs/SourceAnchor"
@@ -10919,17 +11221,17 @@
             "description": "Deterministic merged security binding attached to an entity in [`crate::Graph`].",
             "properties": {
               "confidentiality": {
-                "description": "Data confidentiality classification for interfaces and state matching `schema/packs/security/bind.k`.",
+                "description": "Data confidentiality classification for interfaces and state matching `schema/packs/security/label.k`.",
                 "enum": ["public", "internal", "secret"],
                 "type": "string"
               },
               "integrity": {
-                "description": "Data integrity classification for interfaces and state matching `schema/packs/security/bind.k`.",
+                "description": "Data integrity classification for interfaces and state matching `schema/packs/security/label.k`.",
                 "enum": ["trusted", "validated", "untrusted"],
                 "type": "string"
               },
               "privilege": {
-                "description": "Component execution privilege level matching `schema/packs/security/bind.k`.",
+                "description": "Component execution privilege level matching `schema/packs/security/label.k`.",
                 "enum": ["privileged", "internal", "untrusted"],
                 "type": "string"
               },
@@ -11393,6 +11695,1217 @@
     },
     "required": ["file", "start", "end", "total", "lines"],
     "title": "SourceSlice",
+    "type": "object"
+  },
+  "VetReport": {
+    "$defs": {
+      "BoundOp": {
+        "description": "Comparison operator for a quantitative [`Bound`] matching `schema/ael/base.k`.",
+        "enum": ["<=", "<", ">=", ">", "=="],
+        "type": "string"
+      },
+      "ComponentCohesionRow": {
+        "additionalProperties": false,
+        "description": "Per-component cohesion, coupling, and instability metrics.",
+        "properties": {
+          "cohesion": {
+            "format": "double",
+            "type": ["number", "null"]
+          },
+          "component": {
+            "type": "string"
+          },
+          "external_edges": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fan_in": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fan_out": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "in_cycle": {
+            "type": "boolean"
+          },
+          "instability": {
+            "format": "double",
+            "type": "number"
+          },
+          "internal_edges": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "owned_files": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "component",
+          "owned_files",
+          "internal_edges",
+          "external_edges",
+          "fan_in",
+          "fan_out",
+          "instability",
+          "in_cycle"
+        ],
+        "type": "object"
+      },
+      "ComponentCycle": {
+        "additionalProperties": false,
+        "description": "Strongly connected component (import cycle) of 2+ declared components.",
+        "properties": {
+          "components": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "crossing_edges": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["components", "crossing_edges"],
+        "type": "object"
+      },
+      "ConfigGateSpec": {
+        "additionalProperties": false,
+        "description": "Resolved `when` configuration gate attached to an entity or transitive operation footprint.",
+        "properties": {
+          "any_of": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "config": {
+            "$ref": "#/$defs/ConfigRef"
+          },
+          "default_value": {
+            "type": "string"
+          },
+          "set_at": {
+            "description": "Lifecycle timing for a `Config` entity matching `schema/ael/behavior.k`.",
+            "enum": ["compile", "boot", "dynamic"],
+            "type": "string"
+          }
+        },
+        "required": ["config", "any_of"],
+        "type": "object"
+      },
+      "ConfigRef": {
+        "additionalProperties": false,
+        "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "enum": ["config"],
+            "type": "string"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "CrossBoundaryCoChangeRow": {
+        "additionalProperties": false,
+        "description": "Production file pair co-changing across component boundaries.",
+        "properties": {
+          "component_a": {
+            "type": "string"
+          },
+          "component_b": {
+            "type": "string"
+          },
+          "file_a": {
+            "type": "string"
+          },
+          "file_b": {
+            "type": "string"
+          },
+          "has_import": {
+            "type": "boolean"
+          },
+          "jaccard": {
+            "format": "double",
+            "type": "number"
+          },
+          "shared_commits": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_a",
+          "component_a",
+          "file_b",
+          "component_b",
+          "shared_commits",
+          "jaccard",
+          "has_import"
+        ],
+        "type": "object"
+      },
+      "DeclaredEdgeRow": {
+        "additionalProperties": false,
+        "description": "Declared `uses` edge with zero direct observed imports.",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": ["string", "null"]
+          },
+          "to": {
+            "type": "string"
+          },
+          "transitive": {
+            "default": 0,
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["from", "to", "transitive"],
+        "type": "object"
+      },
+      "DepthAdvisory": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "kind": {
+                "const": "no_transitions",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "entity"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "kind": {
+                "const": "isolated_phase",
+                "type": "string"
+              },
+              "phase": {
+                "type": "string"
+              }
+            },
+            "required": ["kind", "entity", "phase"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "glob": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "catchall_component",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "entity", "glob"],
+            "type": "object"
+          }
+        ]
+      },
+      "EdgePrecision": {
+        "description": "Granularity of an observed import edge between two components or groups.",
+        "enum": ["file-level", "file-level (direct-include on C)"],
+        "type": "string"
+      },
+      "EntityId": {
+        "description": "Validated non-empty canonical entity slug (`Entity.id`).",
+        "type": "string"
+      },
+      "EntityKey": {
+        "additionalProperties": false,
+        "description": "Stable canonical identifier for an entity across renames and file moves.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "$ref": "#/$defs/EntityKind"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "EntityKind": {
+        "description": "The 13 canonical entity kinds in AEL.",
+        "enum": [
+          "requirement",
+          "constraint",
+          "invariant",
+          "measure",
+          "component",
+          "interface",
+          "state",
+          "operation",
+          "flow",
+          "config",
+          "decision",
+          "tradeoff",
+          "assumption"
+        ],
+        "type": "string"
+      },
+      "FailingForbidRow": {
+        "additionalProperties": false,
+        "description": "Declared `forbids` edge currently violated by live imports (exact `ael check` semantics).",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          },
+          "violation_count": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["from", "to", "violation_count", "samples"],
+        "type": "object"
+      },
+      "FileClaim": {
+        "additionalProperties": false,
+        "description": "The guarantee an author associates with a file. Resolution cannot establish entailment.",
+        "properties": {
+          "assumes": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array"
+          },
+          "bounds": {
+            "items": {
+              "$ref": "#/$defs/ParsedBound"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "entity": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "post": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pre": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "purposes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "when": {
+            "items": {
+              "$ref": "#/$defs/ConfigGateSpec"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entity",
+          "statement",
+          "description",
+          "scope",
+          "when",
+          "assumes",
+          "bounds",
+          "pre",
+          "post",
+          "errors",
+          "purposes"
+        ],
+        "type": "object"
+      },
+      "FileEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/$defs/FileClaim"
+            },
+            "type": "array"
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": ["file", "claims"],
+        "type": "object"
+      },
+      "FiniteF64": {
+        "description": "Finite 64-bit floating-point value (rejects `NaN` and `±inf`, enabling total `Eq`/`Ord`/`Hash`).",
+        "format": "double",
+        "type": "number"
+      },
+      "GitHistoryStatus": {
+        "additionalProperties": false,
+        "description": "Availability and coverage metadata for Git behavioral analysis.",
+        "properties": {
+          "commits_scanned": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "disabled": {
+            "default": false,
+            "type": "boolean"
+          },
+          "git_available": {
+            "type": "boolean"
+          },
+          "shallow": {
+            "type": "boolean"
+          }
+        },
+        "required": ["git_available", "disabled", "shallow", "commits_scanned"],
+        "type": "object"
+      },
+      "MeasureRef": {
+        "additionalProperties": false,
+        "description": "Kind-constrained reference to an entity whose [`EntityKind`] is enforced at compile time and\nvalidated on deserialization.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "enum": ["measure"],
+            "type": "string"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "MultiOwnedFile": {
+        "additionalProperties": false,
+        "description": "Production file matched by more than one component's `owns` globs.",
+        "properties": {
+          "components": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "file": {
+            "type": "string"
+          }
+        },
+        "required": ["file", "components"],
+        "type": "object"
+      },
+      "PagedSection_ComponentCohesionRow": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/ComponentCohesionRow"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_CrossBoundaryCoChangeRow": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/CrossBoundaryCoChangeRow"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_DeclaredEdgeRow": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/DeclaredEdgeRow"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_FailingForbidRow": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/FailingForbidRow"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_FileEvidence": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/FileEvidence"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_MultiOwnedFile": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/MultiOwnedFile"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_Question": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/Question"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_UnownedPrefixRow": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/UnownedPrefixRow"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_UnverifiedGap": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/UnverifiedGap"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "PagedSection_VetEdgeRow": {
+        "additionalProperties": false,
+        "description": "Paginated slice of a ranked section, preserving total row count and continuation metadata.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/VetEdgeRow"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_command": {
+            "type": ["string", "null"]
+          },
+          "offset": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["total", "offset", "limit", "items"],
+        "type": "object"
+      },
+      "ParsedBound": {
+        "additionalProperties": false,
+        "description": "Quantitative threshold bound declared on a `Requirement`, `Constraint`, or `Invariant`.",
+        "properties": {
+          "limit": {
+            "$ref": "#/$defs/FiniteF64"
+          },
+          "measure": {
+            "$ref": "#/$defs/MeasureRef"
+          },
+          "op": {
+            "$ref": "#/$defs/BoundOp"
+          },
+          "owner": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "unit": {
+            "description": "Unit of the referenced measure, when it resolves in this graph.",
+            "type": ["string", "null"]
+          },
+          "workload": {
+            "type": "string"
+          }
+        },
+        "required": ["owner", "measure", "op", "limit"],
+        "type": "object"
+      },
+      "ProdTestCoChangeRow": {
+        "additionalProperties": false,
+        "description": "Production-to-test file pair frequently co-changing in Git history.",
+        "properties": {
+          "component": {
+            "type": "string"
+          },
+          "jaccard": {
+            "format": "double",
+            "type": "number"
+          },
+          "prod_file": {
+            "type": "string"
+          },
+          "shared_commits": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "test_file": {
+            "type": "string"
+          }
+        },
+        "required": ["component", "prod_file", "test_file", "shared_commits", "jaccard"],
+        "type": "object"
+      },
+      "Question": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "rule": {
+                "const": "vet/no-transitions",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "entity"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "phase": {
+                "type": "string"
+              },
+              "rule": {
+                "const": "vet/isolated-phase",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "entity", "phase"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "rule": {
+                "const": "vet/unconnected-state",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "entity"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "rule": {
+                "const": "vet/invariant-without-evidence",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "entity"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "rule": {
+                "const": "vet/unresolved-verifier",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "entity"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "rule": {
+                "const": "vet/unconditioned-config-ref",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "entity"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "file": {
+                "type": "string"
+              },
+              "rule": {
+                "const": "vet/missing-file-purpose",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "entity", "file"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "obligations": {
+                "format": "uint",
+                "maximum": 18446744073709551615,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "rule": {
+                "const": "vet/sole-file-evidence",
+                "type": "string"
+              }
+            },
+            "required": ["rule", "file", "obligations"],
+            "type": "object"
+          }
+        ]
+      },
+      "UnownedPrefixRow": {
+        "additionalProperties": false,
+        "description": "Unowned production files rolled up by directory prefix.",
+        "properties": {
+          "file_count": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["prefix", "file_count", "samples"],
+        "type": "object"
+      },
+      "UnverifiedGap": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "type": "string"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["entity", "reason", "partial"],
+        "type": "object"
+      },
+      "VetEdgeRow": {
+        "additionalProperties": false,
+        "description": "Observed component-to-component import edge (agreement, divergence, or neutral one-way edge).",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "importing_files": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "precision": {
+            "$ref": "#/$defs/EdgePrecision"
+          },
+          "samples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          },
+          "transitive": {
+            "default": 0,
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["from", "to", "importing_files", "transitive", "precision"],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "description": "Full structured report for `ael vet`.",
+    "properties": {
+      "absences": {
+        "$ref": "#/$defs/PagedSection_DeclaredEdgeRow"
+      },
+      "advisories": {
+        "items": {
+          "$ref": "#/$defs/DepthAdvisory"
+        },
+        "type": "array"
+      },
+      "agreements": {
+        "$ref": "#/$defs/PagedSection_VetEdgeRow"
+      },
+      "cohesion": {
+        "$ref": "#/$defs/PagedSection_ComponentCohesionRow"
+      },
+      "component_count": {
+        "format": "uint",
+        "maximum": 18446744073709551615,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "cross_boundary_cochange": {
+        "$ref": "#/$defs/PagedSection_CrossBoundaryCoChangeRow"
+      },
+      "cycles": {
+        "items": {
+          "$ref": "#/$defs/ComponentCycle"
+        },
+        "type": "array"
+      },
+      "divergences": {
+        "$ref": "#/$defs/PagedSection_VetEdgeRow"
+      },
+      "empty_spec": {
+        "type": "boolean"
+      },
+      "evidence": {
+        "$ref": "#/$defs/PagedSection_FileEvidence"
+      },
+      "failing_forbids": {
+        "$ref": "#/$defs/PagedSection_FailingForbidRow"
+      },
+      "focus_components": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "gaps": {
+        "$ref": "#/$defs/PagedSection_UnverifiedGap"
+      },
+      "git": {
+        "$ref": "#/$defs/GitHistoryStatus"
+      },
+      "has_c_files": {
+        "type": "boolean"
+      },
+      "ignored_files": {
+        "format": "uint",
+        "maximum": 18446744073709551615,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "multi_owned": {
+        "$ref": "#/$defs/PagedSection_MultiOwnedFile"
+      },
+      "multi_owned_files": {
+        "format": "uint",
+        "maximum": 18446744073709551615,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "one_way_edges": {
+        "$ref": "#/$defs/PagedSection_VetEdgeRow"
+      },
+      "owned_files": {
+        "format": "uint",
+        "maximum": 18446744073709551615,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "prod_test_cochange": {
+        "items": {
+          "$ref": "#/$defs/ProdTestCoChangeRow"
+        },
+        "type": "array"
+      },
+      "questions": {
+        "$ref": "#/$defs/PagedSection_Question"
+      },
+      "selected_section": {
+        "type": ["string", "null"]
+      },
+      "unowned_files": {
+        "format": "uint",
+        "maximum": 18446744073709551615,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "unowned_prefixes": {
+        "$ref": "#/$defs/PagedSection_UnownedPrefixRow"
+      }
+    },
+    "required": [
+      "empty_spec",
+      "gaps",
+      "questions",
+      "evidence",
+      "advisories",
+      "has_c_files",
+      "component_count",
+      "owned_files",
+      "unowned_files",
+      "multi_owned_files",
+      "ignored_files",
+      "git",
+      "unowned_prefixes",
+      "multi_owned",
+      "agreements",
+      "divergences",
+      "absences",
+      "failing_forbids",
+      "one_way_edges",
+      "cross_boundary_cochange",
+      "prod_test_cochange",
+      "cohesion",
+      "cycles"
+    ],
+    "title": "VetReport",
     "type": "object"
   },
   "WorkspacesReport": {

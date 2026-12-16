@@ -109,7 +109,7 @@ test('an imported plan has no evidence and a failed structural check survives th
   await page.getByRole('button', { name: 'Close report' }).click();
   const { raw } = run();
   raw.diagnostics.push({
-    rule: 'model/schema',
+    rule: 'spec/schema',
     severity: 'error',
     entity: null,
     loc: null,

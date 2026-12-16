@@ -1,5 +1,5 @@
 use super::*;
-use ael_engine::session::DepthAdvisory;
+use ael_engine::vet::DepthAdvisory;
 use ael_model::Rule;
 use rstest::rstest;
 
@@ -57,7 +57,7 @@ fn doc_report_empty_index_is_compact_and_complete() {
         "`ael.change`",
         "`packs.security`",
         "`rules`",
-        "`model`",
+        "`spec`",
         "`arch`",
         "`security`",
         "`bind`",
@@ -76,8 +76,8 @@ fn doc_report_empty_index_is_compact_and_complete() {
 #[test]
 fn doc_report_rejects_command_names() {
     for topic in [
-        "map", "contract", "inspect", "history", "scan", "check", "diff", "lock", "init", "hook",
-        "mcp", "serve",
+        "map", "contract", "inspect", "history", "scan", "check", "diff", "init", "hook", "mcp",
+        "serve",
     ] {
         let err =
             doc_report(&[topic.to_owned()], false).expect_err("command names are not doc topics");
@@ -119,6 +119,15 @@ fn doc_report_schema_compact_vs_full() {
         compact_md.len(),
         full_md.len()
     );
+    for (method, kind) in [
+        ("operation", "Operation"),
+        ("state", "State"),
+        ("config", "Config"),
+    ] {
+        assert!(compact_md.contains(&format!(
+            "ref.component(slug).{method}(slug) -> ael.{kind}Ref"
+        )));
+    }
     assert!(compact_md.contains("Component"));
     assert!(!compact_md.contains("| Field | Type | Required |"));
     assert!(full_md.contains("| Field | Type | Required |"));
@@ -129,7 +138,7 @@ fn doc_report_rules_compact_vs_full() {
     let compact_md = doc_markdown("rules", false);
     let full_md = doc_markdown("rules", true);
     assert!(compact_md.contains("| Rule | Category | Severity | Waivable | Statement |"));
-    assert!(compact_md.contains("`drift/invariant-changed`"));
+    assert!(compact_md.contains("`verify/rerun-required`"));
     assert!(!compact_md.contains("- **Escalate:**"));
     assert!(full_md.contains("- **Escalate:**"));
     assert!(compact_md.len() < full_md.len());
@@ -142,6 +151,7 @@ fn doc_report_kcl_mod_and_variadic_topics() {
     assert_eq!(kcl_mod.sections[0].kind, "guide");
     assert_eq!(kcl_mod.sections[0].topic, "kcl.mod");
     assert!(kcl_mod.render_markdown().contains("[ael]"));
+    assert!(kcl_mod.render_markdown().contains("even on Windows"));
 
     let topics = ["Component", "impl.Bind", "kcl.mod"].map(str::to_owned);
     let multi = doc_report(&topics, false).expect("variadic topics");
@@ -164,17 +174,18 @@ fn doc_report_kcl_mod_and_variadic_topics() {
 
 #[test]
 fn doc_report_resolves_rule_slug_category_and_rejects_unknown() {
-    let drift_rule =
-        doc_report(&["drift/invariant-changed".to_owned()], false).expect("drift rule");
-    assert_eq!(drift_rule.sections.len(), 1);
-    assert_eq!(drift_rule.sections[0].kind, "rules");
-    assert_eq!(drift_rule.sections[0].topic, "drift/invariant-changed");
+    let verify_rule =
+        doc_report(&["verify/rerun-required".to_owned()], false).expect("verification reminder");
+    assert_eq!(verify_rule.sections.len(), 1);
+    assert_eq!(verify_rule.sections[0].kind, "rules");
+    assert_eq!(verify_rule.sections[0].topic, "verify/rerun-required");
     assert!(
-        drift_rule
+        verify_rule
             .render_markdown()
-            .contains("drift/invariant-changed")
+            .contains("verify/rerun-required")
     );
 
+    assert!(doc_markdown("pin", false).contains("pin/needs-update"));
     let bind_cat = doc_report(&["bind".to_owned()], false).expect("bind rule category");
     assert_eq!(bind_cat.sections[0].kind, "rules");
     assert!(bind_cat.render_markdown().contains("bind/unowned-file"));
@@ -201,11 +212,23 @@ fn rule_statements_reach_markdown_and_json() {
     let single = doc_report(&["arch/visibility".to_owned()], false).expect("one rule");
     let compact_md = compact.render_markdown();
     let full_md = full.render_markdown();
+    assert!(!compact_md.contains("Fires when "));
+    assert!(!compact_md.contains("cannot be waived"));
     for rule in Rule::ALL {
-        assert!(
-            compact_md.contains(rule.statement()),
-            "compact table lacks {rule}"
-        );
+        let row = compact_md
+            .lines()
+            .find(|row| row.starts_with(&format!("| `{rule}` |")))
+            .expect("one row for each rule");
+        let trigger = rule
+            .statement()
+            .trim_start_matches("Fires when ")
+            .split("; it is ")
+            .next()
+            .unwrap();
+        assert!(row.contains(trigger), "{row}");
+        if let Some((_, end)) = rule.statement().split_once("until ") {
+            assert!(row.contains(end), "{row}");
+        }
         assert!(
             full_md.contains(rule.statement()),
             "full reference lacks {rule}"
@@ -233,12 +256,33 @@ fn rule_statements_reach_markdown_and_json() {
 }
 
 #[test]
+fn vet_advisory_topics_explain_findings() {
+    for slug in [
+        "vet/no-transitions",
+        "vet/isolated-phase",
+        "vet/missing-file-purpose",
+        "vet/missing-symbol-purpose",
+        "vet/unverified-entity",
+        "vet/unconnected-state",
+        "vet/invariant-without-evidence",
+        "vet/unresolved-verifier",
+        "vet/unconditioned-config-ref",
+        "vet/sole-file-evidence",
+    ] {
+        assert!(doc_markdown(slug, false).contains(slug));
+    }
+    for (slug, statement) in DepthAdvisory::TABLE {
+        assert!(doc_markdown(slug, false).contains(statement));
+    }
+}
+
+#[test]
 fn depth_advisories_follow_the_rules_in_markdown_and_json() {
     let compact = doc_report(&["rules".to_owned()], false).expect("compact rules");
     let full = doc_report(&["rules".to_owned()], true).expect("full rules");
     for md in [compact.render_markdown(), full.render_markdown()] {
         let heading = md
-            .find("\n## Depth advisories\n")
+            .find("\n## Modeling advisories\n")
             .unwrap_or_else(|| panic!("missing depth advisories section:\n{md}"));
         for (slug, statement) in DepthAdvisory::TABLE {
             let line = format!("- `{slug}`: {statement}");
@@ -277,7 +321,11 @@ fn depth_advisories_follow_the_rules_in_markdown_and_json() {
     );
 
     let category = doc_report(&["drift".to_owned()], false).expect("drift category");
-    assert!(!category.render_markdown().contains("## Depth advisories"));
+    assert!(
+        !category
+            .render_markdown()
+            .contains("## Modeling advisories")
+    );
 }
 
 /// Markdown printed by `ael doc <topic>` (compact) or `ael doc <topic> --full`.
@@ -317,12 +365,16 @@ fn doc_topics_preserve_semantic_facts() {
             false,
             "A path or symlink that leaves the repository is rejected.",
         ),
-        ("security.Bind", true, "must have the same value"),
-        ("security.Bind", true, "takes in untrusted data when"),
-        ("security.Bind", false, "Unset means `\"trusted\"`"),
-        ("security.Bind", false, "Unset means `\"internal\"`"),
-        ("security.Bind", false, "is protected from untrusted writes"),
-        ("security.Bind", false, "`preserves` does not"),
+        ("security.Label", true, "must have the same value"),
+        ("security.Label", true, "takes in untrusted data when"),
+        ("security.Label", false, "Unset means `\"trusted\"`"),
+        ("security.Label", false, "Unset means `\"internal\"`"),
+        (
+            "security.Label",
+            false,
+            "is protected from untrusted writes",
+        ),
+        ("security.Label", false, "`preserves` does not"),
     ];
 
     let mut cache = std::collections::BTreeMap::<(&str, bool), String>::new();

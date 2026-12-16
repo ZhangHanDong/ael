@@ -15,7 +15,7 @@ fn engine(repo: &TestRepo) -> Engine {
 
 fn scope_contract(engine: &mut Engine, path: &str) -> (EditContract, String) {
     let batch = engine.edit_contracts(&[path.to_owned()]).unwrap();
-    let markdown = render::contract(&batch);
+    let markdown = render::contract(&batch, false);
     let [EditContractItem::Ok { contract, .. }]: [EditContractItem; 1] =
         batch.items.try_into().expect("one contract item")
     else {
@@ -29,16 +29,14 @@ fn contract_verify_section_covers_file_component_and_unowned_scopes() {
     let repo = scope_repo();
     let mut engine = engine(&repo);
 
-    // A file with its own verifier keeps it and skips the component fallback.
     let (contract, markdown) = scope_contract(&mut engine, "src/lib.rs");
     assert!(!contract.verifiers.is_empty(), "{contract:?}");
-    assert!(contract.component_verifiers.is_empty(), "{contract:?}");
-    assert!(
-        !markdown.contains("Run the verifiers of its component"),
-        "{markdown}"
-    );
+    assert_eq!(contract.component_verifiers.len(), 1);
+    let (local, component) = markdown.split_once("## Its component").unwrap();
+    assert!(local.contains("## This file") && local.contains("tests/run.rs"));
+    assert!(component.contains("tests/core_rule.rs"));
+    assert!(local.contains("[no bound verifier]"));
 
-    // A file without one falls back to the component's verifiers.
     let (contract, markdown) = scope_contract(&mut engine, "src/helper.rs");
     assert!(contract.verifiers.is_empty(), "{contract:?}");
     let targets: Vec<_> = contract
@@ -47,18 +45,11 @@ fn contract_verify_section_covers_file_component_and_unowned_scopes() {
         .map(|verifier| (verifier.entity.as_str(), verifier.target.as_str()))
         .collect();
     assert_eq!(targets, [("invariant.core_rule", "tests/core_rule.rs")]);
-    assert!(
-        markdown.contains("Run the verifiers of its component:\n- `tests/core_rule.rs`"),
-        "{markdown}"
-    );
+    assert!(markdown.contains("`tests/core_rule.rs`"), "{markdown}");
 
-    // An unowned file still gets a verify section and no scope list.
     let (contract, markdown) = scope_contract(&mut engine, "loose/free.rs");
     assert!(contract.owners.is_empty(), "{contract:?}");
-    assert!(
-        markdown.contains("## Verify after editing\nNo verifier covers this file.\n"),
-        "{markdown}"
-    );
+    assert!(markdown.contains("bind/unowned-file"), "{markdown}");
     assert!(!markdown.contains("## Also in scope"), "{markdown}");
 }
 
@@ -108,7 +99,7 @@ verified_by = [impl.file("proofs/api.tla")]
         .collect();
     assert_eq!(verifiers, [("operation.api::serve", "proofs/api.tla")]);
     assert!(
-        markdown.contains("## Verify after editing\n- `proofs/api.tla` — operation.api::serve"),
+        markdown.contains("`proofs/api.tla` — operation.api::serve"),
         "{markdown}"
     );
 }
@@ -119,7 +110,7 @@ fn contract_batch_markdown_separates_success_and_error_items() {
     let batch = engine(&repo)
         .edit_contracts(&[AUTH.to_owned(), "../outside".to_owned()])
         .unwrap();
-    let markdown = render::contract(&batch);
+    let markdown = render::contract(&batch, false);
     assert!(
         markdown.contains("\n\n---\n\n# Edit contract: ../outside\n"),
         "{markdown}"
@@ -163,16 +154,19 @@ fn contract_keeps_file_local_details_and_marks_prospective_files() {
     let repo = middleware_repo();
     let mut engine = engine(&repo);
     let (_, markdown) = scope_contract(&mut engine, AUTH);
+    let (local, component) = markdown.split_once("## Its component").unwrap();
     for sibling in ["compress", "csrf", "cache"] {
-        assert!(!markdown.contains(sibling), "{markdown}");
+        assert!(!local.contains(sibling), "{markdown}");
     }
+    assert!(component.contains("src/middleware/compress/index.test.ts"));
+    assert!(component.contains("src/middleware/jwt/jwt.test.ts"));
     assert!(
         markdown.contains("child of `component.middleware`"),
         "{markdown}"
     );
     assert!(markdown.contains("Reject invalid tokens."), "{markdown}");
     assert!(
-        !markdown.contains("Middleware honors ordering."),
+        markdown.contains("Middleware honors ordering."),
         "{markdown}"
     );
 

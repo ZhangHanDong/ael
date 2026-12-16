@@ -1,25 +1,28 @@
 mod install;
 
 use crate::install::resolve_state_path;
+use crate::render::error_reason;
 pub use install::Manage;
-pub(crate) use install::{HookStatus, State, statuses};
+pub(crate) use install::{HookStatus, State, pi_status, statuses};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
-use std::fs::{DirBuilder, File};
+use std::fs::DirBuilder;
+#[cfg(unix)]
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use ael_engine::{CheckReport, FindingId};
-use ael_model::{AgentDiagnostic, Rule, Severity};
+use ael_model::{AgentDiagnostic, Severity};
 use anyhow::{Context, Result, ensure};
 use itertools::Itertools as _;
-use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-
-const BASE_SPEC_WARNING: &str = "AEL: base .ael/ spec has errors; code boundary checks could not run. Run `ael check` to inspect.";
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt as _;
 
 #[derive(Debug, Deserialize)]
 pub struct ClaudeHookInput {
@@ -40,8 +43,6 @@ pub struct HookSessionState {
     #[serde(with = "error_counts")]
     open_errors: BTreeMap<FindingId, usize>,
     last_stop_blocked: bool,
-    #[serde(default)]
-    reported_broken_base_spec: bool,
 }
 
 mod error_counts {
@@ -119,30 +120,37 @@ fn safe_session_name(session_id: &str) -> String {
     }
 }
 
+#[cfg(unix)]
+fn session_file(path: &Path, lock: bool) -> std::io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(lock)
+        .create(lock)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(path)
+}
+
+#[cfg(windows)]
+use ael_engine::spec_fs::windows::open_file as session_file;
+
 fn update_session_file<T>(
     path: &Path,
     update: impl FnOnce(&mut HookSessionState) -> Result<T>,
 ) -> Result<T> {
-    DirBuilder::new()
+    let mut builder = DirBuilder::new();
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder
         .recursive(true)
-        .mode(0o700)
         .create(path.parent().expect("session file has a parent"))?;
 
-    // Keep the lock on a separate inode so it still protects the state after rename.
-    let lock = open(
-        path.with_extension("lock"),
-        OFlags::CREATE | OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOFOLLOW,
-        Mode::RUSR | Mode::WUSR,
-    )?;
-    flock(&lock, FlockOperation::LockExclusive)?;
-
-    let previous: HookSessionState = match open(
-        path,
-        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
-        Mode::empty(),
-    ) {
-        Ok(file) => serde_json::from_reader(File::from(file))?,
-        Err(rustix::io::Errno::NOENT) => HookSessionState::default(),
+    // Keep the lock on a separate file so it still protects the state after rename.
+    let lock = session_file(&path.with_extension("lock"), true)?;
+    lock.lock()?;
+    let previous: HookSessionState = match session_file(path, false) {
+        Ok(file) => serde_json::from_reader(file)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => HookSessionState::default(),
         Err(error) => return Err(error.into()),
     };
 
@@ -173,35 +181,71 @@ pub fn write_output(mut writer: impl Write, response: Option<Value>) -> Result<(
     Ok(())
 }
 
+#[cfg(test)]
 pub fn handle_session_start(map_markdown: &str) -> Value {
-    additional_context("SessionStart", map_markdown)
+    Response::Context(map_markdown.to_owned()).into_claude("SessionStart")
+}
+
+/// What an agent hook tells the agent, before an agent's wire format renders it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Response {
+    /// Errors the agent must address before it goes on.
+    Block(String),
+    /// Information for the agent's context.
+    Context(String),
+    /// A message for the person, not for the agent.
+    Notice(String),
+}
+
+impl Response {
+    /// Render this response in Claude Code's hook JSON wire format.
+    pub fn into_claude(self, event: &str) -> Value {
+        match self {
+            Self::Block(reason) => block(reason),
+            Self::Context(context) => additional_context(event, &context),
+            Self::Notice(message) => json!({"systemMessage": message}),
+        }
+    }
+
+    /// The one line `ael hook pi` prints: `{"decision", "message"}`.
+    pub fn into_pi(self) -> Value {
+        let (decision, message) = match self {
+            Self::Block(message) => ("block", message),
+            Self::Context(message) => ("context", message),
+            Self::Notice(message) => ("notice", message),
+        };
+        json!({"decision": decision, "message": message})
+    }
 }
 
 pub struct HookCheck {
     delta: CheckReport,
     total_errors: usize,
-    base_spec_broken: bool,
 }
 
 impl HookCheck {
-    /// `report` comes from an only-new check: its diagnostics are the new ones.
+    /// `report` comes from an incremental check: its diagnostics are the new ones.
     pub fn new(report: CheckReport) -> Self {
         let known = report.known.unwrap_or_default();
         let total_errors = report.error_count() + known.errors;
-        // Errors in the evaluated `.ael/` skip code verification. When every one of them is
-        // known, the base spec is broken.
-        let base_spec_broken =
-            report.evaluated().is_some() && known.spec_errors > 0 && report.error_count() == 0;
         Self {
             delta: report,
             total_errors,
-            base_spec_broken,
         }
     }
 }
 
 pub fn handle_post_tool_use(check: &HookCheck, state: &mut HookSessionState) -> Option<Value> {
+    post_tool_use(check, state).map(|response| response.into_claude("PostToolUse"))
+}
+
+/// Report the errors an edit added or resolved since the session's last check.
+pub fn post_tool_use(check: &HookCheck, state: &mut HookSessionState) -> Option<Response> {
     let report = &check.delta;
+    if report.verification_blocked() {
+        // An incomplete run cannot establish that previously open errors were resolved.
+        return Some(Response::Block(crate::render::check(report)));
+    }
     let mut current = BTreeMap::new();
     let mut added = Vec::new();
     for diagnostic in errors(report) {
@@ -232,58 +276,64 @@ pub fn handle_post_tool_use(check: &HookCheck, state: &mut HookSessionState) -> 
         } else {
             format!("resolved {resolved}; {count} new {noun}")
         };
-        return Some(block(error_reason(heading, added)));
+        return Some(Response::Block(error_reason(heading, added)));
     }
 
-    let warn_broken_base =
-        check.base_spec_broken && !std::mem::replace(&mut state.reported_broken_base_spec, true);
     if state.open_errors.is_empty() && !resolved.is_empty() {
-        let mut status = if check.total_errors > 0 {
+        let status = if check.total_errors > 0 {
             open_error_status(check.total_errors)
         } else if report.diagnostics().is_empty() {
             "No open findings.".into()
         } else {
             "No open errors (warnings remain).".into()
         };
-        if warn_broken_base {
-            status.push(' ');
-            status.push_str(BASE_SPEC_WARNING);
-        }
-        return Some(additional_context(
-            "PostToolUse",
-            &format!("ael check: resolved {resolved}. {status}"),
-        ));
+        return Some(Response::Context(format!(
+            "ael check: resolved {resolved}. {status}"
+        )));
     }
 
-    if warn_broken_base {
-        return Some(additional_context("PostToolUse", BASE_SPEC_WARNING));
-    }
     None
 }
 
+#[cfg(test)]
 pub fn handle_stop(
     input: &ClaudeHookInput,
     check: &HookCheck,
     state: &mut HookSessionState,
 ) -> Option<Value> {
+    stop(input.stop_hook_active, check, state).map(|response| response.into_claude("Stop"))
+}
+
+/// Block a first stop while errors remain open, and only report them after a blocked stop.
+pub fn stop(
+    stop_hook_active: bool,
+    check: &HookCheck,
+    state: &mut HookSessionState,
+) -> Option<Response> {
     let report = &check.delta;
+    if report.verification_blocked() {
+        state.last_stop_blocked = !stop_hook_active;
+        let message = crate::render::check(report);
+        return Some(if stop_hook_active {
+            Response::Notice(message)
+        } else {
+            Response::Block(message)
+        });
+    }
     let errors: Vec<_> = errors(report).collect();
-    state.last_stop_blocked = !input.stop_hook_active && !errors.is_empty();
+    state.last_stop_blocked = !stop_hook_active && !errors.is_empty();
 
     if !errors.is_empty() {
         let (count, noun, verb) = error_count(errors.len());
         return Some(if state.last_stop_blocked {
-            block(error_reason(format!("{count} {noun} {verb}"), errors))
+            Response::Block(error_reason(format!("{count} {noun} {verb}"), errors))
         } else {
-            json!({"systemMessage": format!(
+            Response::Notice(format!(
                 "AEL: {count} {noun} {verb} after a blocked stop; not blocking again. Run `ael check` to see them."
-            )})
+            ))
         });
     }
 
-    if check.base_spec_broken {
-        return Some(json!({"systemMessage": BASE_SPEC_WARNING}));
-    }
     None
 }
 
@@ -306,66 +356,6 @@ fn open_error_status(count: usize) -> String {
     let (count, noun, _) = error_count(count);
     let verb = if count == 1 { "blocks" } else { "block" };
     format!("{count} open {noun} still {verb} `ael check`.")
-}
-
-fn diagnostic_summary(diag: &AgentDiagnostic) -> String {
-    match &diag.loc {
-        Some(loc) => format!(
-            "{} {}:{}: {}",
-            diag.rule,
-            loc.file.display(),
-            loc.line,
-            diag.message
-        ),
-        None => format!("{}: {}", diag.rule, diag.message),
-    }
-}
-
-fn split_repair(diag: &AgentDiagnostic) -> (&str, Option<&str>) {
-    if diag.rule == Rule::ArchForbiddenDep
-        && let Some((fix, precedent)) = diag.fix_in_code.rsplit_once('\n')
-        && precedent.starts_with("precedent: ")
-    {
-        return (fix, Some(precedent));
-    }
-    (&diag.fix_in_code, None)
-}
-
-fn error_reason(heading: String, errors: Vec<&AgentDiagnostic>) -> String {
-    let mut groups = Vec::<Vec<&AgentDiagnostic>>::new();
-    let mut forbidden_groups = BTreeMap::new();
-    for diag in errors {
-        let next = groups.len();
-        let group = if diag.rule == Rule::ArchForbiddenDep {
-            *forbidden_groups
-                .entry((&diag.entity, split_repair(diag).0, &diag.escalate_hint))
-                .or_insert(next)
-        } else {
-            next
-        };
-        if group == next {
-            groups.push(Vec::new());
-        }
-        groups[group].push(diag);
-    }
-
-    let mut reason = format!("ael check: {heading}.");
-    for group in groups {
-        for diag in &group {
-            reason.push_str(&format!("\n- {}", diagnostic_summary(diag)));
-        }
-        let advice = group[0];
-        reason.push_str(&format!("\n  {}", split_repair(advice).0));
-        let precedents: BTreeSet<_> = group
-            .into_iter()
-            .filter_map(|diag| split_repair(diag).1)
-            .collect();
-        for precedent in precedents {
-            reason.push_str(&format!("\n{precedent}"));
-        }
-        reason.push_str(&format!("\n  {}\n  {}", advice.escalate_hint, advice.doc));
-    }
-    reason
 }
 
 fn block(reason: impl AsRef<str>) -> Value {
@@ -424,6 +414,13 @@ mod tests {
         CheckReport {
             strict: false,
             outcome: CheckOutcome::Evaluated(Box::new(EvaluatedCheck {
+                phases: ael_model::CheckPhases {
+                    spec_compile: ael_model::PhaseState::Ran,
+                    static_graph: ael_model::PhaseState::Ran,
+                    code_boundaries: ael_model::PhaseState::Ran,
+                    drift_and_pins: ael_model::PhaseState::Ran,
+                },
+                incremental_base: None,
                 entities: 1,
                 active_changes: Vec::new(),
                 change_report: Default::default(),
@@ -432,7 +429,6 @@ mod tests {
                 coverage_label: String::new(),
                 resolved_verifiers: 0,
                 total_verifiers: 0,
-                depth: None,
                 assurance: None,
             })),
             known: None,
@@ -461,11 +457,11 @@ mod tests {
         diag
     }
 
-    fn needs_lock(line: u64) -> AgentDiagnostic {
+    fn needs_pin(line: u64) -> AgentDiagnostic {
         diagnostic(
-            Rule::DriftNeedsLock,
+            Rule::PinNeedsUpdate,
             Severity::Warning,
-            "signature of `Writer::write` on operation.write is not in `.ael/ael.lock`. Run `ael lock`.",
+            "signature of `Writer::write` on operation.write is not in `.ael/ael.pins`. Run `ael pin`.",
             line,
         )
     }
@@ -545,7 +541,7 @@ mod tests {
         // Resolution down to warnings still acknowledges the resolved rule.
         let mut state = HookSessionState::default();
         handle_post_tool_use(&evaluated(vec![error()]), &mut state).unwrap();
-        let warning = evaluated(vec![needs_lock(12)]);
+        let warning = evaluated(vec![needs_pin(12)]);
         let response = handle_post_tool_use(&warning, &mut state).unwrap();
         assert_eq!(
             response["hookSpecificOutput"]["additionalContext"],
@@ -591,7 +587,7 @@ mod tests {
             &error.message,
             &error.fix_in_code,
             &error.escalate_hint,
-            &error.doc,
+            "Explain a rule with ael doc <rule>.",
         ] {
             assert!(reason.contains(detail), "{reason}");
         }
