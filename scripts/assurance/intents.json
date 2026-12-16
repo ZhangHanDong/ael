@@ -4,9 +4,9 @@
     {
       "id": "roots",
       "source": {
-        "reference": ".ael/engine/engine.k#invariant.context_projection_preserves_roots_and_invariants",
-        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
-        "excerpt": "Full and essential context include every requested root and its direct governing invariants and constraints.",
+        "reference": ".ael/engine/queries.k#invariant.context_projection_preserves_roots_and_invariants",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "Both essential and full context retain resolved roots and the invariants directly scoped to those roots.",
         "claim": "invariant.context_projection_preserves_roots_and_invariants"
       },
       "forbidden_outcome": "Essential mode drops a constraint on a requested root.",
@@ -39,9 +39,9 @@
     {
       "id": "permissions",
       "source": {
-        "reference": ".ael/cli/cli.k#invariant.daemon_runtime_dir_isolation",
-        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
-        "excerpt": "Per-worktree UDS socket, lock, and metadata live in a UID-scoped `0o700` runtime directory outside `.ael/` and never accept cross-UID access.",
+        "reference": ".ael/assurance/commitments.k#invariant.daemon_runtime_dir_isolation",
+        "revision": "0fc205050705caf771fca9d99156bc926d85371b",
+        "excerpt": "On Unix, the daemon isolates worktrees below a private user runtime directory and rejects cross-user access.",
         "claim": "invariant.daemon_runtime_dir_isolation"
       },
       "forbidden_outcome": "A user-specific socket path is created inside a directory readable by another user.",
@@ -433,9 +433,9 @@
     {
       "id": "waivers",
       "source": {
-        "reference": ".ael/system.k#invariant.non_waivable_trust_rules",
-        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
-        "excerpt": "model/* rules, arch/deprecated-caller, bind/unowned-file, drift/label-modified, drift/verifier-modified, and drift/needs-lock are permanently non-waivable in both check and diff.",
+        "reference": ".ael/assurance/commitments.k#invariant.non_waivable_trust_rules",
+        "revision": "0fc205050705caf771fca9d99156bc926d85371b",
+        "excerpt": "Trust checks for specifications, pins, changes, protected verifiers and labels, ownership and deprecated callers cannot be waived in either check or diff.",
         "claim": "invariant.non_waivable_trust_rules"
       },
       "forbidden_outcome": "The same non-waivable lock drift rejected by check passes diff under a waiver.",
@@ -446,7 +446,7 @@
           "claim": "invariant.non_waivable_trust_rules",
           "obligation": "waivers",
           "scope": "lock_drift",
-          "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
+          "property": "Pin drift cannot be waived in check or diff and waiver selectors must be explicit.",
           "critical": true,
           "method": "cargo_test",
           "verifier": "symbol:crates/ael-model/src/tests.rs#pin_drift_rules_are_non_waivable_and_guidance_never_suggests_waivers",
@@ -457,7 +457,7 @@
           "claim": "invariant.non_waivable_trust_rules",
           "obligation": "waivers",
           "scope": "lock_drift",
-          "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
+          "property": "Pin drift cannot be waived in check or diff and waiver selectors must be explicit.",
           "critical": true,
           "method": "cargo_test",
           "verifier": "symbol:crates/ael-cli/src/render/tests/diff.rs#non_waivable_pin_waiver_fails_check_and_diff_while_waivable_drift_waiver_applies_in_both",
@@ -468,7 +468,7 @@
           "claim": "invariant.non_waivable_trust_rules",
           "obligation": "waivers",
           "scope": "lock_drift",
-          "property": "Lock drift cannot be waived in check or diff and waiver selectors must be explicit.",
+          "property": "Pin drift cannot be waived in check or diff and waiver selectors must be explicit.",
           "critical": true,
           "method": "cargo_test",
           "verifier": "symbol:crates/ael-model/src/tests.rs#waiver_rule_is_strict_explicit_slug_only",
@@ -510,7 +510,7 @@
       },
       "forbidden_outcome": "An unreadable change to a committed spec silently disables the ordinary check.",
       "assumptions": [
-        "assumption.local_acceptance_requires_ci_codeowners"
+        "assumption.trusted_base"
       ],
       "expectations": [
         {
@@ -558,7 +558,7 @@
       },
       "forbidden_outcome": "Acknowledging a specification edit clears an unrelated failure.",
       "assumptions": [
-        "assumption.local_acceptance_requires_ci_codeowners"
+        "assumption.trusted_base"
       ],
       "expectations": [
         {
@@ -685,9 +685,9 @@
     {
       "id": "containment",
       "source": {
-        "reference": ".ael/engine/engine.k#invariant.spec_fs_symlink_containment",
-        "revision": "115d079f3d45e3ffae74b49e5e120bd52e92c8eb",
-        "excerpt": "`SpecDir` and `read_lock`/`write_lock` reject symlinks, FIFOs, and `..` traversal across every path segment under `.ael/` and write through exclusive temp files + atomic `renameat`.",
+        "reference": ".ael/assurance/commitments.k#invariant.spec_fs_symlink_containment",
+        "revision": "0fc205050705caf771fca9d99156bc926d85371b",
+        "excerpt": "Spec and pin access rejects symlinks, special files and parent traversal. Unix writes stay within the trusted directory during atomic replacement.",
         "claim": "invariant.spec_fs_symlink_containment"
       },
       "forbidden_outcome": "A location rejected when reading a spec is accepted when writing its lock.",

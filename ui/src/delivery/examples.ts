@@ -12,12 +12,12 @@ export const examples = {
   tokio: {
     ws: 'tokio',
     commit: '553cc3b',
-    run: '0d06851702cdf092645fdac477b9b6303fc87f884dc58c340a20f0e29d25a9ce',
+    run: '4da499d316fd4698dbaaea3be0b5655059e8d5d541ad6305faee274cb5188956',
   },
   'tokio-before': {
     ws: 'tokio',
     commit: '553cc3b',
-    run: 'b6634caa1e863d9986fe9eb09c79bd4ffe6005815d6bf441252242401a5b86a7',
+    run: '13af5f664a858d5b40c2d5980a1203a7d73bf19190d2949325be80c454696f1e',
   },
 } as const;
 
@@ -57,7 +57,7 @@ export function exampleTask(key: Example, report: AssuranceReport, { phrase: t }
           ? [
               'invariant.scoped_evidence_gate',
               'operation.ael_cli::collect_and_replay_evidence',
-              'operation.workbench_ui::inspect_assurance_snapshot',
+              'operation.reader::inspect_assurance_snapshot',
             ]
           : ['operation.fs::file_write'],
     },
@@ -255,7 +255,7 @@ const cases = new Map<string, Map<string, Wording>>([
     ]),
   ],
   [
-    'operation.workbench_ui::inspect_assurance_snapshot',
+    'operation.reader::inspect_assurance_snapshot',
     new Map([
       [
         'snapshot',

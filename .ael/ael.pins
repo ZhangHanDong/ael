@@ -1169,7 +1169,7 @@
       },
       "verifier_files": {
         "scripts/assurance/expectations.json": {
-          "content_hash": "47b1c5ae25e9a5f7a4dcfe76e2e3336e0f3bff00f218ebe57ef614407c0bdcb0"
+          "content_hash": "e511902da3db2836a1332443e86d2fdad7a855f642ce5ee001edb011c79062e1"
         }
       },
       "verifier_symbols": {

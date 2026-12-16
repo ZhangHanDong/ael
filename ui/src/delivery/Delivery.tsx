@@ -140,7 +140,7 @@ function labelFor(c: ClaimAssessment, example: Example | undefined, { phrase: t 
       return t('关键检查缺失或出现反例时阻止交付', 'Stop delivery on gaps and counterexamples');
     case 'operation.ael_cli::collect_and_replay_evidence':
       return t('核对执行记录与独立签名', 'Check run records and independent signatures');
-    case 'operation.workbench_ui::inspect_assurance_snapshot':
+    case 'operation.reader::inspect_assurance_snapshot':
       return t('识别被改动的验证报告', 'Detect a substituted report');
   }
 }

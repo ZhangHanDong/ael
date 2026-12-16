@@ -152,7 +152,7 @@
     },
     {
       "id": "browser_bundle",
-      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "claim": "operation.ael_wasm::compile_bundle",
       "obligation": "bundle",
       "scope": "portable_workspaces",
       "property": "The fixture bundle projects schema-valid reports and the browser host resolves the real self workspace from WASI output.",
@@ -162,7 +162,7 @@
     },
     {
       "id": "missing_scope_inventory",
-      "claim": "operation.ael_wasm::build_workbench_bundle",
+      "claim": "operation.ael_wasm::compile_bundle",
       "obligation": "inventory_counts",
       "scope": "pending_write_fixture",
       "property": "Two unobserved scopes of one critical obligation stay separate and count as one critical gap.",

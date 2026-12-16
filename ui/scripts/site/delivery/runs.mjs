@@ -6,8 +6,8 @@ import { gunzipSync } from 'node:zlib';
 
 const reports = {
   ael: '6b195c2d1ded178b9a3ae53ad87742f603ecec8de6ed4edc738beed42936bb54',
-  tokio: '21cc54e243a19e749489834bd8b21dcbb1d9bd672553fd2db499b1c56ca3dadc',
-  'tokio-before': 'f9aeb4033418c5622a040533a775ce335a5040ec8be58c23a4ba16a412a60d86',
+  tokio: 'b19d47a7f848a2f417f5be4b6c83ab1fe689ce35d9737ee912fd25e926d2dc0f',
+  'tokio-before': '81e5d3d19e786c22251e8f84b96b1b0518112e06654e7650711f3a82a1b4ead9',
 };
 
 export function publishExamples(docs) {
