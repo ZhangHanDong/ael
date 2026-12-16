@@ -42,6 +42,7 @@ and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The npm launcher forwards termination signals that arrive while the native process is starting, so the child no longer keeps running after its parent exits. [f737731](https://github.com/ZhangHanDong/ael/commit/f737731)
 - Windows MSVC debug builds of `ael` start without exhausting the main thread's stack during command parsing. [37e30fd](https://github.com/ZhangHanDong/ael/commit/37e30fd)
 - Mutation evidence collection accepts a symlinked temporary directory such as `/tmp` on macOS and still rejects log files outside the runner's output directory. [982cfda](https://github.com/ZhangHanDong/ael/commit/982cfda)
 - An auto-started AEL server releases inherited output pipes so concurrent clients can finish. [eb2eafd](https://github.com/ZhangHanDong/ael/commit/eb2eafd)
