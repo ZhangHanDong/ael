@@ -60,7 +60,8 @@ export function resolveBase(root: string, explicitBase?: string): { base: string
     return { base: process.env.AEL_BASE, reason: 'AEL_BASE' };
   }
 
-  for (const candidate of ['upstream/main', 'origin/main', 'main']) {
+  // A maintained fork reviews its own protected spec against its integration branch.
+  for (const candidate of ['origin/main', 'main', 'upstream/main']) {
     const exists = capture(['git', 'rev-parse', '--verify', '--quiet', `${candidate}^{commit}`], root);
     if (exists.exitCode !== 0) continue;
     const mb = capture(['git', 'merge-base', 'HEAD', candidate], root);
@@ -242,7 +243,7 @@ function runCi(root: string, opts: CiOptions): void {
     console.log(`==> base: ${base} (${reason})`);
   } else {
     console.log(
-      '==> semantic diff skipped: AEL_BASE unset and no upstream/main, origin/main, or main resolves; checking against HEAD'
+      '==> semantic diff skipped: AEL_BASE unset and no origin/main, main, or upstream/main resolves; checking against HEAD'
     );
   }
 

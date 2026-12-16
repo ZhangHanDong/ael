@@ -3,7 +3,30 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { diffArtifact } from './gate.ts';
+import { diffArtifact, resolveBase } from './gate.ts';
+
+test('fork checks use the integration branch and respect an explicit review base', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-gate-base-'));
+  const saved = process.env.AEL_BASE;
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  try {
+    delete process.env.AEL_BASE;
+    git('init', '-q', '-b', 'main');
+    for (const remote of ['upstream', 'origin']) {
+      git('-c', 'user.name=test', '-c', 'user.email=test@example.org',
+        'commit', '--no-gpg-sign', '--allow-empty', '-m', remote);
+      git('update-ref', `refs/remotes/${remote}/main`, 'HEAD');
+    }
+    expect(resolveBase(root).base).toBe(git('rev-parse', 'origin/main'));
+    process.env.AEL_BASE = git('rev-parse', 'upstream/main');
+    expect(resolveBase(root).base).toBe(git('rev-parse', 'HEAD^'));
+    expect(resolveBase(root, 'HEAD').base).toBe(git('rev-parse', 'HEAD'));
+  } finally {
+    if (saved === undefined) delete process.env.AEL_BASE;
+    else process.env.AEL_BASE = saved;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('only an explicitly empty successful projection clears a review', () => {
   expect(diffArtifact(0, '', '')).toEqual({ status: 'clean', exitCode: 0 });

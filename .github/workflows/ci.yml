@@ -85,17 +85,31 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('ui/bun.lock', 'scripts/bun.lock') }}
 
-      - name: Preserve the pre-intent CLI for regression comparisons
+      - name: Build pinned CLIs for cross-version controls and same-version replay
         run: |
-          ref=115d079f3d45e3ffae74b49e5e120bd52e92c8eb
-          mkdir "$RUNNER_TEMP/reference-src"
-          git archive "$ref" | tar -x -C "$RUNNER_TEMP/reference-src"
-          (
-            cd "$RUNNER_TEMP/reference-src"
+          mkdir "$RUNNER_TEMP/review"
+          build_reference() (
+            local ref="$1" name="$2" src="$RUNNER_TEMP/$2-src"
+            mkdir "$src"
+            git archive "$ref" | tar -x -C "$src"
+            cd "$src"
             cargo build --locked -p ael-cli --bin ael --no-default-features --target-dir "$GITHUB_WORKSPACE/target"
+            mv "$GITHUB_WORKSPACE/target/debug/ael" "$RUNNER_TEMP/$name"
+            sha256sum "$RUNNER_TEMP/$name" > "$RUNNER_TEMP/$name.sha256"
           )
-          mv target/debug/ael "$RUNNER_TEMP/reference-ael"
-          echo "REFERENCE_SHA256=$(sha256sum "$RUNNER_TEMP/reference-ael" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          build_reference 115d079f3d45e3ffae74b49e5e120bd52e92c8eb legacy-ael
+          build_reference 3db2e1ec2f3422ba081d9c58234d2d33eefc2250 reference-ael
+
+      - name: Check both sides of the pinned v0.2 to v0.3 migration
+        if: env.AEL_BASE == '5ca8db2c71d67d674e399fab149f7f65ab4f258c'
+        run: |
+          sha256sum --check "$RUNNER_TEMP/legacy-ael.sha256" "$RUNNER_TEMP/reference-ael.sha256"
+          node scripts/assurance/migration.mjs --base "$AEL_BASE" \
+            --legacy "$RUNNER_TEMP/legacy-ael" --current "$RUNNER_TEMP/reference-ael" \
+            > "$RUNNER_TEMP/review/migration.json"
+          # The old tree does not parse under v0.3. Only this exact pair of immutable
+          # trees has a migration comparison. Diff all subsequent edits as usual.
+          echo "AEL_BASE=232f73e2311fa0d41024fd9ed91b8d3e77ddc47a" >> "$GITHUB_ENV"
 
       - name: Check Rust, scripts and the AEL spec
         env:
@@ -156,9 +170,8 @@ jobs:
 
       - name: Compare the verifier and protect commitments from the base revision
         run: |
-          mkdir "$RUNNER_TEMP/review"
-          node scripts/assurance/bootstrap.mjs --legacy-reference --reference "$RUNNER_TEMP/reference-ael" \
-            --sha256 "$REFERENCE_SHA256" --candidate target/debug/ael > "$RUNNER_TEMP/review/bootstrap.json"
+          node scripts/assurance/bootstrap.mjs --legacy-reference --reference "$RUNNER_TEMP/legacy-ael" \
+            --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/legacy-ael.sha256")" --candidate target/debug/ael > "$RUNNER_TEMP/review/bootstrap.json"
           node --test scripts/assurance/controls.mjs
           register=scripts/assurance/intents.json
           baseline=()
@@ -189,8 +202,8 @@ jobs:
           target/debug/ael assurance collect --base HEAD --require-complete --plan scripts/assurance/plan.json --out "$out"
           target/debug/ael assurance verify --base HEAD --require-complete "$out" --json > "$RUNNER_TEMP/review/replay.json"
           # Both builds must agree on the entire unsigned report before it is
-          # offered for external review. The old build cannot grant v2 approval.
-          echo "$REFERENCE_SHA256  $RUNNER_TEMP/reference-ael" | sha256sum --check
+          # offered for external review. Replay alone grants no approval.
+          sha256sum --check "$RUNNER_TEMP/reference-ael.sha256"
           "$RUNNER_TEMP/reference-ael" assurance verify --base HEAD --require-complete "$out" --json > "$RUNNER_TEMP/review/reference-replay.json"
           cmp "$RUNNER_TEMP/review/replay.json" "$RUNNER_TEMP/review/reference-replay.json"
           for role in producer reviewer; do
