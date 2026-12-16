@@ -3,6 +3,14 @@ use std::{env, fs, path::PathBuf};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=src/build.rs");
     println!("cargo:rustc-check-cfg=cfg(ael_embedded_ui)");
+    // The unoptimized CLI can exhaust MSVC's 1 MiB main stack even on
+    // `ael --version`. Reserve 8 MiB for this executable, keeping the default
+    // initial commit size. Read the target, as build scripts run on the host.
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        println!("cargo:rustc-link-arg-bin=ael=/STACK:8388608");
+    }
     #[cfg(feature = "embed-ui")]
     let arms = asset_match_arms()?;
     #[cfg(not(feature = "embed-ui"))]
