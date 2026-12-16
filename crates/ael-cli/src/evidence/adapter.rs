@@ -365,11 +365,14 @@ impl Runner {
     pub fn execute(&self, root: &Path) -> Result<Log> {
         let argv = self.argv()?;
         let scratch = tempfile::tempdir()?;
+        // TMPDIR may be an alias (e.g. /tmp on macOS). Use the same canonical
+        // root for the tool and for containment checks on its output logs.
+        let scratch_path = scratch.path().canonicalize()?;
         let mut command = Command::new(&argv[0]);
         command
             .args(argv[1..].iter().map(|arg| {
                 if arg == advanced::TEMP {
-                    scratch.path().as_os_str()
+                    scratch_path.as_os_str()
                 } else {
                     arg.as_ref()
                 }
@@ -381,12 +384,12 @@ impl Runner {
             .env("CARGO_TERM_COLOR", "never")
             .env_remove("FORCE_COLOR")
             .env("AEL_BIN", collector_executable()?);
-        advanced::configure(self, &mut command, scratch.path());
+        advanced::configure(self, &mut command, &scratch_path);
         let result = command.output();
         Ok(match result {
             Ok(out) => Log {
                 argv,
-                detail: advanced::capture(self, root, scratch.path())?,
+                detail: advanced::capture(self, root, &scratch_path)?,
                 exit: out.status.code(),
                 stdout: match self {
                     Self::CargoTest { .. } | Self::CargoClippy { .. } | Self::Loom { .. } => {

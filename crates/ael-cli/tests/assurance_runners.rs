@@ -207,6 +207,77 @@ fn report(output: Output) -> AssuranceReport {
     report.evaluated().unwrap().assurance.clone().unwrap()
 }
 
+#[cfg(unix)]
+#[test]
+fn mutation_logs_accept_an_aliased_temp_dir_but_reject_escaping_files() {
+    use std::env;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let repo = workspace();
+    write_plan(&repo, &cases()[3..]);
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let alias = root.join("alias");
+    fs::create_dir(root.join("scratch")).unwrap();
+    symlink(root.join("scratch"), &alias).unwrap();
+
+    // Only emit a baseline log, never a successful mutation verdict. Exercise
+    // the real collection and containment checks without the optional toolchain.
+    let tool = root.join("cargo-mutants");
+    fs::write(
+        &tool,
+        r#"#!/bin/sh
+set -eu
+if [ "$2" = "--version" ]; then echo "cargo-mutants fixture"; exit 0; fi
+while [ "$1" != "--output" ]; do shift; done
+out="$2/mutants.out"
+mkdir -p "$out/log"
+echo '{"outcomes":[{"log_path":"log/baseline.log"}]}' > "$out/outcomes.json"
+if [ "$ESCAPE" = 1 ]; then
+    ln -s "$0" "$out/log/baseline.log"
+else
+    echo "test baseline ... ok" > "$out/log/baseline.log"
+fi
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
+    let path = env::join_paths(
+        std::iter::once(root.clone()).chain(env::split_paths(&env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    let collect = |out: &str, escape: &str| {
+        command(&repo, env!("CARGO_BIN_EXE_ael"))
+            .env("TMPDIR", &alias)
+            // Cargo can look in CARGO_HOME/bin before the fixture's PATH.
+            .env("CARGO_HOME", root.join("cargo-home"))
+            .env("PATH", &path)
+            .env("ESCAPE", escape)
+            .args([
+                "assurance",
+                "collect",
+                "--plan",
+                "plan.json",
+                "--out",
+                out,
+                "--json",
+            ])
+            .output()
+            .unwrap()
+    };
+    let inside = collect("inside", "0");
+    assert_eq!(inside.status.code(), Some(1), "{inside:?}");
+    let result = report(inside);
+    assert_eq!(result.coverage.supported_scopes, 0);
+    assert_eq!(
+        result.observations[0].record.mutations["off_by_one"],
+        MutationResult::Inconclusive
+    );
+    let outside = collect("outside", "1");
+    assert_eq!(outside.status.code(), Some(2), "{outside:?}");
+    assert!(!repo.path("outside/evidence.json").exists());
+}
+
 #[test]
 #[ignore = "requires cached Loom and libfuzzer-sys, nightly, Kani, cargo-fuzz and cargo-mutants"]
 fn real_bounded_runners_and_a_surviving_fault() {
