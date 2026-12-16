@@ -1,19 +1,13 @@
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import type { AssuranceReport, ClaimAssessment, VerificationAssessment } from '../ael/schema';
 import { carried, shellSearch } from '../ael/search';
 import { CapsLabel, Path } from '../atoms';
 import { SWITCH } from '../chrome/controls';
+import { atPerspective, findPerspective, useWorkbenchPerspectives } from '../Workbench';
 import { AssuranceInsights } from './AssuranceInsights';
-import {
-  criticalGap,
-  type Filter,
-  filterClaims,
-  filters,
-  readSnapshot,
-  statusLabel,
-} from './assurance';
+import { criticalGap, filterClaims, filters, statusLabel } from './assurance';
+import { type MatrixView, readInspection, useInspection } from './inspection';
 import { Lane, MeterBar } from './parts';
 
 function Verification({
@@ -156,22 +150,6 @@ function Claim({
   );
 }
 
-interface MatrixView {
-  filter: Filter;
-  query: string;
-  open: boolean;
-  expanded: string[];
-}
-
-function initialView(report: AssuranceReport, standalone: boolean): MatrixView {
-  return {
-    filter: report.coverage.critical_gaps > 0 ? 'Critical gaps' : 'All',
-    query: '',
-    open: standalone,
-    expanded: [],
-  };
-}
-
 function Matrix({
   ws,
   report,
@@ -250,11 +228,6 @@ function Matrix({
   );
 }
 
-interface Inspection {
-  snapshot: AssuranceReport | null;
-  view: MatrixView;
-}
-
 export function AssurancePanel({
   ws,
   current,
@@ -265,42 +238,31 @@ export function AssurancePanel({
   standalone?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  // The two responsive layouts remount the route. Keep the reader's place with the
-  // file across that swap, and discard both on navigation or a revision change.
-  const client = useQueryClient();
-  const queryKey = ['local-assurance-snapshot', ws, current.revision, standalone];
-  const initial = (): Inspection => ({ snapshot: null, view: initialView(current, standalone) });
-  const { data: inspection = initial() } = useQuery<Inspection>({
-    queryKey,
-    queryFn: skipToken,
-    gcTime: 0,
-  });
-  const { snapshot, view } = inspection;
-  const setSnapshot = (value: AssuranceReport | null) =>
-    client.setQueryData<Inspection>(queryKey, {
-      snapshot: value,
-      view: initialView(value ?? current, standalone),
-    });
-  const update = (next: Partial<MatrixView>) =>
-    client.setQueryData<Inspection>(queryKey, (old = initial()) => ({
-      ...old,
-      view: { ...old.view, ...next },
-    }));
+  const { snapshot, view, example, report, errors, setSnapshot, update, beginRead } = useInspection(
+    ws,
+    current,
+    standalone,
+  );
+  const delivery = findPerspective(useWorkbenchPerspectives(), 'delivery');
   const [error, setError] = useState(false);
   const [reading, setReading] = useState(false);
-  const report = snapshot ?? current;
   const c = report.coverage;
   async function load(file: File) {
+    const signal = beginRead();
     setReading(true);
     setError(false);
     try {
       if (file.size > 16 * 1024 * 1024) throw new Error('File too large');
-      setSnapshot(readSnapshot(JSON.parse(await file.text()), current));
+      const text = await file.text();
+      if (signal.aborted) return;
+      const data = readInspection(JSON.parse(text), current);
+      setSnapshot(data.report, { errors: data.errors, source: data.source });
     } catch {
+      if (signal.aborted) return;
       setSnapshot(null);
       setError(true);
     } finally {
-      setReading(false);
+      if (!signal.aborted) setReading(false);
     }
   }
   return (
@@ -317,6 +279,16 @@ export function AssurancePanel({
           </span>
         ) : (
           <CapsLabel>Evidence × Coverage</CapsLabel>
+        )}
+        {standalone && delivery && (
+          <Link
+            to="/w/$ws"
+            params={{ ws }}
+            search={(prev) => atPerspective(shellSearch.parse(prev), delivery)}
+            className="t-label ml-auto underline decoration-accent underline-offset-2"
+          >
+            {delivery.label}
+          </Link>
         )}
         <input
           ref={input}
@@ -352,16 +324,19 @@ export function AssurancePanel({
       )}
       <div className="t-label flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
         <strong>
-          {snapshot
-            ? 'Imported snapshot'
-            : report.revision === 'spec-only'
-              ? 'Spec only'
-              : 'Declared plan'}
+          {example
+            ? 'Archived example'
+            : snapshot
+              ? 'Imported snapshot'
+              : report.revision === 'spec-only'
+                ? 'Spec only'
+                : 'Declared plan'}
         </strong>
         <span title={report.revision} className="t-mono">
           {report.revision.slice(0, 12)}
         </span>
         {snapshot && <span>{report.passed ? 'Reported pass' : 'Reported failure'}</span>}
+        {!!errors && <strong>Structural errors · {errors}</strong>}
       </div>
       {standalone && (
         <p className="t-body text-secondary">

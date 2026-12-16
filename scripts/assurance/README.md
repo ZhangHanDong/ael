@@ -8,6 +8,23 @@ mise run assurance
 
 The task checks the spec and bindings, audits the plan, fetches locked host dependencies, builds the release WASI compiler, installs the pinned Chromium shell, then collects and replays the plan with `--require-complete`. The first run needs the Rust target and the OS libraries required by Chromium. The verification fixtures also use Git, a Unix shell with `mkfifo`, and OpenSSH's `ssh-keygen`. They create disposable signing keys. The collection itself carries no independent endorsement.
 
+## Read a delivery report
+
+In the Workbench select **Delivery report** and open a saved `report.json`. Select **Add task details** to describe the original request, record the change and choose the relevant requirements. **Save summary** exports a short text file. **Save task and report** keeps the original report and the note in a JSON file that the same view can open again.
+
+An agent can attach the same context after a run. Write to a new file outside the run directory. The input must contain the selected claim IDs.
+
+```sh
+node scripts/assurance/delivery.mjs --run "$run" \
+  --request 'Will one missing critical check prevent delivery?' \
+  --changes 'Checked the gate and the handling of opposing records.' \
+  --claim invariant.scoped_evidence_gate > delivery.json
+```
+
+The [packaging script](delivery.mjs) accepts repeated `--claim` flags and emits `ael-delivery/1`. It copies the run revision and preserves the entire result, including failures. Task notes and selections are supplied context and carry no authority. The reader checks the declarations against the open workspace. Use **Full evidence matrix** to inspect the same file, and replay the original run to check it against the checkout.
+
+For [maintaining this fork](../upstream/README.md), preview upstream changes before updating the checkout. Recheck the plan and collect again when its inputs change.
+
 ## Check the plan before execution
 
 ```sh

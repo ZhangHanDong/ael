@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aelBin, repoRoot } from './engine.ts';
+import { publishExamples } from './site/delivery/runs.mjs';
 
 const root = repoRoot();
 const source = join(dirname(fileURLToPath(import.meta.url)), 'site');
@@ -24,7 +25,12 @@ const ael = (...args) =>
   });
 
 const groups = {
-  'Start here': { zh: '中文导读', tokio: 'Tokio cancellation', 'self-check': 'Verify AEL' },
+  'Start here': {
+    zh: '中文导读',
+    delivery: 'Delivery report',
+    tokio: 'Tokio cancellation',
+    'self-check': 'Verify AEL',
+  },
   Handbook: {
     overview: 'Overview',
     onboarding: 'Onboarding',
@@ -67,6 +73,7 @@ function fromRepo(file) {
 pages.set('tokio', fromRepo('ui/scripts/showcase/tokio/README.md'));
 pages.set('self-check', fromRepo('scripts/assurance/README.md'));
 pages.set('zh', local('zh.md'));
+pages.set('delivery', local('delivery.md'));
 pages.set('skills', local('skills.md'));
 
 function directory(prefix, selected = '') {
@@ -222,6 +229,7 @@ function landing() {
 
 const index = [];
 mkdirSync(docs, { recursive: true });
+publishExamples(docs);
 for (const slug of slugs) renderDoc(slug, index);
 for (const file of ['docs.css', 'docs.js', 'proof.json'])
   copyFileSync(join(source, file), join(docs, file));
