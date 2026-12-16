@@ -1,12 +1,13 @@
 # Agent skills
 
-The CLI embeds three workflows. Each one connects an agent's task to the repository's contracts and verification obligations.
+Choose a workflow for the task. Start with `ael-understand` to explore a project or assess a change without editing source. For a delivery review, give the agent the original request and the saved report. Ask which cases passed and which risks remain open across the project.
 
-| Task                                  | Built-in skill           | How to inspect it     |
-| ------------------------------------- | ------------------------ | --------------------- |
-| Model a repository for the first time | [ael-init](../ael-init/) | `ael skill show init` |
-| Review or revise the model            | [ael-edit](../ael-edit/) | `ael skill show edit` |
-| Implement, debug or refactor          | [ael-code](../ael-code/) | `ael skill show code` |
+| Task                                  | Built-in skill                       | How to inspect it           |
+| ------------------------------------- | ------------------------------------ | --------------------------- |
+| Explore a system or review a change   | [ael-understand](../ael-understand/) | `ael skill show understand` |
+| Model a repository for the first time | [ael-init](../ael-init/)             | `ael skill show init`       |
+| Review or revise the model            | [ael-edit](../ael-edit/)             | `ael skill show edit`       |
+| Implement, debug or refactor          | [ael-code](../ael-code/)             | `ael skill show code`       |
 
 ## Install in a project
 

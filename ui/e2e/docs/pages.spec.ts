@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('the Workbench links to scoped results, docs, and the three embedded skills', async ({
-  page,
-}) => {
+test('the Workbench links to scoped results, docs, and the embedded skills', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('link', { name: 'Evidence × Coverage docs' }).click();
   await expect(page).toHaveURL(/\/ael\/docs\/$/);
@@ -24,7 +22,7 @@ test('the Workbench links to scoped results, docs, and the three embedded skills
     );
   }
   await page.getByRole('link', { name: 'Skills', exact: true }).click();
-  for (const name of ['init', 'edit', 'code']) {
+  for (const name of ['understand', 'init', 'edit', 'code']) {
     const skill = page.getByRole('article').getByRole('link', { name: `ael-${name}`, exact: true });
     await skill.click();
     await expect(page.getByRole('article')).toContainText(`ael skill show ${name}`);

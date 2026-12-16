@@ -24,6 +24,17 @@ const ael = (...args) =>
     env: { ...process.env, AEL_NO_DAEMON: '1' },
   });
 
+// Use the embedded registry so a new upstream skill cannot silently disappear from Pages.
+const skills = ael('skill', 'list')
+  .trim()
+  .split(/\r?\n/)
+  .map((line) => {
+    const slug = /^ael-[a-z0-9-]+(?=\s|$)/.exec(line)?.[0];
+    if (!slug) throw new Error('Unrecognized skill in the CLI registry');
+    return slug;
+  });
+if (new Set(skills).size !== skills.length) throw new Error('Duplicate skill in the CLI registry');
+
 const groups = {
   'Start here': {
     zh: '中文导读',
@@ -40,9 +51,7 @@ const groups = {
   },
   'Agent skills': {
     skills: 'Install skills',
-    'ael-init': 'ael-init',
-    'ael-edit': 'ael-edit',
-    'ael-code': 'ael-code',
+    ...Object.fromEntries(skills.map((slug) => [slug, slug])),
   },
   Reference: {
     commands: 'Commands',
@@ -56,9 +65,10 @@ const slugs = Object.values(groups).flatMap(Object.keys);
 const topics = [...Object.keys(groups.Handbook), ...Object.keys(groups.Reference)];
 const handbook = JSON.parse(ael('doc', '--full', '--json', ...topics)).sections;
 const pages = new Map(handbook.map(({ topic, markdown }) => [topic, markdown]));
-for (const skill of ['init', 'edit', 'code']) {
+for (const slug of skills) {
+  const skill = slug.slice('ael-'.length);
   const body = ael('skill', 'show', skill).replace(/^---\n[\s\S]*?\n---\n+/, '');
-  pages.set(`ael-${skill}`, body.replace(/^(# .+)$/m, `$1\n\n\`ael skill show ${skill}\``));
+  pages.set(slug, body.replace(/^(# .+)$/m, `$1\n\n\`ael skill show ${skill}\``));
 }
 
 function fromRepo(file) {
