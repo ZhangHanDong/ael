@@ -315,7 +315,7 @@ ael.Component("delivery") {
     title = "Release and CI tooling"
     statement = "Runs repository gates, coordinates releases and stages platform packages for distribution."
     parent = ref.component("cli_and_dist")
-    uses = [ref.component("node_fs")]
+    uses = [ref.component("node_fs"), ref.component("node_processes")]
 }
 
 impl.Bind(ref.component("delivery")) {
