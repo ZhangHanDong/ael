@@ -1,0 +1,48 @@
+# Keeping the fork in sync
+
+在仓库根目录运行 `node scripts/upstream/sync.mjs --list`，查看整个上游和逐个提交的试合并结果。命令只更新上游跟踪分支。它不会切换当前分支、覆盖手头的工作、自动提交或推送。完整升级有冲突时，可以先选一个独立改进，在新工作目录中验证。
+
+## Check for changes
+
+Use the repository's Node and a recent Git with `merge-tree --write-tree --merge-base`. Run at the fork root. The script compares **committed HEAD** to `0xff-ai/ael` on `main`. Commit the fork features you want included in a trial before evaluating them.
+
+```sh
+node scripts/upstream/sync.mjs
+node scripts/upstream/sync.mjs --offline --list
+node scripts/upstream/sync.mjs --offline --json
+```
+
+The first online check adds a missing `upstream` remote with a disabled push URL, verifies the fetch URL and fetches only `main` without tags. An existing remote with another URL stops the check. `origin` remains the fork. Offline checks use the last fetched commit. Git may write merge objects during previews. The current index and working files stay untouched.
+
+The report includes the fork commit, upstream commit, common base, distance in each direction and changed file counts. The JSON fields `conflicts`, `protected`, `workflows` and `delivery` name paths to inspect. Categories can overlap. The delivery list highlights the reader and its integration points.
+
+| Status | Exit | Next step |
+| --- | ---: | --- |
+| `current` | 0 | No tree change for this selection. |
+| `clean` | 0 | Eligible for an isolated trial. Check dependencies and behavior before adopting it. |
+| `conflicts` | 1 | Inspect both sides and plan a migration. No worktree is created. |
+| `review` | 1 | A specification, a verifier file or a GitHub workflow needs review. No worktree is created. |
+| Command error | 2 | Check arguments, Git, remote access and the committed manifest. |
+
+`--list` simulates each new single-parent commit independently against the same fork. Its exit code still describes the **whole** update. Review earlier dependencies before picking a seemingly clean patch. A file with a pinned test symbol counts as protected in its entirety. Both `.ael/ael.lock` and `.ael/ael.pins` are recognized. Follow [AGENTS.md](../../AGENTS.md) before a migration that needs specification or bound test changes.
+
+## Try one update
+
+Pick **one** of the following commands. Use a new sibling directory. To try one commit, set `sha` to a hash shown by `--list`.
+
+```sh
+node scripts/upstream/sync.mjs --offline --prepare ../ael-next
+node scripts/upstream/sync.mjs --offline --pick "$sha" --prepare ../ael-one
+```
+
+A clean trial creates a `sync/main-…` or `sync/pick-…` branch from the previewed fork commit and stages the merge or cherry-pick there. The tool checks that the staged tree matches the preview. If Git fails during preparation, inspect the new worktree before continuing. It is retained for review.
+
+In the new directory, read `git status` and `git diff --cached` before executing changed code. Follow the repository instructions for `ael map` and `ael contract`. Run the relevant tests, `ael check --strict`, the self-verification plan and both Workbench variants for affected UI work. Keep separate results for the fork and the trial.
+
+After reviewing and committing a successful full update in the trial, fast-forward the original branch to the printed sync branch with `git merge --ff-only <branch>` from a clean checkout. A full merge records the upstream parent for the next sync. For a selected patch preserve the upstream author and commit reference. If the fork has moved, redo the preview against its new tip.
+
+## Keep future merges small
+
+The [delivery perspective](../../ui/src/delivery/) uses the Workbench's public `definePerspective` API. Registration lives in [main.tsx](../../ui/src/main.tsx). The reader shares snapshots with the fork's [matrix](../../ui/src/review/AssurancePanel.tsx). The upstream router, host API and generated schemas do not need a new route for it. The public examples live under [site/delivery](../../ui/scripts/site/delivery/). The task envelope wraps a normal run at the edge, leaving the engine's report format intact.
+
+Run the isolated Git tests with `node --test scripts/upstream/sync.test.mjs`. They use temporary repositories and never contact GitHub.
