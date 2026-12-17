@@ -19,7 +19,10 @@ specs=$(mktemp -d)
 trap 'rm -rf "$specs"' EXIT
 
 node -e '
-const entries = Object.entries(require(process.argv[1]).upstreams);
+// Variants have independent declarations and archived runs at the same commit.
+const entries = Object.entries(require(process.argv[1]).upstreams)
+  .flatMap(([repo, item]) => [item, ...(item.variants ?? [])].map(({ showcaseId, overlay }) =>
+    [repo, { showcaseId, overlay, upstreamSha: item.upstreamSha }]));
 const selected = entries.filter(([, item]) => !process.argv[2] || item.showcaseId === process.argv[2]);
 if (!selected.length) throw new Error("Unknown showcase " + process.argv[2]);
 for (const [repository, { upstreamSha, overlay, showcaseId }] of selected)
@@ -27,7 +30,7 @@ for (const [repository, { upstreamSha, overlay, showcaseId }] of selected)
 ' "$registry" "${2:-}" | while read -r id repository rev local_dir spec patch; do
   mkdir "$dest/$id"
   source_url="https://github.com/$repository.git"
-  if [[ "$id" == relax && -n "${AEL_RELAX_SOURCE:-}" ]]; then
+  if [[ "$repository" == makepad/relax && -n "${AEL_RELAX_SOURCE:-}" ]]; then
     source_url=$(cd -- "$AEL_RELAX_SOURCE" && pwd -P)
   fi
   fetch "$dest/$id" "$source_url" "$rev"
@@ -36,7 +39,7 @@ for (const [repository, { upstreamSha, overlay, showcaseId }] of selected)
     example="${registry%/*}/$local_dir"
     mkdir "$dest/$id/.ael" "$dest/$id/ael-checks"
     cp "$example"/overlay/{kcl.mod,system.k,ael.pins} "$dest/$id/.ael/"
-    cp "$example"/checks/*.mjs "$dest/$id/ael-checks/"
+    cp "$example"/checks/* "$dest/$id/ael-checks/"
   else
     if [[ ! -d "$specs/.git" ]]; then
       fetch "$specs" https://github.com/0xff-ai/ael-examples.git "$(node -p "require(process.argv[1]).specSha" "$registry")"

@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "expectations": [
+    {
+      "id": "types",
+      "claim": "operation.types::check_types",
+      "obligation": "types",
+      "scope": "five_type_pairs",
+      "property": "Five type pairs agree on acceptance and on the error code and primary line of each rejection.",
+      "method": "node_test",
+      "critical": true,
+      "verifier": "file:ael-checks/types.mjs",
+      "test": "compare five valid and invalid type pairs"
+    },
+    {
+      "id": "borrows",
+      "claim": "operation.types::check_borrows",
+      "obligation": "borrows",
+      "scope": "five_borrow_pairs",
+      "property": "Five borrow pairs agree on acceptance and on the error code and primary line of each rejection.",
+      "method": "node_test",
+      "critical": true,
+      "verifier": "file:ael-checks/borrows.mjs",
+      "test": "compare five valid and invalid borrow pairs",
+      "distinct_from": ["types"]
+    },
+    {
+      "id": "output",
+      "claim": "operation.codegen::execute",
+      "obligation": "output",
+      "scope": "host_integer_rows",
+      "property": "All 263 ordered rows match the independent arithmetic reference under both compilers.",
+      "method": "node_test",
+      "critical": true,
+      "verifier": "file:ael-checks/codegen.mjs",
+      "test": "compare 263 native and JIT rows with a BigInt reference",
+      "distinct_from": ["types", "borrows"]
+    },
+    {
+      "id": "isolation",
+      "claim": "invariant.domain_statics",
+      "obligation": "isolation",
+      "scope": "two_live_domains_during_reload",
+      "property": "A reload in one live domain leaves the other domain's mutable statics unchanged.",
+      "method": "node_test",
+      "critical": true,
+      "verifier": "file:ael-checks/isolation.mjs",
+      "test": "observe two live domains across edits and rollback",
+      "distinct_from": ["types", "borrows", "output"]
+    }
+  ]
+}

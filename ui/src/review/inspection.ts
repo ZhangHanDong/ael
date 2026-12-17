@@ -10,7 +10,14 @@ export interface TaskNote {
   revision: string;
 }
 
-export type Example = 'ael' | 'tokio' | 'tokio-before' | 'relax' | 'relax-before';
+export type Example =
+  | 'ael'
+  | 'tokio'
+  | 'tokio-before'
+  | 'relax'
+  | 'relax-before'
+  | 'relax-lab'
+  | 'relax-lab-before';
 
 interface MatrixView {
   filter: Filter;

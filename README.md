@@ -55,7 +55,8 @@ This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://githu
   <tr>
     <td colspan="4" align="center">
       <h3><a href="https://zhanghandong.github.io/ael/?__ael_route=w/relax%3Fview%3Ddelivery%23zh">Relax ↗</a></h3>
-      <a href="ui/scripts/showcase/relax/overlay/system.k">spec</a> · <a href="ui/scripts/showcase/relax/README.md">verify locally</a> · <a href="https://zhanghandong.github.io/ael/docs/relax/">中文案例</a><br><br>
+      <a href="ui/scripts/showcase/relax/overlay/system.k">spec</a> · <a href="ui/scripts/showcase/relax/README.md">verify locally</a> · <a href="https://zhanghandong.github.io/ael/docs/relax/">中文案例</a><br>
+      <a href="https://zhanghandong.github.io/ael/?__ael_route=w/relax-lab%3Fview%3Ddelivery%23zh">Relax Lab ↗</a> · <a href="ui/scripts/showcase/relax/lab/README.md">two live domains and rustc comparisons</a> · <a href="https://zhanghandong.github.io/ael/docs/relax-lab/">双域隔离与编译器对照</a><br><br>
     </td>
   </tr>
 </table>

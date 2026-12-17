@@ -18,6 +18,8 @@
 
 报告中的 **2 已知未覆盖项** 指运行域隔离和其他平台的 C ABI。前者也是那个关键缺口，后者说明本机结果的适用边界。两个数字不能相加。
 
+> **后续实验已完成。** [Relax Lab](lab/README.md) 在同一份源码上增加了双域观察、类型检查、借用检查和生成代码对照。它单独归档四个场景。这里的两份历史报告仍按原检查范围展示。
+
 ## 先看一次失败的修改
 
 Relax 是面向开发阶段的 Rust 代码 JIT。它能在程序运行时安装修改。[在线更新入口](https://github.com/makepad/relax/blob/044548143c2c52f8a9b96765ab65a630052bb6fc/libs/relax/compiler/src/reload/transaction.rs#L236)会处理同一次保存涉及的多个文件，已有调用也可能继续使用旧代码。
@@ -151,13 +153,13 @@ Relax 的[同步约定](https://github.com/makepad/relax/blob/044548143c2c52f8a9
 
 | 优先级 | 模块                                | 下一条可验证的主张                                                                                                                                                 |
 | ------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P0     | `domain`、`owner`、`sandbox`        | 两个运行域同时持有不同静态值，热重载其中一个时持续观测另一个，确认没有串写                                                                                         |
+| P0     | `domain`、`owner`、`sandbox`        | 在双域采样基础上增加指向静态区的指针、不同布局和运行域销毁后再创建的场景                                                                                           |
 | P0     | `session`、`cache`、`check_reuse`   | 加入同一时间窗口的文件修改、目标 CPU 切换和并发读取尚未发布的缓存                                                                                                  |
 | P1     | `front`、`types/borrowck`、`layout` | 用[已知差异](https://github.com/makepad/relax/blob/044548143c2c52f8a9b96765ab65a630052bb6fc/libs/relax/KNOWN_GAPS.md)中的最小程序对照 rustc 的接受、拒绝与布局结果 |
 | P1     | `codegen`、`backend`、`relax_api`   | 对照优化级别和操作系统，分别记录各目标上的行为与 ABI                                                                                                               |
 | P1     | `inspect`、`runner`、基础库         | 在同步时核对 Cargo 依赖闭包与需携带目录，防止漏带新依赖                                                                                                            |
 
-以运行域隔离为例，先写明两个域的初始值、哪个域被修改、在哪些时点读取另一个域。再为 `domain_statics` 中已有的 `isolation` 补上独立检查，绑定到实际观测这些值的测试。更新验收清单、运行计划与临时副本中的符号固定记录，一并审查变化。在没有新增证据的情况下，保留当前缺口。
+[后续实验](lab/README.md) 沿用 `invariant.domain_statics`、`isolation` 和 `two_live_domains_during_reload`。实验让第二个域持续采样，另用一次故意串写确认观察方法能捕获变化。要更新这份热重载报告，仍需在同一套声明下重新核对所有场景和执行记录。
 
 初次分析中，AEL 从 `compiler/tests` 顶层识别出 478 个含测试符号的文件。该 crate [关闭了自动测试发现](https://github.com/makepad/relax/blob/044548143c2c52f8a9b96765ab65a630052bb6fc/libs/relax/compiler/Cargo.toml#L8)，只显式注册两个集成测试目标。扫描结果不能直接充当执行结果。类似地，Cargo 的 44 个工作区成员中有 9 个目录未列入[同步清单](https://github.com/makepad/relax/blob/044548143c2c52f8a9b96765ab65a630052bb6fc/AGENTS.md#L26)，包括 `libs/thread_local` 和 `platform/network_api`。它们在此版本均已存在，待补的检查是下一次同步是否仍然完整。
 

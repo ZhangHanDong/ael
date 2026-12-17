@@ -29,7 +29,28 @@ export const examples = {
     commit: '0445481',
     run: 'ddab531445097b1f80187a6b3ef87525ceea566db2b6fbc776b0d861a5381a97',
   },
+  'relax-lab': {
+    ws: 'relax-lab',
+    commit: '0445481',
+    run: '7fdecf875a56b1bc2c17d6c0badd0a12ca9e565f022b3b3fb53f8bd315508cda',
+  },
+  'relax-lab-before': {
+    ws: 'relax-lab',
+    commit: '0445481',
+    run: 'a50d6ec6863b76e610e014713bdad77527518c232a84043365a5138fe165c1c8',
+  },
 } as const;
+
+const projectNames = {
+  self: 'AEL',
+  tokio: 'Tokio',
+  relax: 'Relax',
+  'relax-lab': 'Relax Lab',
+};
+
+export function exampleName(key: Example) {
+  return projectNames[examples[key].ws];
+}
 
 const taskClaims = {
   self: [
@@ -44,6 +65,12 @@ const taskClaims = {
     'operation.compiler::read_verdict',
     'operation.backend::c_abi',
   ],
+  'relax-lab': [
+    'invariant.domain_statics',
+    'operation.types::check_types',
+    'operation.types::check_borrows',
+    'operation.codegen::execute',
+  ],
 } satisfies Record<(typeof examples)[Example]['ws'], string[]>;
 
 export function comparisons(ws: string, { phrase: t }: Copy): [Example, string][] {
@@ -57,11 +84,39 @@ export function comparisons(ws: string, { phrase: t }: Copy): [Example, string][
       ['relax-before', t('基础检查', 'Basic checks')],
       ['relax', t('扩展检查', 'Extended checks')],
     ];
+  if (ws === 'relax-lab')
+    return [
+      ['relax-lab-before', t('仅编译器对照', 'Compiler only')],
+      ['relax-lab', t('加入双域观察', 'With two live domains')],
+    ];
   return [];
 }
 
 export function exampleTask(key: Example, report: AssuranceReport, { phrase: t }: Copy) {
   const claims = taskClaims[examples[key].ws];
+  if (key === 'relax-lab' || key === 'relax-lab-before') {
+    return checkTask(
+      {
+        request: t(
+          '热更新会改写另一个运行域的数据吗？选定的编译结果与 rustc 一致吗？',
+          'Can a live edit change data in another domain? Do the selected compiler results agree with rustc?',
+        ),
+        changes:
+          key === 'relax-lab'
+            ? t(
+                '复用三项编译器对照，增加双域观察和一次故意写错域的对照实验。',
+                'Reused the three compiler checks. Observed both domains and tested the observer with a deliberate write to the wrong domain.',
+              )
+            : t(
+                '检查类型、借用和生成代码的结果，尚未观察另一个运行域。',
+                'Compared type checks, borrow checks and generated code. The second domain was not observed.',
+              ),
+        revision: report.revision,
+        claims,
+      },
+      report,
+    );
+  }
   if (key === 'relax' || key === 'relax-before') {
     return checkTask(
       {
@@ -152,6 +207,12 @@ export function exampleTitle(example: Example | undefined, claim: string, { phra
       return t('本机 C ABI 对照', 'Host C ABI comparison');
     case 'invariant.domain_statics':
       return t('运行域间的静态数据隔离', 'Static isolation across domains');
+    case 'operation.types::check_types':
+      return t('类型检查与错误定位', 'Type checks and error locations');
+    case 'operation.types::check_borrows':
+      return t('借用与所有权检查', 'Borrow and ownership checks');
+    case 'operation.codegen::execute':
+      return t('生成代码的运行结果', 'Generated code at runtime');
     case 'requirement.edit_and_check':
       return t('确定修改后实际运行的版本', 'Identify the version under test');
     case 'operation.fs::file_write':
@@ -168,8 +229,25 @@ export function exampleTitle(example: Example | undefined, claim: string, { phra
 // Match the original wording as well as the archive. Never translate an
 // unfamiliar limitation, even if a later report reuses the same claim ID.
 export function exampleLimit(key: Example | undefined, text: string, { phrase }: Copy) {
-  if (!key || examples[key].ws !== 'relax') return text;
+  if (!key || !['relax', 'relax-lab'].includes(examples[key].ws)) return text;
   switch (text) {
+    case 'One sampled atomic counter and one schedule cannot exclude shorter writes between reads, other static layouts or other schedules.':
+      return phrase(
+        '只采样了一个原子计数器。两次读取之间的短暂改写、其他静态数据布局和线程交错仍需单独验证。',
+        text,
+      );
+    case 'Primary columns and diagnostic wording are outside this check. A Copy bound can point at the call or the argument.':
+      return phrase(
+        '本项只核对到行。Copy 约束报错时，Relax 指向调用，rustc 指向参数，列号不同。',
+        text,
+      );
+    case 'These pairs do not exercise unsafe code, complex lifetime inference or suspension across await.':
+      return phrase('这些样例没有覆盖 unsafe 代码、复杂生命周期推断或跨 await 的借用。', text);
+    case 'Integer observations on this host do not cover floating point, other targets or all optimizations.':
+      return phrase(
+        '在 macOS ARM64 上对照了整数运算。浮点数、其他目标平台和更多优化组合仍需另测。',
+        text,
+      );
     case 'This example does not observe a second domain while the first reloads. A cross-domain write could go unnoticed.':
       return phrase(
         '热重载时只观察了一个运行域。如果它改写了另一个域的静态数据，这些检查发现不了。',
@@ -186,6 +264,78 @@ export function exampleLimit(key: Example | undefined, text: string, { phrase }:
 // always rendered from its own text, even when a claim ID happens to match.
 type Wording = { question: [string, string]; result: [string, string] };
 const cases = new Map<string, Map<string, Wording>>([
+  [
+    'invariant.domain_statics',
+    new Map([
+      [
+        'isolation',
+        {
+          question: [
+            'A 热更新时，B 的计数还能保持 73 吗？',
+            'Does B keep its counter at 73 while A reloads?',
+          ],
+          result: [
+            'A 从 11 变到 142，B 的采样值始终为 73。故意把 B 短暂改成 99 再恢复，后台线程捕获了这次改写。',
+            'A went from 11 to 142. Every sample of B was 73. In the control the worker caught a brief change to 99 before B returned to 73.',
+          ],
+        },
+      ],
+    ]),
+  ],
+  [
+    'operation.types::check_types',
+    new Map([
+      [
+        'types',
+        {
+          question: [
+            '只改一行让类型出错，两个编译器都能发现吗？',
+            'Do both compilers catch each one-line type error?',
+          ],
+          result: [
+            '5 对样例的接受或拒绝结果、错误码和主行号均符合预期。E0277 在同一行标出了不同的列。',
+            'All five pairs matched the expected verdict, error code and primary line. E0277 pointed to different columns on the same line.',
+          ],
+        },
+      ],
+    ]),
+  ],
+  [
+    'operation.types::check_borrows',
+    new Map([
+      [
+        'borrows',
+        {
+          question: [
+            '借用冲突和移动后再使用会被拒绝吗？',
+            'Do both compilers reject conflicting loans and use after move?',
+          ],
+          result: [
+            '5 个有效程序都通过了。5 个错误版本都在预期行被拒绝，错误码与 rustc 一致。',
+            'Both compilers accepted all five valid programs and rejected all five variants with the expected error codes and lines.',
+          ],
+        },
+      ],
+    ]),
+  ],
+  [
+    'operation.codegen::execute',
+    new Map([
+      [
+        'output',
+        {
+          question: [
+            '边界值经过移位和回绕运算后，结果还一致吗？',
+            'Do shifts and wrapping arithmetic agree at the boundaries?',
+          ],
+          result: [
+            'Relax JIT、rustc 原生程序与独立的 BigInt 计算逐行一致，共 263 行。',
+            'The Relax JIT, a native rustc build and a separate BigInt computation agreed on all 263 rows in order.',
+          ],
+        },
+      ],
+    ]),
+  ],
   [
     'operation.compiler::live_update',
     new Map([

@@ -1,7 +1,7 @@
 import type { AssuranceReport, ClaimAssessment } from '../ael/schema';
 import type { Example, TaskNote } from '../review/inspection';
 import { type assess, visibleClaims } from './assessment';
-import { exampleCase, exampleLimit, examples, exampleTitle } from './examples';
+import { exampleCase, exampleLimit, exampleName, examples, exampleTitle } from './examples';
 import type { Copy } from './words';
 
 export type Assessment = ReturnType<typeof assess>;
@@ -41,7 +41,7 @@ export function summaryText(
   const lines = [
     t('交付报告', 'Delivery report'),
     example
-      ? `${t('历史示例', 'Archived example')} · ${examples[example].commit}`
+      ? `${t('历史示例', 'Archived example')} · ${exampleName(example)} · ${examples[example].commit}`
       : t('导入的报告', 'Imported report'),
     `${t('运行指纹', 'Run fingerprint')} · ${report.revision}`,
     '',

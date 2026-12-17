@@ -41,6 +41,7 @@ const groups = {
     delivery: 'Delivery report',
     tokio: 'Tokio cancellation',
     relax: 'Relax 热重载验证',
+    'relax-lab': 'Relax 双域与编译对照',
     'self-check': 'Verify AEL',
   },
   Handbook: {
@@ -78,11 +79,14 @@ function fromRepo(file) {
     if (/^(https?:|#)/.test(link)) return match;
     const dest = posix.join(posix.dirname(file), link);
     if (dest.startsWith('handbook/')) return `](../${dest.slice(9).replace('.md', '/')})`;
+    if (dest === 'ui/scripts/showcase/relax/README.md') return '](../relax/)';
+    if (dest === 'ui/scripts/showcase/relax/lab/README.md') return '](../relax-lab/)';
     return `](${repo}/blob/${revision}/${dest})`;
   });
 }
 pages.set('tokio', fromRepo('ui/scripts/showcase/tokio/README.md'));
 pages.set('relax', fromRepo('ui/scripts/showcase/relax/README.md'));
+pages.set('relax-lab', fromRepo('ui/scripts/showcase/relax/lab/README.md'));
 pages.set('self-check', fromRepo('scripts/assurance/README.md'));
 pages.set('zh', local('zh.md'));
 pages.set('delivery', local('delivery.md'));
@@ -105,7 +109,7 @@ function directory(prefix, selected = '') {
 function frame(slug, title, content) {
   const up = slug ? '../' : '';
   return `<!doctype html>
-<html lang="${slug === 'zh' || slug === 'relax' ? 'zh-Hans' : 'en'}">
+<html lang="${['zh', 'relax', 'relax-lab'].includes(slug) ? 'zh-Hans' : 'en'}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)} | AEL</title>
@@ -119,7 +123,7 @@ function frame(slug, title, content) {
   <a class="brand" href="${up || './'}"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>AEL</a>
   <nav aria-label="Main">
     <a href="${up}assurance/">Handbook</a><a href="${up}skills/">Skills</a><a href="${up}tokio/">Tokio</a>
-    <a href="${up}zh/" lang="zh-Hans">中文</a>
+    <a href="${up}relax/">Relax</a><a href="${up}zh/" lang="zh-Hans">中文</a>
   </nav>
   <button type="button" class="search" aria-label="Search docs" aria-haspopup="dialog">
     <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><span>Search docs</span><kbd>/</kbd>
@@ -183,11 +187,14 @@ function renderDoc(slug, index) {
     });
   }
   const intro =
-    slug === 'tokio'
-      ? '<a class="textlink" href="../../?__ael_route=w/tokio/assurance">Open Tokio in the Workbench ↗</a>'
-      : slug === 'relax'
-        ? '<a class="textlink" href="../../?__ael_route=w/relax%3Fview%3Ddelivery%23zh">对照两份 Relax 交付报告 ↗</a>'
-        : '';
+    {
+      tokio:
+        '<a class="textlink" href="../../?__ael_route=w/tokio/assurance">Open Tokio in the Workbench ↗</a>',
+      relax:
+        '<a class="textlink" href="../../?__ael_route=w/relax%3Fview%3Ddelivery%23zh">对照两份 Relax 交付报告 ↗</a>',
+      'relax-lab':
+        '<a class="textlink" href="../../?__ael_route=w/relax-lab%3Fview%3Ddelivery%23zh">查看双域实验报告 ↗</a>',
+    }[slug] ?? '';
   const article = html.replace(/<table>[\s\S]*?<\/table>/g, tableForNarrowScreens);
   const body = `<main class="reader" id="content">
     <details class="drawer"><summary>Browse documentation</summary>${directory('../', slug)}</details>

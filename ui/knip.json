@@ -6,6 +6,8 @@
     "scripts/showcase/tokio/challenge.mjs",
     "scripts/showcase/relax/verify.mjs",
     "scripts/showcase/relax/checks/*.mjs",
+    "scripts/showcase/relax/lab/verify.mjs",
+    "scripts/showcase/relax/lab/checks/*.mjs",
     "scripts/site/docs.css",
     "scripts/site/docs.js"
   ],

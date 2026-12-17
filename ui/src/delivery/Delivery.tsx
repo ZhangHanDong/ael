@@ -18,7 +18,14 @@ import { type Example, useInspection } from '../review/inspection';
 import { Lane } from '../review/parts';
 import { assess } from './assessment';
 import { CaseList } from './CaseList';
-import { comparisons, examples, exampleTask, exampleTitle, loadExample } from './examples';
+import {
+  comparisons,
+  exampleName,
+  examples,
+  exampleTask,
+  exampleTitle,
+  loadExample,
+} from './examples';
 import { type Assessment, download, outstanding, summaryText } from './summary';
 import { TaskEditor } from './TaskEditor';
 import { fileLimit, readDelivery, taskFile } from './task';
@@ -271,6 +278,20 @@ function Reader({
               ))}
             </span>
           ))}
+        {canShowExamples && (ws === 'relax' || ws === 'relax-lab') && (
+          <Link
+            className={actionLink}
+            to="/w/$ws"
+            params={{ ws: ws === 'relax' ? 'relax-lab' : 'relax' }}
+            search={(prev) => ({ ...keep(prev), view: 'delivery' })}
+            hash={t('zh', '')}
+          >
+            {ws === 'relax'
+              ? t('查看双域隔离与编译器对照', 'Explore isolation and compiler comparisons')
+              : t('返回热重载案例', 'Back to live edits')}
+            <ArrowRightIcon aria-hidden />
+          </Link>
+        )}
         {loaded && (
           <>
             <button
@@ -302,6 +323,17 @@ function Reader({
           </>
         )}
       </div>
+      {canShowExamples && ws === 'relax-lab' && (!loaded || example) && (
+        <p className="t-label">
+          {t(
+            '这里单独统计四个场景。原热重载报告的 8 / 9 仍按当时的检查范围展示。',
+            'These four cases have their own scope. The earlier live-edit report retains its original 8 / 9.',
+          )}{' '}
+          <a className={actionLink} href={`${import.meta.env.BASE_URL}docs/relax-lab/`}>
+            {t('查看逐步读数与复现方法', 'See the readings and reproduce the run')}
+          </a>
+        </p>
+      )}
       {error && (
         <p role="alert" className="t-body border-l-2 border-rail pl-2">
           {error === 'large'
@@ -322,8 +354,7 @@ function Reader({
           {example ? (
             <>
               <strong>
-                {t('历史示例', 'Archived example')} ·{' '}
-                {example === 'ael' ? 'AEL' : ws === 'relax' ? 'Relax' : 'Tokio'} · macOS
+                {t('历史示例', 'Archived example')} · {exampleName(example)} · macOS
               </strong>
               <a
                 className={actionLink}

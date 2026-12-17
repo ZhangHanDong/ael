@@ -1,0 +1,70 @@
+{
+  "entities": {
+    "invariant.domain_statics": {
+      "verifier_files": {
+        "ael-checks/isolation.mjs": {
+          "content_hash": "680344540a36834a4cf48063e4ec149c7bcf3fe8dcc6de97955d400a637b731a"
+        }
+      }
+    },
+    "component.compiler": {
+      "signatures": {
+        "libs::relax::compiler::src::domain::create": {
+          "file": "libs/relax/compiler/src/domain.rs",
+          "signature_hash": "04091a295fb1e30425e7bc73a9ba09b38a6f6462855b552e60c25a2757fb2166"
+        },
+        "libs::relax::compiler::src::jit::runtime::call_jit_in": {
+          "file": "libs/relax/compiler/src/jit/runtime.rs",
+          "signature_hash": "a52e855b349699ef7fad827f7cbd427cecece7a5c68bd656b0a504248953797a"
+        },
+        "libs::relax::compiler::src::reload::transaction::apply_update": {
+          "file": "libs/relax/compiler/src/reload/transaction.rs",
+          "signature_hash": "983740ad02b55a59913fe5b3d4aa21622949676e5b2095a11290182e8df2c1ee"
+        },
+        "libs::relax::compiler::src::reload::undo::rollback": {
+          "file": "libs/relax/compiler/src/reload/undo.rs",
+          "signature_hash": "f214d36d8d700b28f6d5e7e35534713e600ed843472d5b5b0bbdaa55cd785785"
+        }
+      }
+    },
+    "operation.codegen::execute": {
+      "signatures": {
+        "libs::relax::codegen::src::native::compile": {
+          "file": "libs/relax/codegen/src/native.rs",
+          "signature_hash": "2903be63d5ccf498ecca5f50e41658a3fdf72bc178d242a0c1f4ff21dc3d8a8e"
+        }
+      },
+      "verifier_files": {
+        "ael-checks/codegen.mjs": {
+          "content_hash": "ff93604244f8db8663447fa6cc1ac15606a5ed63187921898f5938894307a164"
+        }
+      }
+    },
+    "operation.types::check_borrows": {
+      "signatures": {
+        "libs::relax::types::src::borrowck::check_body": {
+          "file": "libs/relax/types/src/borrowck/mod.rs",
+          "signature_hash": "aaf76461ede2f10c83e8243b9e640336082e98a983e78659065ee00afff7ba4d"
+        }
+      },
+      "verifier_files": {
+        "ael-checks/borrows.mjs": {
+          "content_hash": "88c3d55a725b589a034c4306b607f44cc0ec4ec5bce31bde58ae5d266efb7c11"
+        }
+      }
+    },
+    "operation.types::check_types": {
+      "signatures": {
+        "libs::relax::types::src::typeck::checked_body": {
+          "file": "libs/relax/types/src/typeck.rs",
+          "signature_hash": "e6164907e8d4eb241af8abb03ed7ff2211b760c5c0abd8fe8545d704e73b3932"
+        }
+      },
+      "verifier_files": {
+        "ael-checks/types.mjs": {
+          "content_hash": "f94a42e7e97ceeeed5935cfb92eb1992bf70ed8ef8e7eba0611f2851008069ef"
+        }
+      }
+    }
+  }
+}
