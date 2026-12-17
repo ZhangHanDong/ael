@@ -40,6 +40,7 @@ const groups = {
     zh: '中文导读',
     delivery: 'Delivery report',
     tokio: 'Tokio cancellation',
+    relax: 'Relax 热重载验证',
     'self-check': 'Verify AEL',
   },
   Handbook: {
@@ -81,6 +82,7 @@ function fromRepo(file) {
   });
 }
 pages.set('tokio', fromRepo('ui/scripts/showcase/tokio/README.md'));
+pages.set('relax', fromRepo('ui/scripts/showcase/relax/README.md'));
 pages.set('self-check', fromRepo('scripts/assurance/README.md'));
 pages.set('zh', local('zh.md'));
 pages.set('delivery', local('delivery.md'));
@@ -103,7 +105,7 @@ function directory(prefix, selected = '') {
 function frame(slug, title, content) {
   const up = slug ? '../' : '';
   return `<!doctype html>
-<html lang="${slug === 'zh' ? 'zh-Hans' : 'en'}">
+<html lang="${slug === 'zh' || slug === 'relax' ? 'zh-Hans' : 'en'}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)} | AEL</title>
@@ -183,7 +185,9 @@ function renderDoc(slug, index) {
   const intro =
     slug === 'tokio'
       ? '<a class="textlink" href="../../?__ael_route=w/tokio/assurance">Open Tokio in the Workbench ↗</a>'
-      : '';
+      : slug === 'relax'
+        ? '<a class="textlink" href="../../?__ael_route=w/relax%3Fview%3Ddelivery%23zh">对照两份 Relax 交付报告 ↗</a>'
+        : '';
   const article = html.replace(/<table>[\s\S]*?<\/table>/g, tableForNarrowScreens);
   const body = `<main class="reader" id="content">
     <details class="drawer"><summary>Browse documentation</summary>${directory('../', slug)}</details>

@@ -80,6 +80,37 @@ at 1409b1b2a10f575a8d072539d7a5969f2df7f1a2 (Apache License 2.0).
 It changes tokio/.ael/io/io.k and tokio/.ael/ael.lock and adds cancellation
 tests. The Tokio implementation is unchanged.
 
+Relax showcase
+--------------
+
+The static Workbench includes source files from https://github.com/makepad/relax
+at 044548143c2c52f8a9b96765ab65a630052bb6fc. The AEL specification and
+checks in ui/scripts/showcase/relax are maintained separately in this fork.
+Upstream attribution for the Rust Project and other dependencies is at
+https://github.com/makepad/relax/blob/044548143c2c52f8a9b96765ab65a630052bb6fc/NOTICE
+
+MIT License
+
+Copyright (c) 2026 makepad
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Workbench and handbook fonts
 ----------------------------
 

@@ -29,6 +29,14 @@ Tokio 示例原有的两个测试检查延迟报错和写入顺序。它们都�
 
 [查看 Tokio 案例和复现命令](../tokio/)或[打开 Tokio 工作台](../../?__ael_route=w/tokio/assurance)。这四项检查只支持 `operation.fs::file_write` 的四个范围。
 
+## 热重载后，究竟测的是哪一版
+
+Relax 的一个实验里，报告显示三项通过。逐项查看才知道，其中两项在本轮执行过，一项沿用了上轮结果。补丁发生故障后，回滚和故障还可以共用同一个修改批次。
+
+[打开 Relax 交付报告](../../?__ael_route=w/relax%3Fview%3Ddelivery%23zh)，依次点 **基础检查** 和 **扩展检查**。同一份源码上的任务覆盖从 2 / 8 变为 8 / 8。查看 **热重载与回滚**，跟着两次输出判断程序是否恢复。项目仍缺少两个运行域并存时的隔离证据。
+
+[阅读 Relax 分析与复现步骤](../relax/)或[查看 Relax 证据矩阵](../../?__ael_route=w/relax/assurance)。
+
 ## 怎样读工作台
 
 打开[工作台的证据矩阵](../../?__ael_route=w/self/assurance)，或在 **System map** 旁选择 **Evidence × Coverage**。**Health check** 仍保留可展开的矩阵。

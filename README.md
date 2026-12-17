@@ -24,7 +24,7 @@
 
 This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Open the [delivery report](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery), choose **Open self-check example**, then compare the task result with the remaining project risks. Follow a case into the [evidence matrix](https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance) to inspect its checks.
 
-[中文导读](https://zhanghandong.github.io/ael/docs/zh/) · [中文交付报告](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery%23zh) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Self-check experiment](https://zhanghandong.github.io/ael/docs/#experiment) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/)
+[中文导读](https://zhanghandong.github.io/ael/docs/zh/) · [中文交付报告](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery%23zh) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Relax 热重载验证](ui/scripts/showcase/relax/README.md) · [Self-check experiment](https://zhanghandong.github.io/ael/docs/#experiment) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/)
 
 <a id="live-examples"></a>
 
@@ -50,6 +50,12 @@ This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://githu
     <td align="center" width="25%">
       <h3><a href="https://zhanghandong.github.io/ael/?__ael_route=w/preact">Preact ↗</a></h3>
       <a href="https://github.com/0xff-ai/ael-examples/tree/main/preact/.ael">spec</a><br><br>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="4" align="center">
+      <h3><a href="https://zhanghandong.github.io/ael/?__ael_route=w/relax%3Fview%3Ddelivery%23zh">Relax ↗</a></h3>
+      <a href="ui/scripts/showcase/relax/overlay/system.k">spec</a> · <a href="ui/scripts/showcase/relax/README.md">verify locally</a> · <a href="https://zhanghandong.github.io/ael/docs/relax/">中文案例</a><br><br>
     </td>
   </tr>
 </table>

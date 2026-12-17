@@ -54,6 +54,7 @@ jobs:
             --workspace "self=$PWD" \
             --workspace "redis=$RUNNER_TEMP/ael-showcase/redis" \
             --workspace "tokio=$RUNNER_TEMP/ael-showcase/tokio" \
+            --workspace "relax=$RUNNER_TEMP/ael-showcase/relax" \
             --workspace "preact=$RUNNER_TEMP/ael-showcase/preact" \
             --workspace "sqlite=$RUNNER_TEMP/ael-showcase/sqlite"
       - name: Build and verify the static Workbench, handbook and agent skills

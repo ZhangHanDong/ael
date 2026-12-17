@@ -9,25 +9,40 @@ registry="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/showcase-registry.
 fetch() {
   local root=$1 repository=$2 rev=$3
   git -C "$root" init --quiet
-  git -C "$root" fetch --quiet --depth=1 "https://github.com/$repository.git" "$rev"
+  git -C "$root" fetch --quiet --depth=1 --no-tags "$repository" "$rev"
   git -C "$root" checkout --quiet --detach FETCH_HEAD
+  test "$(git -C "$root" rev-parse HEAD)" = "$rev"
 }
 
 mkdir -p "$dest"
 specs=$(mktemp -d)
 trap 'rm -rf "$specs"' EXIT
-fetch "$specs" 0xff-ai/ael-examples "$(node -p "require(process.argv[1]).specSha" "$registry")"
 
 node -e '
 const entries = Object.entries(require(process.argv[1]).upstreams);
 const selected = entries.filter(([, item]) => !process.argv[2] || item.showcaseId === process.argv[2]);
 if (!selected.length) throw new Error("Unknown showcase " + process.argv[2]);
 for (const [repository, { upstreamSha, overlay, showcaseId }] of selected)
-  console.log(showcaseId, repository, upstreamSha, overlay.subdirectory, overlay.patch ?? "");
-' "$registry" "${2:-}" | while read -r id repository rev spec patch; do
+  console.log(showcaseId, repository, upstreamSha, overlay.local ?? "-", overlay.subdirectory ?? "-", overlay.patch ?? "");
+' "$registry" "${2:-}" | while read -r id repository rev local_dir spec patch; do
   mkdir "$dest/$id"
-  fetch "$dest/$id" "$repository" "$rev"
-  cp -R "$specs/$spec" "$dest/$id/.ael"
+  source_url="https://github.com/$repository.git"
+  if [[ "$id" == relax && -n "${AEL_RELAX_SOURCE:-}" ]]; then
+    source_url=$(cd -- "$AEL_RELAX_SOURCE" && pwd -P)
+  fi
+  fetch "$dest/$id" "$source_url" "$rev"
+  if [[ "$local_dir" != - ]]; then
+    # Keep the overlay beside its runner. Hydration never executes the checkout.
+    example="${registry%/*}/$local_dir"
+    mkdir "$dest/$id/.ael" "$dest/$id/ael-checks"
+    cp "$example"/overlay/{kcl.mod,system.k,ael.pins} "$dest/$id/.ael/"
+    cp "$example"/checks/*.mjs "$dest/$id/ael-checks/"
+  else
+    if [[ ! -d "$specs/.git" ]]; then
+      fetch "$specs" https://github.com/0xff-ai/ael-examples.git "$(node -p "require(process.argv[1]).specSha" "$registry")"
+    fi
+    cp -R "$specs/$spec" "$dest/$id/.ael"
+  fi
   if [[ -n "$patch" ]]; then
     git -C "$dest/$id" apply --whitespace=error "${registry%/*}/$patch"
   fi

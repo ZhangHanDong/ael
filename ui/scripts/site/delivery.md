@@ -21,6 +21,12 @@ Open **Basis and limits** for the run fingerprint and reviewer information. This
 
 The original tests checked write order and delayed errors. They did not observe a pending write being cancelled. Of the two added checks, only the single pending write is marked critical. The other checks what remains after a multi-call write is cancelled. See [the experiment](../tokio/) for the exact file contents and the independent fault injections.
 
+## Compare two runs after a live edit
+
+[Open the Relax comparison](../../?__ael_route=w/relax%3Fview%3Ddelivery). Choose **Basic checks** and then **Extended checks**. The task moves from 2 / 8 to 8 / 8 on the same checkout. The project still lacks evidence that a reload in one domain preserves another domain's static data.
+
+Under **Fresh and inherited verdicts**, one of three passes came from an earlier run. A later fault and its rollback shared a group. Their event sequence numbers show which run exercised the restored version. See [the Chinese walkthrough](../relax/) for reproduction commands and limits.
+
 ## Follow one result
 
 Expand a requirement to see the cases. **Check and records** shows the original property, method, verifier and observations. **Inspect in matrix** opens the same run at that requirement in **Evidence × Coverage**. The matrix also shows intent links, verification quality and approval information. The Health check page has its own separate snapshot.

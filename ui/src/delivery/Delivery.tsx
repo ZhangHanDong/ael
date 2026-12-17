@@ -18,7 +18,7 @@ import { type Example, useInspection } from '../review/inspection';
 import { Lane } from '../review/parts';
 import { assess } from './assessment';
 import { CaseList } from './CaseList';
-import { examples, exampleTask, loadExample } from './examples';
+import { comparisons, examples, exampleTask, exampleTitle, loadExample } from './examples';
 import { type Assessment, download, outstanding, summaryText } from './summary';
 import { TaskEditor } from './TaskEditor';
 import { fileLimit, readDelivery, taskFile } from './task';
@@ -131,19 +131,6 @@ function Verdict({
   );
 }
 
-function labelFor(c: ClaimAssessment, example: Example | undefined, { phrase: t }: Copy) {
-  if (!example) return;
-  switch (c.claim) {
-    case 'operation.fs::file_write':
-      return t('文件写入与取消', 'File writes and cancellation');
-    case 'invariant.scoped_evidence_gate':
-      return t('关键检查缺失或出现反例时阻止交付', 'Stop delivery on gaps and counterexamples');
-    case 'operation.ael_cli::collect_and_replay_evidence':
-      return t('核对执行记录与独立签名', 'Check run records and independent signatures');
-    case 'operation.reader::inspect_assurance_snapshot':
-      return t('识别被改动的验证报告', 'Detect a substituted report');
-  }
-}
 function Reader({
   ws,
   current,
@@ -186,9 +173,10 @@ function Reader({
   const review = assess(report, loaded, task, errors);
   const focus = report.claims.find((c) => c.claim === at)?.claim;
   const title = (c: ClaimAssessment) =>
-    labelFor(c, example, words) ?? (graph.get(c.claim)?.entity.title || c.statement);
+    exampleTitle(example, c.claim, words) ?? (graph.get(c.claim)?.entity.title || c.statement);
+  const choices = comparisons(ws, words);
   const canShowExamples =
-    staticDemo && import.meta.env.VITE_STATIC_DOCS === '1' && (ws === 'self' || ws === 'tokio');
+    staticDemo && import.meta.env.VITE_STATIC_DOCS === '1' && (ws === 'self' || choices.length > 0);
   const open = async (source: File | Example) => {
     const signal = beginRead();
     setEditing(false);
@@ -268,7 +256,7 @@ function Reader({
             )
           ) : (
             <span className={SEGMENTS}>
-              {(['tokio-before', 'tokio'] as const).map((k) => (
+              {choices.map(([k, label]) => (
                 <button
                   type="button"
                   key={k}
@@ -278,9 +266,7 @@ function Reader({
                   disabled={loading}
                   onClick={() => void open(k)}
                 >
-                  {k === 'tokio'
-                    ? t('加入取消测试', 'With cancellation tests')
-                    : t('原有测试', 'Original tests')}
+                  {label}
                 </button>
               ))}
             </span>
@@ -336,14 +322,15 @@ function Reader({
           {example ? (
             <>
               <strong>
-                {t('历史示例', 'Archived example')} · {example === 'ael' ? 'AEL' : 'Tokio'} · macOS
+                {t('历史示例', 'Archived example')} ·{' '}
+                {example === 'ael' ? 'AEL' : ws === 'relax' ? 'Relax' : 'Tokio'} · macOS
               </strong>
               <a
                 className={actionLink}
                 href={
                   example === 'ael'
                     ? `https://github.com/ZhangHanDong/ael/commit/${examples.ael.commit}`
-                    : `${import.meta.env.BASE_URL}docs/tokio/`
+                    : `${import.meta.env.BASE_URL}docs/${examples[example].ws}/`
                 }
               >
                 {examples[example].commit} ↗

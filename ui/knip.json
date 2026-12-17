@@ -4,6 +4,8 @@
     "scripts/export-static-demo.mjs",
     "scripts/showcase/tokio/verify.mjs",
     "scripts/showcase/tokio/challenge.mjs",
+    "scripts/showcase/relax/verify.mjs",
+    "scripts/showcase/relax/checks/*.mjs",
     "scripts/site/docs.css",
     "scripts/site/docs.js"
   ],

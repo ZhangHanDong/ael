@@ -1,0 +1,76 @@
+{
+  "entities": {
+    "component.session": {
+      "signatures": {
+        "libs::relax::session::src::options::Options::fingerprint": {
+          "file": "libs/relax/session/src/options.rs",
+          "signature_hash": "b335281c6fcdce58e02417cee3dfb3f1baeb18b6fb9375c9edfa74e4f1a175f9"
+        }
+      }
+    },
+    "operation.backend::c_abi": {
+      "signatures": {
+        "libs::relax::backend::src::cabi::plan": {
+          "file": "libs/relax/backend/src/cabi.rs",
+          "signature_hash": "b5fe75c6769a3eceb74978ce6e3e76737982a83a881a0d671218cba8270dd351"
+        }
+      },
+      "verifier_files": {
+        "ael-checks/abi.mjs": {
+          "content_hash": "f3b704cd4aedbf66303816df19f9a0f781bef3d2ee2e4ec54d906207930739ff"
+        }
+      }
+    },
+    "operation.compiler::live_update": {
+      "signatures": {
+        "libs::relax::compiler::src::reload::transaction::apply_update": {
+          "file": "libs/relax/compiler/src/reload/transaction.rs",
+          "signature_hash": "983740ad02b55a59913fe5b3d4aa21622949676e5b2095a11290182e8df2c1ee"
+        }
+      },
+      "verifier_files": {
+        "ael-checks/async.mjs": {
+          "content_hash": "9311baebe31bf5d4008c9a9f2d2ad87eea3b6a2c959183e69bbe825dd662c1ee"
+        },
+        "ael-checks/patch.mjs": {
+          "content_hash": "4136c4c8795b4c0c1bb1856543195edfaa08504a616a77bdb5149accf1e59749"
+        },
+        "ael-checks/refuse.mjs": {
+          "content_hash": "a340514757ffc17c1d4f40bb947bc75f16ffc82f4f1900e8ca9e4d874a7fa581"
+        },
+        "ael-checks/rollback.mjs": {
+          "content_hash": "43b5740c9d56fc1cc43859545c4f623d0d9ecea27dd4ea9f7ceb97fe5c2749db"
+        }
+      }
+    },
+    "operation.compiler::read_verdict": {
+      "signatures": {
+        "libs::relax::compiler::src::harness_live::cmd_results": {
+          "file": "libs/relax/compiler/src/harness_live.rs",
+          "signature_hash": "4d153f3fee63f6e2ae1b429fb6d4072be84dad185727c27b7b046a3627486f2a"
+        }
+      },
+      "verifier_files": {
+        "ael-checks/verdict.mjs": {
+          "content_hash": "125398c9412ca501e8826853a4cf1cb386e4c96448dbb9944d7b1d6ed9f52c57"
+        }
+      }
+    },
+    "operation.compiler::reuse_check": {
+      "signatures": {
+        "libs::relax::compiler::src::check_reuse::Reuse::open_in": {
+          "file": "libs/relax/compiler/src/check_reuse.rs",
+          "signature_hash": "bf8089399673f3ad0e26871cdda74287d881c9ffe53c3113103fa79515e70db8"
+        }
+      },
+      "verifier_files": {
+        "ael-checks/refresh.mjs": {
+          "content_hash": "3f367e7b29fd359d073fbc3f660e0b33e88bd71e8e2dcb030046e8ba42443c39"
+        },
+        "ael-checks/reuse.mjs": {
+          "content_hash": "44c8fb831203052a030aaaedc192bafdf2364050eea092cccf9c978837e1b062"
+        }
+      }
+    }
+  }
+}

@@ -11,7 +11,7 @@ import { SWITCH } from '../chrome/controls';
 import { criticalGap } from '../review/assurance';
 import type { Example, TaskNote } from '../review/inspection';
 import { type Filter, filters, visibleClaims } from './assessment';
-import { exampleCase } from './examples';
+import { exampleCase, exampleLimit } from './examples';
 import type { Copy } from './words';
 
 interface Cases {
@@ -45,7 +45,7 @@ function Requirement({
       </details>
       {row.declared_gaps?.map((gap) => (
         <p key={gap}>
-          <strong>{t('尚未覆盖', 'Not covered')}</strong> · {gap}
+          <strong>{t('尚未覆盖', 'Not covered')}</strong> · {exampleLimit(example, gap, words)}
         </p>
       ))}
       {!!row.assumptions.length && (

@@ -16,6 +16,11 @@
       },
       "showcaseId": "tokio"
     },
+    "makepad/relax": {
+      "upstreamSha": "044548143c2c52f8a9b96765ab65a630052bb6fc",
+      "overlay": { "local": "showcase/relax" },
+      "showcaseId": "relax"
+    },
     "redis/redis": {
       "upstreamSha": "e88f6acb94c77c9a5b81f0b2a8bd132b2a5c3d3c",
       "overlay": { "owner": "0xff-ai", "repo": "ael-examples", "subdirectory": "redis/.ael" },

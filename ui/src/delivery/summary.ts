@@ -1,7 +1,7 @@
-import type { AssuranceReport } from '../ael/schema';
+import type { AssuranceReport, ClaimAssessment } from '../ael/schema';
 import type { Example, TaskNote } from '../review/inspection';
 import { type assess, visibleClaims } from './assessment';
-import { exampleCase, examples } from './examples';
+import { exampleCase, exampleLimit, examples, exampleTitle } from './examples';
 import type { Copy } from './words';
 
 export type Assessment = ReturnType<typeof assess>;
@@ -36,6 +36,8 @@ export function summaryText(
   words: Copy,
 ) {
   const { phrase: t, state, verdict, action } = words;
+  const limit = (text: string) => exampleLimit(example, text, words);
+  const title = (c: ClaimAssessment) => exampleTitle(example, c.claim, words) ?? c.statement;
   const lines = [
     t('交付报告', 'Delivery report'),
     example
@@ -66,8 +68,10 @@ export function summaryText(
         review.task.scopes,
       ...review.taskClaims.flatMap((c) => [
         '',
-        `${state[c.status]} · ${example ? c.claim : c.statement}`,
-        ...(c.declared_gaps ?? []).map((gap) => `  ${t('尚未覆盖', 'Not covered')} · ${gap}`),
+        `${state[c.status]} · ${title(c)}${example ? ` [${c.claim}]` : ''}`,
+        ...(c.declared_gaps ?? []).map(
+          (gap) => `  ${t('尚未覆盖', 'Not covered')} · ${limit(gap)}`,
+        ),
         ...c.obligations.map((o) => {
           const entry = exampleCase(example, c.claim, o.id, words);
           const result = entry && o.status === 'verified_within_scope' ? ` ${entry.result}` : '';
@@ -90,8 +94,8 @@ export function summaryText(
         .slice(0, 5)
         .map((c) =>
           c.status === 'verified_within_scope' && c.declared_gaps?.length
-            ? `${t('尚未覆盖', 'Not covered')} · ${c.declared_gaps.join(' ')}`
-            : `${state[c.status]} · ${c.statement}`,
+            ? `${t('尚未覆盖', 'Not covered')} · ${c.declared_gaps.map(limit).join(' ')}`
+            : `${state[c.status]} · ${title(c)}`,
         ),
     );
   return `${lines.join('\n')}\n`;

@@ -366,6 +366,9 @@ kbd {
   grid-template-columns: repeat(3, 1fr);
   gap: 2.5rem;
 }
+.pathways {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .pathways a {
   display: flex;
   flex-direction: column;
@@ -654,6 +657,7 @@ dialog button {
   }
   .pathways {
     gap: 1.35rem;
+    grid-template-columns: 1fr 1fr;
   }
   .directory {
     gap: 1.4rem;

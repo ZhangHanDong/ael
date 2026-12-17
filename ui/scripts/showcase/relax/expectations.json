@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "expectations": [
+    {
+      "id": "publish",
+      "claim": "operation.compiler::live_update",
+      "obligation": "publish",
+      "scope": "multi_file",
+      "property": "Both edits across the root and nested module produce the fresh program's output.",
+      "critical": false,
+      "method": "node_test",
+      "verifier": "file:ael-checks/patch.mjs",
+      "test": "publish both changes across files"
+    },
+    {
+      "id": "body",
+      "claim": "operation.compiler::reuse_check",
+      "obligation": "body",
+      "scope": "body_only",
+      "property": "Changing only the dependency body preserves the unaffected caller's verdict.",
+      "critical": false,
+      "method": "node_test",
+      "verifier": "file:ael-checks/reuse.mjs",
+      "test": "reuse the unaffected caller after a body edit"
+    },
+    {
+      "id": "reject",
+      "claim": "operation.compiler::live_update",
+      "obligation": "reject",
+      "scope": "generic_and_closure",
+      "property": "A bad generic edit is refused and a rejected closure edit leaves the next valid edit usable.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:ael-checks/refuse.mjs",
+      "test": "refuse bad edits and keep the closure usable",
+      "distinct_from": ["publish"]
+    },
+    {
+      "id": "recover",
+      "claim": "operation.compiler::live_update",
+      "obligation": "recover",
+      "scope": "rollback_then_edit",
+      "property": "A panicking edit restores both original results before a later valid edit changes only the second result.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:ael-checks/rollback.mjs",
+      "test": "restore the pair before a later patch",
+      "distinct_from": ["publish"]
+    },
+    {
+      "id": "resume",
+      "claim": "operation.compiler::live_update",
+      "obligation": "resume",
+      "scope": "stack_and_future",
+      "property": "Stacked calls and suspended futures yield the expected values across a body edit and an async layout change.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:ael-checks/async.mjs",
+      "test": "distinguish stacked and resumed calls from fresh calls",
+      "distinct_from": ["publish"]
+    },
+    {
+      "id": "freshness",
+      "claim": "operation.compiler::read_verdict",
+      "obligation": "freshness",
+      "scope": "one_edit_then_fault",
+      "property": "The live session distinguishes an inherited pass from fresh passes and labels a rerun on restored code.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:ael-checks/verdict.mjs",
+      "test": "distinguish inherited passes and the reverted run"
+    },
+    {
+      "id": "invalidate",
+      "claim": "operation.compiler::reuse_check",
+      "obligation": "invalidate",
+      "scope": "four_input_changes",
+      "property": "Public signature, macro, feature and environment changes recheck the affected crates.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:ael-checks/refresh.mjs",
+      "test": "invalidate affected checks for four changed inputs",
+      "distinct_from": ["body"]
+    },
+    {
+      "id": "compare",
+      "claim": "operation.backend::c_abi",
+      "obligation": "compare",
+      "scope": "host_cabi",
+      "property": "Five C ABI tests emit the same thirteen result lines under Relax and rustc, grouped by test.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:ael-checks/abi.mjs",
+      "test": "compare thirteen C ABI outputs with rustc"
+    }
+  ]
+}
