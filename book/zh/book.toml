@@ -1,0 +1,23 @@
+[book]
+title = "The AEL Book"
+language = "zh-Hans"
+src = "src"
+description = "从一笔分批采购开始，学会用 AEL 记录工程意图，检查代码契约，收集证据，判断交付范围。"
+
+[build]
+create-missing = false
+build-dir = "../../.cache/ael-book/zh"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+additional-css = ["../reader.css"]
+git-repository-url = "https://github.com/ZhangHanDong/ael"
+edit-url-template = "https://github.com/ZhangHanDong/ael/edit/main/book/zh/{path}"
+site-url = "/ael/book/zh/"
+
+[output.html.search]
+enable = false
+
+[output.html.playground]
+runnable = false

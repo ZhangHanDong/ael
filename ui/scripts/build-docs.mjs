@@ -122,6 +122,7 @@ function frame(slug, title, content) {
 <header><div class="top">
   <a class="brand" href="${up || './'}"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>AEL</a>
   <nav aria-label="Main">
+    <a href="${up}../book/">Book</a>
     <a href="${up}assurance/">Handbook</a><a href="${up}skills/">Skills</a><a href="${up}tokio/">Tokio</a>
     <a href="${up}relax/">Relax</a><a href="${up}zh/" lang="zh-Hans">中文</a>
   </nav>

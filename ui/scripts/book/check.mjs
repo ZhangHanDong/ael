@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+export const root = resolve(import.meta.dirname, '../../..');
+export const read = (path) => readFileSync(join(root, path), 'utf8');
+const baseline = '3def830f3295a8b105d12d995abcb0b0a13d11af';
+const source = `https://github.com/ZhangHanDong/ael/blob/${baseline}/`;
+const rows = (text) => [
+  ...text.matchAll(
+    /^\| ([\w-]+) \| [^|\n]+ \| \[([\w./-]+):(\d+)–(\d+)\]\[([\w-]+)\] \| (\w+) \|$/gm,
+  ),
+];
+const files = new Map();
+
+function registry(text) {
+  const urls = new Map();
+  const cited = new Set();
+  for (const [, key, url] of text.matchAll(/^\[([\w-]+)\]: (https:\/\/\S+)$/gm)) {
+    assert(!urls.has(key), `duplicate reference ${key}`);
+    urls.set(key, url);
+  }
+  assert.equal(urls.get('baseline'), `https://github.com/ZhangHanDong/ael/tree/${baseline}`);
+  for (const [, id, file, lo, hi, key, tier] of rows(text)) {
+    assert.equal(id, key);
+    assert.equal(tier, 'Verified', 'unknown evidence tier');
+    assert(!cited.has(id), `duplicate source ${id}`);
+    assert.equal(urls.get(id), `${source + file}#L${lo}-L${hi}`);
+    if (!files.has(file)) {
+      const body = execFileSync('git', ['show', `${baseline}:${file}`], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+      files.set(file, body.replace(/\n$/, '').split('\n').length);
+    }
+    assert(
+      Number(lo) > 0 && Number(lo) <= Number(hi) && Number(hi) <= files.get(file),
+      `invalid source range ${file}:${lo}`,
+    );
+    cited.add(id);
+  }
+  assert.equal(
+    [...urls.values()].filter((u) => u.startsWith(source)).length,
+    cited.size,
+    'every citation needs a registered range',
+  );
+  return { urls, cited };
+}
+
+function chapter(md, lang, slug, refs) {
+  const which = `${lang}/${slug}`;
+  const headings = [...md.matchAll(/^#{2,3} .+ \{#([a-z0-9-]+)\}$/gm)].map((m) => m[1]);
+  assert.equal(headings.length, md.match(/^#{2,3} /gm)?.length, `${which} section ID`);
+  assert.equal(new Set(headings).size, headings.length, `${which} duplicate section`);
+  assert(md.includes(lang === 'zh' ? '> **定位**' : '> **Use this chapter**'), `${which} reader`);
+  assert(
+    md.includes(lang === 'zh' ? '**版本演化**' : '**Version notes**') &&
+      md.includes(`[AEL ${baseline.slice(0, 7)}][baseline]`),
+    `${which} baseline`,
+  );
+  assert(md.includes('{{#include ../../SOURCES.md:links}}'), `${which} sources`);
+  assert.doesNotMatch(md, /TODO:|\bTBD\b|# 待写|详见第\s*\d+\s*章(?!「)/, which);
+  assert.equal((md.match(/^\x60{3}/gm) ?? []).length % 2, 0, `${which} fence`);
+  const diagrams = md.match(/^\x60{3}mermaid\n/gm)?.length;
+  assert(diagrams > 0, `${which} missing diagram`);
+  const citations = new Set();
+  const links = [];
+  for (const [, label, key] of md.matchAll(/\[([^\]\n]+)\]\[([\w-]+)\]/g)) {
+    assert(refs.urls.has(key), `${which} unknown reference ${key}`);
+    if (refs.cited.has(key)) {
+      const url = refs.urls.get(key);
+      if (/:\d+$/.test(label)) {
+        assert.equal(
+          label,
+          url.slice(source.length).split('-L')[0].replace('#L', ':'),
+          `${which} inaccurate citation`,
+        );
+        citations.add(key);
+      }
+    }
+    links.push(key.replace(/-(en|zh)$/, ''));
+  }
+  assert(citations.size >= 3, `${which} cited lines`);
+  for (const [url] of md.matchAll(/https?:\/\/[^\s)]+/g))
+    assert([...refs.urls.values()].includes(url), `${which} unregistered URL ${url}`);
+  const targets = [...md.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
+  const includes = [...md.matchAll(/^\{\{#include ([^}]+)\}\}$/gm)].map((m) => m[1]);
+  const snippets = [...md.matchAll(/^\x60{3}(\w+)\n([\s\S]*?)^\x60{3}$/gm)]
+    .filter((x) => x[1] !== 'mermaid')
+    .map((x) => x[2]);
+  return { headings, targets, includes, diagrams, links, snippets };
+}
+
+function crosslinks(pages) {
+  for (const [slug, { targets }] of pages)
+    for (const path of targets) {
+      const [name, section] = path.split('#');
+      assert(
+        name.endsWith('.md') && pages.get(name.slice(0, -3))?.headings.includes(section),
+        `${slug} bad link ${path}`,
+      );
+    }
+}
+
+// Exercise the checks in memory. The committed book and the repository spec stay untouched.
+function controls(text, refs, sample) {
+  assert.throws(() => registry(text.replace('| Verified |', '| Assumed |')), /evidence tier/);
+  const verify = (md) => chapter(md, 'zh', 'intent', refs);
+  for (const [from, to] of [
+    ['> **定位**', ''],
+    ['版本演化', ''],
+    ['#included', '#claim'],
+    ['mermaid', 'none'],
+    ['[inventory]', '[absent]'],
+    ['# 多出来', 'TODO: 多出来'],
+  ]) {
+    assert.throws(() => verify(sample.replaceAll(from, to)), `missed mutation ${from}`);
+  }
+  assert.throws(() => verify(`${sample}\nhttps://invalid.example/\n`), /unregistered URL/);
+  assert.throws(
+    () => crosslinks(new Map([['intent', { targets: ['missing.md#read'] }]])),
+    /bad link/,
+  );
+}
+
+export function checkBook() {
+  const text = read('book/SOURCES.md');
+  const refs = registry(text);
+  controls(text, refs, read('book/zh/src/intent.md'));
+  const editions = [];
+  for (const lang of ['zh', 'en']) {
+    const dir = `book/${lang}/src/`;
+    const pages = new Map();
+    let words = 0;
+    const toc = read(`${dir}SUMMARY.md`);
+    for (const [, title, slug] of toc.matchAll(/\[([^\]]+)\]\(([a-z]+)\.md\)/g)) {
+      const md = read(`${dir + slug}.md`);
+      assert(md.startsWith(`# ${title}\n`), `${slug} mismatched title`);
+      pages.set(slug, chapter(md, lang, slug, refs));
+      const body = md
+        .split('\n---\n')[0]
+        .replace(/\x60{3}[\s\S]*?\x60{3}|\]\(.+?\)|\]\[.+?\]|\{#.*?\}/g, ' ');
+      words += (body.match(lang === 'zh' ? /\p{Script=Han}/gu : /[A-Za-z][A-Za-z'-]*/g) ?? [])
+        .length;
+    }
+    assert.equal((toc.match(/^- \[/gm) ?? []).length, 12);
+    assert.equal(pages.size, 15);
+    assert.deepEqual(
+      [...pages.keys()].map((name) => `${name}.md`).sort(),
+      readdirSync(join(root, dir))
+        .filter((f) => f.endsWith('.md') && f !== 'SUMMARY.md')
+        .sort(),
+    );
+    crosslinks(pages);
+    const [min, max] = lang === 'zh' ? [12000, 18000] : [7000, 11000];
+    if (words < min || words > max) console.warn(`${lang} outside editorial target`, min, max);
+    console.log(
+      lang,
+      pages.size,
+      'pages,',
+      words,
+      lang === 'zh' ? 'Han characters' : 'words',
+      refs.cited.size,
+      'verified source ranges',
+    );
+    editions.push([...pages]);
+  }
+  assert.deepEqual(
+    editions[0],
+    editions[1],
+    'edition order, sections, links and commands must agree',
+  );
+  return new Map(editions[0]);
+}

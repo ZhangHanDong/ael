@@ -13,7 +13,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5273 --strictPort",
     "build": "vite build",
-    "build:pages": "VITE_STATIC_DEMO=1 VITE_STATIC_DOCS=1 vite build --outDir dist-pages && bun scripts/build-docs.mjs",
+    "build:pages": "VITE_STATIC_DEMO=1 VITE_STATIC_DOCS=1 vite build --outDir dist-pages && bun scripts/build-docs.mjs && node scripts/book/build.mjs --pages",
+    "build:book": "node scripts/book/build.mjs",
+    "test:book": "node scripts/book/lab.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 5274 --strictPort",
     "gen:schema": "node scripts/gen-schema.ts",
     "typecheck": "tsc --noEmit -p .",

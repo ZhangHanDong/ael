@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreBinaries": ["mdbook", "mdbook-mermaid", "zip"],
   "entry": [
+    "scripts/book/reader.js",
     "scripts/export-static-demo.mjs",
     "scripts/showcase/tokio/verify.mjs",
     "scripts/showcase/tokio/challenge.mjs",

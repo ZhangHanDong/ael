@@ -58,17 +58,29 @@ jobs:
             --workspace "relax-lab=$RUNNER_TEMP/ael-showcase/relax-lab" \
             --workspace "preact=$RUNNER_TEMP/ael-showcase/preact" \
             --workspace "sqlite=$RUNNER_TEMP/ael-showcase/sqlite"
-      - name: Build and verify the static Workbench, handbook and agent skills
+      - name: Install the pinned book tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p book-tools
+          curl -fsSL --retry 3 -o mdbook.tar.gz https://github.com/rust-lang/mdBook/releases/download/v0.4.52/mdbook-v0.4.52-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --retry 3 -o mermaid.tar.gz https://github.com/badboy/mdbook-mermaid/releases/download/v0.16.2/mdbook-mermaid-v0.16.2-x86_64-unknown-linux-gnu.tar.gz
+          echo 'c0b903f01dd8f4edc644372ad2b80b1fdddd12552d37b6a098657cbd8eddd768  mdbook.tar.gz' | sha256sum -c -
+          echo '53212493f30f15248236b26964355fd84bd5ac66359242e42f5aa2fa8d2e4997  mermaid.tar.gz' | sha256sum -c -
+          tar -xzf mdbook.tar.gz -C book-tools mdbook
+          tar -xzf mermaid.tar.gz -C book-tools mdbook-mermaid
+          echo "$RUNNER_TEMP/book-tools" >> "$GITHUB_PATH"
+      - name: Build and verify the Workbench, handbook, agent skills and bilingual book
         env:
           VITE_BASE_PATH: /ael/
         run: |
           mise run ui-install
-          bun run --cwd ui build:pages
+          bun run --cwd ui test:book
           if [[ "${{ steps.playwright-cache.outputs.cache-hit }}" == "true" ]]; then
             bun run --cwd ui playwright install-deps chromium
           else
             bun run --cwd ui playwright install --with-deps chromium
           fi
+          bun run --cwd ui build:pages
           bun run --cwd ui playwright test -c playwright.pages.config.ts
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

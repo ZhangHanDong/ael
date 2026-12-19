@@ -1,0 +1,23 @@
+[book]
+title = "The AEL Book"
+language = "en"
+src = "src"
+description = "Learn to model a repository, check contracts and evaluate scoped evidence by following one purchase order from request to review."
+
+[build]
+create-missing = false
+build-dir = "../../.cache/ael-book/en"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+additional-css = ["../reader.css"]
+git-repository-url = "https://github.com/ZhangHanDong/ael"
+edit-url-template = "https://github.com/ZhangHanDong/ael/edit/main/book/en/{path}"
+site-url = "/ael/book/en/"
+
+[output.html.search]
+enable = false
+
+[output.html.playground]
+runnable = false

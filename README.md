@@ -18,6 +18,7 @@
   <a href="#example">Example</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#trust-model">Trust model</a> ·
+  <a href="https://zhanghandong.github.io/ael/book/">The AEL Book</a> ·
   <a href="https://zhanghandong.github.io/ael/docs/">Evidence × Coverage</a> ·
   <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance">Workbench</a>
 </p>
@@ -25,6 +26,8 @@
 This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Open the [delivery report](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery), choose **Open self-check example**, then compare the task result with the remaining project risks. Follow a case into the [evidence matrix](https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance) to inspect its checks.
 
 [中文导读](https://zhanghandong.github.io/ael/docs/zh/) · [中文交付报告](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery%23zh) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Relax 热重载验证](ui/scripts/showcase/relax/README.md) · [Self-check experiment](https://zhanghandong.github.io/ael/docs/#experiment) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/)
+
+**[The AEL Book](book/README.md)** · [中文阅读](https://zhanghandong.github.io/ael/book/zh/) · [Read in English](https://zhanghandong.github.io/ael/book/en/). Follow a purchase order through an executable lab, then review the Tokio, Relax and AEL self-check reports.
 
 <a id="live-examples"></a>
 

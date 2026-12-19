@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "expectations": [
+    {
+      "id": "pilot",
+      "claim": "requirement.order_total",
+      "obligation": "include_pilot",
+      "scope": "four_of_64",
+      "property": "Four of 64 are already ordered. The next order is 60.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:pilot.mjs",
+      "test": "count the pilot once"
+    },
+    {
+      "id": "full",
+      "claim": "operation.orders::remaining",
+      "obligation": "stop_at_zero",
+      "scope": "all_64",
+      "property": "The next order is zero when all 64 units are already ordered.",
+      "critical": true,
+      "method": "node_test",
+      "verifier": "file:full.mjs",
+      "test": "stop when all units are ordered",
+      "distinct_from": [
+        "pilot"
+      ]
+    }
+  ]
+}
