@@ -1,16 +1,44 @@
 # Sources · 资料索引
 
-The implementation baseline is [ZhangHanDong/ael at 3def830][baseline].
-Every row marked **Verified** points to a passage checked at that revision.
+The implementation baseline is [ZhangHanDong/ael at aeaf71f][baseline].
+The `up-` rows cite [0xff-ai/ael at ef0849c][original], the upstream parent of that merge.
+Each **Verified** row has been checked at the indicated revision.
 That label applies to the cited passage only. Archived runs have their own
 source revisions and environments. They do not certify this checkout.
 
+键名以 `up-` 开头的引用指向上游，其他源码行指向本书所用的 fork。
 本表的 **Verified** 表示已核对所引版本的原文。归档实验保留自己的版本和运行环境。
 [采购练习][kit]和交互算例是本书新写的教学材料，随本书交付。
 操作建议与读者练习不代表项目的强制政策。
 
 | Key | What to check | Pinned source | Status |
 | --- | --- | --- | --- |
+| up-core | The four facets, static scope and verification limits | [handbook/overview.md:3–23][up-core] | Verified |
+| up-ui | Native Workbench, review, setup and file contracts | [README.md:63–68][up-ui] | Verified |
+| up-skills | Agent workflows shipped upstream | [README.md:108–114][up-skills] | Verified |
+| up-bind | Original binding fields and typed gaps | [schema/ael/impl/bind.k:111–122][up-bind] | Verified |
+| up-pipeline | KCL, graph, source index and native engine | [.ael/engine/engine.k:134–147][up-pipeline] | Verified |
+| up-owner | Nested components and forbidden dependencies | [crates/ael-engine/tests/it/external_forbids.rs:1039–1086][up-owner] | Verified |
+| up-http | CLI tests now import shared HTTP helpers | [crates/ael-cli/tests/cli_e2e.rs:1–15][up-http] | Verified |
+| up-embedded | The embedded Workbench test in its own target | [crates/ael-cli/tests/embedded_ui.rs:1–27][up-embedded] | Verified |
+| setup-file | Setup also binds the entire CLI test file | [.ael/assurance/continuity.k:122–126][setup-file] | Verified |
+| setup-checks | The two named checks on the setup obligation | [.ael/assurance/behavior.k:190–209][setup-checks] | Verified |
+| setup-pin | File fingerprint at the time of the merge | [.ael/ael.pins:1401–1416][setup-pin] | Verified |
+| setup-gate | A blocked structural check stops the inventory | [crates/ael-engine/src/session/mod.rs:270–308][setup-gate] | Verified |
+| setup-pages | Request the inventory when exporting the Workbench | [ui/scripts/export-static-demo.mjs:140–142][setup-pages] | Verified |
+| fork-check | Checks, review requirements, mutations and scopes | [schema/ael/impl/bind.k:90–116][fork-check] | Verified |
+| fork-bind | Obligations extend the original Bind fields | [schema/ael/impl/bind.k:140–146][fork-bind] | Verified |
+| fork-key | Five fields identify a matching check | [crates/ael-model/src/assurance/evaluate.rs:11–23][fork-key] | Verified |
+| fork-stale | Old observations do not count as current support | [crates/ael-model/src/assurance/evaluate.rs:105–110][fork-stale] | Verified |
+| fork-web | Spec-only projection in the browser | [crates/ael-wasm/src/snapshot.rs:353–364][fork-web] | Verified |
+| order-declaration | The requirement, owner, operation and decision | [scripts/book/orders/order.k:5–32][order-declaration] | Verified |
+| order-scope | Pilot scope and method in the example | [scripts/book/orders/order.k:34–45][order-scope] | Verified |
+| order-register | Approved figures and the fixed-total assumption | [scripts/book/orders/intents.json:6–14][order-register] | Verified |
+| order-assert | Both the second batch and total are checked | [scripts/book/orders/pilot.mjs:5–9][order-assert] | Verified |
+| order-plan | The two checks use different claims, scopes and files | [scripts/book/orders/plan.json:4–25][order-plan] | Verified |
+| order-fault | A body edit that leaves the full-order case green | [book/steps/change.sh:1–13][order-fault] | Verified |
+| order-outcomes | Lab assertions for partial, stale and faulty results | [ui/scripts/book/lab.mjs:113–130][order-outcomes] | Verified |
+| order-failure | The pilot assertion checks 64 against 60 | [ui/scripts/book/lab.mjs:145–150][order-failure] | Verified |
 | exit-log | Classify nonzero exits as inconclusive | [crates/ael-cli/src/evidence/adapter.rs:412–421][exit-log] | Verified |
 | no-plan | Critical claims with no obligations | [crates/ael-model/tests/assurance.rs:358–393][no-plan] | Verified |
 | run-files | Load saved run inputs | [crates/ael-cli/src/evidence/history.rs:84–96][run-files] | Verified |
@@ -27,10 +55,10 @@ source revisions and environments. They do not certify this checkout.
 | hundred | One missing critical case out of 101 | [crates/ael-model/tests/assurance.rs:312–331][hundred] | Verified |
 | reviewbase | Source register comparison | [.github/workflows/ci.yml:181–196][reviewbase] | Verified |
 | use-report | Saving a task and a local report | [ui/scripts/site/delivery.md:34–44][use-report] | Verified |
-| fork | This fork and the delivery examples | [README.md:25–27][fork] | Verified |
-| goal | Repository intent and deterministic checks | [README.md:67–77][goal] | Verified |
-| install | Building the UI and installing skills | [README.md:93–110][install] | Verified |
-| skills | Four workflows and project copies | [README.md:126–134][skills] | Verified |
+| fork | This fork and the delivery examples | [README.md:26–28][fork] | Verified |
+| goal | Repository intent and deterministic checks | [README.md:70–80][goal] | Verified |
+| install | Building the UI and installing skills | [README.md:96–113][install] | Verified |
+| skills | Four workflows and project copies | [README.md:129–137][skills] | Verified |
 | tools | Node and Bun | [mise.toml:3–6][tools] | Verified |
 | rust | Rust channel | [rust-toolchain.toml:1–4][rust] | Verified |
 | facets | Four facets and the scope of check | [handbook/overview.md:3–5][facets] | Verified |
@@ -67,9 +95,9 @@ source revisions and environments. They do not certify this checkout.
 | logs | Replay and log integrity | [crates/ael-cli/src/evidence/history.rs:110–150][logs] | Verified |
 | before | Find the forbidden outcome | [skills/ael-code/SKILL.md:14–26][before] | Verified |
 | handoff | Protect commitments and report results | [skills/ael-code/SKILL.md:28–43][handoff] | Verified |
-| reader | Reading a task and saving a report | [ui/scripts/site/zh.md:7–15][reader] | Verified |
-| buttons | Inspecting the matrix | [ui/scripts/site/zh.md:48–55][buttons] | Verified |
-| older | Distinguishing archived experiments | [ui/scripts/site/zh.md:75–89][older] | Verified |
+| reader | Reading a task and saving a report | [ui/scripts/site/zh.md:9–17][reader] | Verified |
+| buttons | Inspecting the matrix | [ui/scripts/site/zh.md:50–57][buttons] | Verified |
+| older | Distinguishing archived experiments | [ui/scripts/site/zh.md:77–91][older] | Verified |
 | selection | Cases, limits and shared executions | [ui/scripts/site/delivery.md:5–12][selection] | Verified |
 | cancel | Tokio local and global verdicts | [ui/scripts/site/delivery.md:13–23][cancel] | Verified |
 | reload | Compare two selections on Relax | [ui/scripts/site/delivery.md:24–32][reload] | Verified |
@@ -106,6 +134,7 @@ The source check confirms that these URLs are registered. Browser checks cover t
 page routes separately. Published examples can change as the site changes.
 
 - [baseline][baseline]
+- [original][original]
 - [kit][kit]
 - [manual][manual]
 - [guide][guide]
@@ -127,95 +156,122 @@ page routes separately. Published examples can change as the site changes.
 - [relax-lab-en][relax-lab-en]
 
 <!-- ANCHOR: links -->
-[exit-log]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-cli/src/evidence/adapter.rs#L412-L421
-[no-plan]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-model/tests/assurance.rs#L358-L393
-[run-files]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-cli/src/evidence/history.rs#L84-L96
-[wasm-test]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/src/ael/wasm.test.ts#L78-L107
-[wasm-run]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/assurance/compiler.mjs#L4-L10
-[count-gaps]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-model/src/assurance/evaluate.rs#L263-L276
-[run-origin]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-cli/src/evidence/incremental.rs#L30-L36
-[protocol]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/.ael/assurance/protocol.k#L18-L41
-[labels]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/src/delivery/Delivery.tsx#L73-L115
-[risks]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/src/delivery/summary.ts#L12-L27
-[pending]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/tokio/overlay.patch#L143-L163
-[prefix]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/tokio/overlay.patch#L168-L184
-[challenge]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/tokio/challenge.mjs#L91-L110
-[hundred]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-model/tests/assurance.rs#L312-L331
-[reviewbase]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/.github/workflows/ci.yml#L181-L196
-[use-report]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/delivery.md#L34-L44
-[fork]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/README.md#L25-L27
-[goal]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/README.md#L67-L77
-[install]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/README.md#L93-L110
-[skills]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/README.md#L126-L134
-[tools]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/mise.toml#L3-L6
-[rust]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/rust-toolchain.toml#L1-L4
-[facets]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/overview.md#L3-L5
-[bindings]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/overview.md#L9-L17
-[limits]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/overview.md#L19-L27
-[guard]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/overview.md#L29-L33
-[layout]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/overview.md#L35-L48
-[vet]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/onboarding.md#L21-L31
-[risk]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/onboarding.md#L48-L61
-[size]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L12-L25
-[shape]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L46-L58
-[component]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L111-L120
-[operation]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L167-L179
-[decision]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L193-L200
-[bind]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L209-L229
-[obligations]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L244-L255
-[status]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/authoring.md#L280-L294
-[review]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/workflow.md#L3-L9
-[pin]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/workflow.md#L19-L31
-[merge]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/workflow.md#L48-L68
-[upgrade]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/workflow.md#L68-L78
-[inventory]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L3-L11
-[audit]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L67-L104
-[intents]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L106-L147
-[collect]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L150-L164
-[adapters]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L165-L181
-[reuse]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L183-L200
-[auth]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L202-L210
-[approval]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L230-L242
-[signed]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L243-L259
-[matrix]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/handbook/assurance.md#L261-L265
-[node-run]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-cli/src/evidence/adapter.rs#L353-L359
-[node-test]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-cli/src/evidence/adapter.rs#L439-L459
-[logs]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/crates/ael-cli/src/evidence/history.rs#L110-L150
-[before]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/skills/ael-code/SKILL.md#L14-L26
-[handoff]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/skills/ael-code/SKILL.md#L28-L43
-[reader]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/zh.md#L7-L15
-[buttons]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/zh.md#L48-L55
-[older]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/zh.md#L75-L89
-[selection]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/delivery.md#L5-L12
-[cancel]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/delivery.md#L13-L23
-[reload]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/delivery.md#L24-L32
-[archive]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/site/delivery/README.md#L3-L15
-[overlay]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/tokio/README.md#L3-L7
-[tokio-plan]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/tokio/README.md#L22-L37
-[bytes]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/tokio/README.md#L39-L45
-[faults]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/tokio/README.md#L47-L61
-[relax-plan]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/README.md#L5-L21
-[rollback]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/README.md#L23-L36
-[edits]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/README.md#L38-L60
-[lab]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/lab/README.md#L5-L14
-[domains]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/lab/README.md#L16-L35
-[compilers]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/lab/README.md#L37-L56
-[dependencies]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/lab/README.md#L58-L64
-[lab-run]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/lab/README.md#L66-L85
-[observer]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/ui/scripts/showcase/relax/lab/checks/domain.rs#L103-L150
-[pipeline]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/.ael/engine/engine.k#L134-L147
-[invariant]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/.ael/assurance/protocol.k#L5-L12
-[admission]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/.ael/assurance/protocol.k#L50-L69
-[self]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/assurance/README.md#L1-L9
-[delivery]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/assurance/README.md#L11-L24
-[checklist]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/assurance/README.md#L28-L39
-[control]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/assurance/README.md#L41-L52
-[receipts]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/assurance/README.md#L54-L71
-[roles]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/assurance/README.md#L73-L85
-[upstream]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/upstream/README.md#L5-L23
-[trial]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/scripts/upstream/README.md#L29-L42
-[ci]: https://github.com/ZhangHanDong/ael/blob/3def830f3295a8b105d12d995abcb0b0a13d11af/.github/workflows/ci.yml#L197-L223
-[baseline]: https://github.com/ZhangHanDong/ael/tree/3def830f3295a8b105d12d995abcb0b0a13d11af
+[up-core]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/handbook/overview.md#L3-L23
+[up-ui]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/README.md#L63-L68
+[up-skills]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/README.md#L108-L114
+[up-bind]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/schema/ael/impl/bind.k#L111-L122
+[up-pipeline]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/.ael/engine/engine.k#L134-L147
+[up-owner]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/crates/ael-engine/tests/it/external_forbids.rs#L1039-L1086
+[up-http]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/crates/ael-cli/tests/cli_e2e.rs#L1-L15
+[up-embedded]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/crates/ael-cli/tests/embedded_ui.rs#L1-L27
+[setup-file]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/assurance/continuity.k#L122-L126
+[setup-checks]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/assurance/behavior.k#L190-L209
+[setup-pin]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/ael.pins#L1401-L1416
+[setup-gate]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-engine/src/session/mod.rs#L270-L308
+[setup-pages]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/export-static-demo.mjs#L140-L142
+[fork-check]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/schema/ael/impl/bind.k#L90-L116
+[fork-bind]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/schema/ael/impl/bind.k#L140-L146
+[fork-key]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-model/src/assurance/evaluate.rs#L11-L23
+[fork-stale]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-model/src/assurance/evaluate.rs#L105-L110
+[fork-web]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-wasm/src/snapshot.rs#L353-L364
+[order-declaration]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/book/orders/order.k#L5-L32
+[order-scope]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/book/orders/order.k#L34-L45
+[order-register]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/book/orders/intents.json#L6-L14
+[order-assert]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/book/orders/pilot.mjs#L5-L9
+[order-plan]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/book/orders/plan.json#L4-L25
+[order-fault]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/book/steps/change.sh#L1-L13
+[order-outcomes]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/book/lab.mjs#L113-L130
+[order-failure]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/book/lab.mjs#L145-L150
+[exit-log]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-cli/src/evidence/adapter.rs#L412-L421
+[no-plan]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-model/tests/assurance.rs#L358-L393
+[run-files]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-cli/src/evidence/history.rs#L84-L96
+[wasm-test]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/src/ael/wasm.test.ts#L78-L107
+[wasm-run]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/compiler.mjs#L4-L10
+[count-gaps]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-model/src/assurance/evaluate.rs#L263-L276
+[run-origin]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-cli/src/evidence/incremental.rs#L30-L36
+[protocol]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/assurance/protocol.k#L18-L41
+[labels]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/src/delivery/Delivery.tsx#L73-L115
+[risks]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/src/delivery/summary.ts#L12-L27
+[pending]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/overlay.patch#L143-L163
+[prefix]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/overlay.patch#L168-L184
+[challenge]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/challenge.mjs#L91-L110
+[hundred]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-model/tests/assurance.rs#L312-L331
+[reviewbase]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.github/workflows/ci.yml#L181-L196
+[use-report]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery.md#L34-L44
+[fork]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/README.md#L26-L28
+[goal]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/README.md#L70-L80
+[install]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/README.md#L96-L113
+[skills]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/README.md#L129-L137
+[tools]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/mise.toml#L3-L6
+[rust]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/rust-toolchain.toml#L1-L4
+[facets]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/overview.md#L3-L5
+[bindings]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/overview.md#L9-L17
+[limits]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/overview.md#L19-L27
+[guard]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/overview.md#L29-L33
+[layout]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/overview.md#L35-L48
+[vet]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/onboarding.md#L21-L31
+[risk]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/onboarding.md#L48-L61
+[size]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L12-L25
+[shape]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L46-L58
+[component]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L111-L120
+[operation]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L167-L179
+[decision]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L193-L200
+[bind]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L209-L229
+[obligations]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L244-L255
+[status]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/authoring.md#L280-L294
+[review]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/workflow.md#L3-L9
+[pin]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/workflow.md#L19-L31
+[merge]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/workflow.md#L48-L68
+[upgrade]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/workflow.md#L68-L78
+[inventory]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L3-L11
+[audit]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L67-L104
+[intents]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L106-L147
+[collect]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L150-L164
+[adapters]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L165-L181
+[reuse]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L183-L200
+[auth]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L202-L210
+[approval]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L230-L242
+[signed]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L243-L259
+[matrix]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/handbook/assurance.md#L261-L265
+[node-run]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-cli/src/evidence/adapter.rs#L353-L359
+[node-test]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-cli/src/evidence/adapter.rs#L439-L459
+[logs]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-cli/src/evidence/history.rs#L110-L150
+[before]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/skills/ael-code/SKILL.md#L14-L26
+[handoff]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/skills/ael-code/SKILL.md#L28-L43
+[reader]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/zh.md#L9-L17
+[buttons]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/zh.md#L50-L57
+[older]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/zh.md#L77-L91
+[selection]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery.md#L5-L12
+[cancel]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery.md#L13-L23
+[reload]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery.md#L24-L32
+[archive]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery/README.md#L3-L15
+[overlay]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/README.md#L3-L7
+[tokio-plan]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/README.md#L22-L37
+[bytes]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/README.md#L39-L45
+[faults]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/README.md#L47-L61
+[relax-plan]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/README.md#L5-L21
+[rollback]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/README.md#L23-L36
+[edits]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/README.md#L38-L60
+[lab]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/lab/README.md#L5-L14
+[domains]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/lab/README.md#L16-L35
+[compilers]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/lab/README.md#L37-L56
+[dependencies]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/lab/README.md#L58-L64
+[lab-run]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/lab/README.md#L66-L85
+[observer]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/relax/lab/checks/domain.rs#L103-L150
+[pipeline]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/engine/engine.k#L134-L147
+[invariant]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/assurance/protocol.k#L5-L12
+[admission]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/assurance/protocol.k#L50-L69
+[self]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L1-L9
+[delivery]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L11-L24
+[checklist]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L28-L39
+[control]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L41-L52
+[receipts]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L54-L71
+[roles]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L73-L85
+[upstream]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/upstream/README.md#L5-L23
+[trial]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/upstream/README.md#L29-L42
+[ci]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.github/workflows/ci.yml#L197-L223
+[original]: https://github.com/0xff-ai/ael/tree/ef0849c288663d8b48f5d5e0448cccb51a74fe92
+[baseline]: https://github.com/ZhangHanDong/ael/tree/aeaf71fff1173b7cb91d1069d6044428726c9131
 [kit]: https://github.com/ZhangHanDong/ael/tree/main/scripts/book/orders
 [manual]: https://zhanghandong.github.io/ael/docs/
 [guide]: https://zhanghandong.github.io/ael/docs/zh/

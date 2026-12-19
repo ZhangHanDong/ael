@@ -68,8 +68,8 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
-[README.md:126][skills] · [skills/ael-code/SKILL.md:14][before] · [skills/ael-code/SKILL.md:28][handoff] · [handbook/assurance.md:106][intents]
+[README.md:129][skills] · [skills/ael-code/SKILL.md:14][before] · [skills/ael-code/SKILL.md:28][handoff] · [handbook/assurance.md:106][intents]
 
 {{#include ../../SOURCES.md:links}}

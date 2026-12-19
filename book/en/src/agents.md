@@ -68,8 +68,8 @@ This ends the lab. Keep `$lab` for review and print its location with `printf '%
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
-[README.md:126][skills] · [skills/ael-code/SKILL.md:14][before] · [skills/ael-code/SKILL.md:28][handoff] · [handbook/assurance.md:106][intents]
+[README.md:129][skills] · [skills/ael-code/SKILL.md:14][before] · [skills/ael-code/SKILL.md:28][handoff] · [handbook/assurance.md:106][intents]
 
 {{#include ../../SOURCES.md:links}}

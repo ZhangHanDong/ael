@@ -5,6 +5,7 @@
 # 一　先读结论
 
 - [多出来的四条内存](intent.md)
+- [AEL 如何工作，fork 增加了什么](overview.md)
 - [读懂一份交付报告](workbench.md)
 
 # 二　动手建模

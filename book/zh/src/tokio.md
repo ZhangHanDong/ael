@@ -48,7 +48,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [ui/scripts/showcase/tokio/README.md:3][overlay] · [ui/scripts/showcase/tokio/README.md:22][tokio-plan] · [ui/scripts/showcase/tokio/overlay.patch:143][pending] · [ui/scripts/showcase/tokio/overlay.patch:168][prefix] · [ui/scripts/showcase/tokio/challenge.mjs:91][challenge] · [ui/scripts/site/delivery.md:13][cancel]
 

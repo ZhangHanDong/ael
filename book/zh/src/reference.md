@@ -65,7 +65,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/authoring.md:280][status] · [handbook/assurance.md:3][inventory] · [handbook/workflow.md:3][review] · [handbook/workflow.md:19][pin] · [handbook/assurance.md:183][reuse] · [ui/scripts/site/delivery.md:34][use-report]
 

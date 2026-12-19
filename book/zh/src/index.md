@@ -46,6 +46,11 @@ AEL 的全名是 Agentic Engineering Language。
 
 ### 选一条路线 {#paths}
 
+**我想先弄懂 AEL。**
+
+先看[一笔订单怎样写进仓库](overview.md#system)，再读[上游与这个 fork 的分工](overview.md#fork)。
+试着解释为什么两处测试都能找到，交付仍会被挡住。
+
 **我要判断今天能不能交付。**
 
 先读[项目和任务](workbench.md#two-lenses)，再看
@@ -56,7 +61,7 @@ AEL 的全名是 Agentic Engineering Language。
 **我要在自己的代码里试一遍。**
 
 从[四条内存](intent.md#included)读到[准备工具](start.md#build)，
-按顺序完成第 3 至第 8 章。
+按顺序完成第 4 至第 9 章。
 保留同一个终端和临时目录，做完[修复复核](revision.md#repair)后，
 再用它们[比较两份登记表](agents.md#baseline)。
 
@@ -77,7 +82,7 @@ flowchart TD
   C --> D
 ```
 
-沿左侧目录顺读时，第 6 章是转折点。
+沿左侧目录顺读时，第 7 章是转折点。
 在那之前，你知道哪些测试应该存在。到[第一次采集](evidence.md#collect)，
 你才知道哪些结果可以用来验收。
 直接读案例时，遇到术语可以随时查[双语词表](reference.md#words)。
@@ -112,8 +117,8 @@ Tokio、Relax 和 AEL 自检则来自各自的[归档运行][archive]。
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
-[README.md:25][fork] · [handbook/overview.md:3][facets] · [handbook/assurance.md:3][inventory]
+[README.md:26][fork] · [handbook/overview.md:3][facets] · [handbook/assurance.md:3][inventory]
 
 {{#include ../../SOURCES.md:links}}

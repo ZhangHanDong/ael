@@ -66,7 +66,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/authoring.md:280][status] · [handbook/assurance.md:183][reuse] · [crates/ael-cli/src/evidence/adapter.rs:439][node-test] · [crates/ael-cli/src/evidence/history.rs:110][logs]
 

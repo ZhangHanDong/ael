@@ -78,7 +78,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/assurance.md:3][inventory] · [handbook/assurance.md:67][audit] · [crates/ael-cli/src/evidence/adapter.rs:353][node-run] · [crates/ael-cli/src/evidence/adapter.rs:439][node-test] · [handbook/assurance.md:150][collect] · [handbook/assurance.md:183][reuse]
 

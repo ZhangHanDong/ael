@@ -52,7 +52,7 @@ The type and borrow checks compared 20 small programs. Both compilers reported o
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [ui/scripts/showcase/relax/README.md:5][relax-plan] · [ui/scripts/showcase/relax/README.md:23][rollback] · [ui/scripts/showcase/relax/README.md:38][edits] · [ui/scripts/showcase/relax/lab/README.md:5][lab] · [ui/scripts/showcase/relax/lab/README.md:16][domains] · [ui/scripts/showcase/relax/lab/checks/domain.rs:103][observer] · [ui/scripts/showcase/relax/lab/README.md:37][compilers]
 

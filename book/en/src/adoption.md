@@ -51,7 +51,7 @@ Send the reviewer `$runs/fixed` and the `assurance.revision` from its `report.js
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [handbook/onboarding.md:21][vet] · [handbook/onboarding.md:48][risk] · [handbook/workflow.md:48][merge] · [.github/workflows/ci.yml:181][reviewbase] · [handbook/assurance.md:230][approval] · [scripts/upstream/README.md:5][upstream] · [scripts/upstream/README.md:29][trial]
 

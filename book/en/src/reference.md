@@ -65,7 +65,7 @@ Return to the [reading routes](index.md#paths) or consult the [source register][
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [handbook/authoring.md:280][status] · [handbook/assurance.md:3][inventory] · [handbook/workflow.md:3][review] · [handbook/workflow.md:19][pin] · [handbook/assurance.md:183][reuse] · [ui/scripts/site/delivery.md:34][use-report]
 

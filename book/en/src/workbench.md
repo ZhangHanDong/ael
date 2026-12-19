@@ -48,8 +48,8 @@ Once you have [your own result](evidence.md#artifacts), run `ael serve` in the m
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
-[ui/scripts/site/zh.md:7][reader] · [ui/scripts/site/delivery.md:5][selection] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/site/zh.md:48][buttons] · [ui/scripts/site/zh.md:75][older]
+[ui/scripts/site/zh.md:9][reader] · [ui/scripts/site/delivery.md:5][selection] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/site/zh.md:50][buttons] · [ui/scripts/site/zh.md:77][older]
 
 {{#include ../../SOURCES.md:links}}

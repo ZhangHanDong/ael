@@ -24,7 +24,7 @@ Expect one signature and two verifiers to be added to `.ael/ael.pins`. These rep
 {{#include ../../steps/commit.sh}}
 ```
 
-Read the last line carefully. `2/2 anchors resolved` says both references to tests can be found. The following words, `tests not executed`, matter just as much. That is where this command's job ends. The earlier manual test run does not automatically become execution evidence for this check.
+Read the last line carefully. `2/2 anchors resolved` says both references to tests can be found. The following words, `tests not executed`, matter just as much. That is where this command's job ends. The [earlier manual test run](start.md#observe) does not automatically become execution evidence for this check.
 
 ## Follow one file back to the whole order {#read}
 
@@ -59,7 +59,7 @@ We can now explain why both tests exist. Next we will start from [zero observati
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [handbook/workflow.md:19][pin] · [handbook/overview.md:9][bindings] · [handbook/overview.md:29][guard] · [handbook/authoring.md:46][shape]
 

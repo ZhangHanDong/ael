@@ -22,7 +22,7 @@ cargo build --locked --release --bin ael --target-dir target
 {{#include ../../steps/setup.sh}}
 ```
 
-看到 `Evidence and coverage` 的帮助页后再继续。只有版本号相同还不够，不同分支可能同号。页尾标明的 `3def830` 用来查阅本书分析的实现。采购样例随书加入，构建和取样都用带本书的检出目录。
+看到 `Evidence and coverage` 的帮助页后再继续。只有版本号相同还不够，不同分支可能同号。页尾标明的 `aeaf71f` 用来查阅本书分析的实现。采购样例随书加入，构建和取样都用带本书的检出目录。
 
 ## 把试验和项目隔开 {#workspace}
 
@@ -70,8 +70,8 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
-[README.md:93][install] · [mise.toml:3][tools] · [rust-toolchain.toml:1][rust] · [handbook/overview.md:35][layout]
+[README.md:96][install] · [mise.toml:3][tools] · [rust-toolchain.toml:1][rust] · [handbook/overview.md:35][layout]
 
 {{#include ../../SOURCES.md:links}}

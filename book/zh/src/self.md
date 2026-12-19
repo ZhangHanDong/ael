@@ -47,7 +47,7 @@ flowchart TD
 
 ## 谁来检查测试选得对不对 {#inventory}
 
-回到仓库，再问两个相邻的问题。下面两条命令做静态比较，不会运行计划中的测试。
+回到仓库，先运行 `ael check --strict`。如果检出的是本书用来对照源码的合并提交 `aeaf71f`，会看到[验证器文件已变化](overview.md#sync)。请先查看差异。下列命令要在结构检查通过的版本上运行。它们做静态比较，不会运行计划中的测试。
 
 ```sh
 ael assurance audit --plan scripts/assurance/plan.json \
@@ -70,7 +70,7 @@ ael assurance intent --plan scripts/assurance/plan.json \
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [.ael/engine/engine.k:134][pipeline] · [.ael/assurance/protocol.k:5][invariant] · [.ael/assurance/protocol.k:50][admission] · [crates/ael-model/tests/assurance.rs:312][hundred] · [scripts/assurance/README.md:28][checklist] · [scripts/assurance/README.md:41][control] · [.github/workflows/ci.yml:197][ci]
 

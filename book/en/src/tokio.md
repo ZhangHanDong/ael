@@ -48,7 +48,7 @@ The [fault experiment][faults] introduces four defects one at a time in isolatio
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [ui/scripts/showcase/tokio/README.md:3][overlay] · [ui/scripts/showcase/tokio/README.md:22][tokio-plan] · [ui/scripts/showcase/tokio/overlay.patch:143][pending] · [ui/scripts/showcase/tokio/overlay.patch:168][prefix] · [ui/scripts/showcase/tokio/challenge.mjs:91][challenge] · [ui/scripts/site/delivery.md:13][cancel]
 

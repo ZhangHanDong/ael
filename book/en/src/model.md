@@ -4,7 +4,7 @@
 
 ## Begin with four questions {#facets}
 
-Three months from now, somebody adds a button for a follow-up order. They see `total - pilot` and suspect the first batch is being deducted twice. A comment can describe the subtraction. To decide whether to change it they need to know who asked for it, which component is responsible, what callers can expect and why the design took this shape.
+When we [read the order](overview.md#system), we traced the subtraction back to a design decision. Now it is your turn to write the specification. After each block of KCL, predict which name the next declaration will reference and check where it leads.
 
 AEL represents those objects in KCL. Read a name in parentheses as an identifier and the fields in braces as its description. `ref` refers to an object by ID. Here is `order.k` in order, split only at blank lines.
 
@@ -57,7 +57,7 @@ Look for four entities, one stated gap and `pins: missing` on the map. Read the 
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [handbook/overview.md:3][facets] · [handbook/authoring.md:46][shape] · [handbook/authoring.md:209][bind] · [handbook/authoring.md:244][obligations]
 

@@ -48,8 +48,8 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
-[ui/scripts/site/zh.md:7][reader] · [ui/scripts/site/delivery.md:5][selection] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/site/zh.md:48][buttons] · [ui/scripts/site/zh.md:75][older]
+[ui/scripts/site/zh.md:9][reader] · [ui/scripts/site/delivery.md:5][selection] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/site/zh.md:50][buttons] · [ui/scripts/site/zh.md:77][older]
 
 {{#include ../../SOURCES.md:links}}

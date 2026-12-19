@@ -1,6 +1,37 @@
-# First edition review · 初版复核
+# Review record · 书稿复核
 
 [中文目录](zh/src/SUMMARY.md) · [English contents](en/src/SUMMARY.md) · [Sources](SOURCES.md)
+
+## Chapter 2 · AEL 与 fork 的分工
+
+新增[中文第 2 章](zh/src/overview.md)与[对应英文版](en/src/overview.md)，比较
+[上游 ef0849c](https://github.com/0xff-ai/ael/tree/ef0849c288663d8b48f5d5e0448cccb51a74fe92)
+和[合并版本 aeaf71f](https://github.com/ZhangHanDong/ael/tree/aeaf71fff1173b7cb91d1069d6044428726c9131)。
+原有 88 段引文在新版本中逐行核对，7 段移到了新的行号。两版实操现在从第 4 章延续到第 9 章。
+本章的[合并案例](zh/src/overview.md#sync)记录了这一版的[结构检查](https://github.com/ZhangHanDong/ael/actions/runs/50506245119)
+和 [Pages 构建](https://github.com/ZhangHanDong/ael/actions/runs/50506245066)遇到的问题。
+
+Both executables reported `0.3.0`. We built each checkout separately and ran the
+ordinary binding experiment with both. Only the fork ran the assurance plan.
+The checkout at `aeaf71f` has a separate self-check failure. The upstream split
+of `cli_e2e.rs` changed a whole-file verifier covered by the fork's pins.
+We reproduced the diagnostic in a clean checkout of that commit. The exported
+`check.json` retained the diagnostic and had no `assurance` field. The temporary
+order repositories exercise their own specs and their own pins.
+
+The factual, technical and bilingual reviews agreed on the following changes.
+All recommendations were accepted after checking the cited sources.
+
+| Decision | Owning section | How to verify |
+| --- | --- | --- |
+| O1 · Introduce KCL and fork, then show what the two versions share. Move hands-on work to chapters 4–9. | [System](en/src/overview.md#system) | Follow the preface and the transition into [modeling](en/src/model.md#facets). |
+| O2 · Distinguish the rule from the purchase figures and fixed-total assumption. | [Order](en/src/overview.md#system) | Read [the declaration](../scripts/book/orders/order.k#L5-L8) against [the register](../scripts/book/orders/intents.json#L6-L14). |
+| O3 · Treat a weak initial assertion separately from edits to a pinned file. | [Bindings](en/src/overview.md#core) | Check the [two assertions](../scripts/book/orders/pilot.mjs#L5-L9) and [pinning](en/src/contracts.md#pin). |
+| O4 · Identify each case by all five fields. The Node runner checks the selected name after running the file. | [Matching](en/src/overview.md#match) | Compare both [plan entries](../scripts/book/orders/plan.json) and the [adapter](../crates/ael-cli/src/evidence/adapter.rs#L439-L451). |
+| O5 · Specify which build and fixture ran, reject a fork binary passed as the upstream comparison, and explain inconclusive exits. | [Experiment](en/src/overview.md#experiment) | Repeat [the control](README.md#build-and-verify) with each CLI and inspect [the failure](en/src/revision.md#failure). |
+| O6 · Start the report walkthrough at the example loader. | [Route](en/src/overview.md#route) | Open [the two views](en/src/workbench.md#two-lenses) before following a check. |
+
+## First edition · 初版复核
 
 本版核对的 AEL 实现是 [`3def830`](https://github.com/ZhangHanDong/ael/tree/3def830f3295a8b105d12d995abcb0b0a13d11af)。
 采购练习随书新增。案例中的 Tokio、Relax 和 AEL 自检数字取自各自的归档运行。
@@ -12,7 +43,7 @@ material. The Tokio, Relax and AEL examples keep their own source revisions. The
 checks read those archives and execute the order lab. They do not rerun the entire
 Tokio or Relax experiment or grant release approval.
 
-## Decision record
+### Decision record
 
 Three review passes covered both manuscripts. Each row below consolidates overlapping
 findings after checking the implementation, a saved result or the reader's command.
@@ -39,7 +70,7 @@ All findings were accepted. No rejected or partial findings remain.
 | D11 · Intent | Quote the original [forbidden outcome](../scripts/book/orders/intents.json#L14) before changing it. Ask readers to predict the result with and without a baseline. |
 | D12 · Copy | Identify the earlier manual run, separate the open question from the expected result and use consistent language for the two observations. |
 
-## Repeat the checks
+### Repeat the checks
 
 Use the [build instructions](README.md#build-and-verify) from a checkout that contains
 the cited commit. The source checker tests invalid references and headings in memory.

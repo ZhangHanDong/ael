@@ -22,7 +22,7 @@ Build the Workbench first so the native CLI can use its assets. The next block c
 {{#include ../../steps/setup.sh}}
 ```
 
-Look for the help page titled `Evidence and coverage` before continuing. Two forks can share the same version number. The reference to `3def830` at the end of each chapter identifies the implementation we studied. The examples arrived with the book. Use a checkout that contains the book to build and copy them.
+Look for the help page titled `Evidence and coverage` before continuing. Two forks can share the same version number. The reference to `aeaf71f` at the end of each chapter identifies the implementation we studied. The examples arrived with the book. Use a checkout that contains the book to build and copy them.
 
 ## Keep the experiment separate {#workspace}
 
@@ -70,8 +70,8 @@ The expected values 60 and 64 come straight from the agreement with the buyer. I
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
-[README.md:93][install] · [mise.toml:3][tools] · [rust-toolchain.toml:1][rust] · [handbook/overview.md:35][layout]
+[README.md:96][install] · [mise.toml:3][tools] · [rust-toolchain.toml:1][rust] · [handbook/overview.md:35][layout]
 
 {{#include ../../SOURCES.md:links}}

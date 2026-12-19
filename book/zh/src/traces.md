@@ -53,7 +53,7 @@ sequenceDiagram
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/overview.md:9][bindings] · [handbook/assurance.md:3][inventory] · [crates/ael-cli/src/evidence/history.rs:110][logs] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/showcase/relax/lab/checks/domain.rs:103][observer] · [scripts/assurance/README.md:73][roles]
 

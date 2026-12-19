@@ -14,6 +14,8 @@ test('readers can reach both editions, search locally and switch at the same sec
   expect([...(await download.body()).subarray(0, 4)]).toEqual([0x50, 0x4b, 3, 4]);
   await page.getByRole('link', { name: '阅读中文版' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans');
+  // The shortcut is installed by reader.js at the end of the new document.
+  await expect(page.locator('dialog.book-search')).toBeAttached();
   await page.keyboard.press('/');
   const search = page.getByRole('dialog');
   await search.getByRole('searchbox').fill('双域观察');
@@ -22,6 +24,7 @@ test('readers can reach both editions, search locally and switch at the same sec
   await page.locator('a.edition').click();
   await expect(page).toHaveURL(/\/ael\/book\/en\/relax.html#plans$/);
   await expect(page.locator('main #plans')).toBeInViewport();
+  await expect(page.locator('dialog.book-search')).toBeAttached();
   await page.getByRole('button', { name: 'Search book' }).click();
   const field = search.getByRole('searchbox');
   await field.fill('not-in-this-index');
@@ -29,12 +32,42 @@ test('readers can reach both editions, search locally and switch at the same sec
   await field.fill('OLDNEW');
   await search.locator('a[href="tokio.html#pending"]').click();
   await expect(page.locator('main #pending')).toBeInViewport();
+  await expect(page.locator('dialog.book-search')).toBeAttached();
   await page.keyboard.press('/');
   await page.keyboard.press('Escape');
   await expect(search).toBeHidden();
   await page.locator('.menu-title a').click();
   await page.getByRole('link', { name: 'Read in English' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
+test('the overview links original bindings to the fork and follows the same example in English', async ({
+  page,
+}) => {
+  await page.goto('./book/zh/index.html');
+  await page.locator('main a[href="overview.html#fork"]').click();
+  await expect(page.locator('main #fork')).toBeInViewport();
+  await page.locator('a.edition').click();
+  await expect(page).toHaveURL(/\/book\/en\/overview\.html#fork$/);
+  await expect(page.locator('main #fork')).toBeInViewport();
+  const chapter = page.locator('main');
+  for (const owner of ['0xff-ai', 'ZhangHanDong']) {
+    const href = await chapter
+      .locator(`a[href^="https://github.com/${owner}/ael/blob/"][href*="/schema/ael/impl/bind.k#"]`)
+      .first()
+      .getAttribute('href');
+    expect(href).toMatch(/\/blob\/[a-f0-9]{40}\/schema\/ael\/impl\/bind\.k#L\d+-L\d+$/);
+  }
+  await expect(chapter.locator('pre')).toContainText('verified_by');
+  await expect(chapter.getByRole('row').filter({ hasText: 'file:pilot.mjs' })).toHaveCount(1);
+  await expect(page.locator('dialog.book-search')).toBeAttached();
+  await page.keyboard.press('/');
+  const search = page.getByRole('dialog');
+  await search.getByRole('searchbox').fill('four_of_64');
+  await search.locator('a[href="overview.html#match"]').click();
+  await expect(chapter.locator('#match')).toBeInViewport();
+  await chapter.locator('a[href="revision.html#failure"]').click();
+  await expect(page.locator('main #failure')).toBeInViewport();
 });
 
 test('the pilot example distinguishes a partial order from an exhausted allocation', async ({
@@ -72,6 +105,10 @@ for (const lang of ['zh', 'en'])
     });
     await page.goto('./book/');
     await expect(page.locator('main h1')).toBeVisible();
+    await expect(page.locator(`.overview-links a[hreflang^="${lang}"]`)).toHaveAttribute(
+      'href',
+      `${lang}/overview.html`,
+    );
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
     );
@@ -79,7 +116,8 @@ for (const lang of ['zh', 'en'])
     const urls = await page
       .locator('.chapter a')
       .evaluateAll((links) => links.map((a) => (a as HTMLAnchorElement).href));
-    expect(new Set(urls).size).toBe(15);
+    expect(new Set(urls).size).toBe(16);
+    expect(urls[2]).toBe(new URL('overview.html', page.url()).href);
     const ids = new Map<string, string[]>();
     const links = new Set<string>();
     for (const url of urls) {
@@ -125,7 +163,7 @@ for (const lang of ['zh', 'en'])
       if (anchor) expect(ids.get(target.href), href).toContain(anchor);
     }
     await page.goto(`./book/${lang}/print.html`);
-    await expect(page.locator('main h1')).toHaveCount(15);
-    await expect(page.locator('main figure img')).toHaveCount(16);
+    await expect(page.locator('main h1')).toHaveCount(urls.length);
+    await expect(page.locator('main figure img')).toHaveCount(17);
     expect(errors).toEqual([]);
   });

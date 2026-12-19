@@ -55,11 +55,11 @@ Give the expected result and the open question one sentence each.
 
 > With four and 64 units already purchased, the next orders should be 60 and zero respectively. The buyer still needs to decide how to handle returns.
 
-Notice the word *should*. To tell when a report earns the past tense, look at [the two views of a report](workbench.md#two-lenses).
+Notice the word *should*. [The next chapter](overview.md#system) follows the order through AEL, from what we promise to what we can report in the past tense.
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [handbook/overview.md:3][facets] · [handbook/overview.md:19][limits] · [handbook/assurance.md:3][inventory]
 

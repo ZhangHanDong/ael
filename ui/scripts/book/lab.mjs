@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { checkBook, read, root } from './check.mjs';
 
 const steps = [...checkBook().values()]
@@ -22,12 +22,66 @@ for (const key of [
   'GIT_DIR',
   'GIT_WORK_TREE',
   'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
   'AEL_BASE',
   'AEL_ROOT',
   'AEL_ALLOW_SPEC_EDIT',
 ])
   delete env[key];
 const binary = join(root, 'target/release/ael');
+
+// Chapter 2 uses only the bindings common to the two CLIs. Start a second
+// repository so that the comparison never rewrites a committed specification.
+function checkAnchors(cli, upstream = false) {
+  const label = upstream ? 'Upstream' : 'Fork';
+  const help = spawnSync(cli, ['assurance', '--help'], { cwd: scratch, env, timeout: 10000 });
+  if (help.error) throw help.error;
+  assert.equal(
+    help.status,
+    upstream ? 2 : 0,
+    upstream
+      ? 'AEL_UPSTREAM_BIN must be the upstream CLI without the assurance command'
+      : 'The book requires the fork CLI with the assurance command',
+  );
+  const common = read('scripts/book/orders/order.k').split('impl.Bind(ref.requirement(');
+  assert.equal(common.length, 2);
+  const control = [
+    'ael() { "$BOOK_CLI" "$@"; }',
+    read('book/steps/start.sh'),
+    "cat > .ael/system.k <<'KCL'",
+    common[0] + read('book/anchors.k'),
+    'KCL',
+    read('book/steps/baseline.sh'),
+    read('book/steps/commit.sh'),
+    'node --test pilot.mjs full.mjs',
+    read('book/steps/change.sh'),
+    'ael check --strict --json > "$lab/anchors.json"',
+    'pwd',
+  ].join('\n');
+  const lines = execFileSync('bash', ['-eu', '-c', control], {
+    cwd: root,
+    env: { ...env, BOOK_CLI: cli },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  const cwd = lines.trim().split('\n').at(-1);
+  const report = JSON.parse(readFileSync(join(cwd, '../anchors.json'), 'utf8'));
+  assert.equal(report.resolved_verifiers, 2);
+  assert.equal(report.total_verifiers, 2);
+  const pilot = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'pilot.mjs'], {
+    cwd,
+    env,
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.equal(pilot.status, 1, pilot.stderr);
+  assert.match(pilot.stdout, /ERR_ASSERTION/);
+  assert.match(pilot.stdout, /actual: 64/);
+  assert.match(pilot.stdout, /expected: 60/);
+  console.log(
+    `${label}: 2/2 anchors resolved. The full order passes and the pilot assertion fails.`,
+  );
+}
 
 // Use the exact reader commands in one shell. Record the individual statuses even
 // when a failing gate is deliberately allowed by the teaching example.
@@ -155,6 +209,8 @@ try {
   assert.equal(drift.passed, false);
   assert.deepEqual(drift.changes, [{ id: 'one_order', change: 'changed' }]);
   execFileSync('git', ['diff', '--exit-code', 'HEAD'], { cwd, env });
+  checkAnchors(binary);
+  if (env.AEL_UPSTREAM_BIN) checkAnchors(resolve(env.AEL_UPSTREAM_BIN), true);
   console.log(
     steps.length,
     'lab steps passed. Supported cases 0 → 1 → 2 → 0 stale → 1 faulty → 2 restored. Intent drift blocked.',

@@ -83,6 +83,16 @@ html, button, input { font-family: var(--book-sans); }
 }
 .editions nav a:first-child { color: #fff; background: #075943; }
 .editions nav a:hover { color: white; background: #003d30; text-decoration: none; }
+.overview-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: 22px;
+  font-size: 15px;
+  color: #075943;
+}
+.editions .overview-links a { text-decoration: underline; text-underline-offset: .22em; }
+.overview-links a:hover { text-decoration-thickness: 2px; }
 .bookplate {
   box-sizing: border-box;
   width: 100%;

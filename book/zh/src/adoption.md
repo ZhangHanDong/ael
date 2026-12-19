@@ -51,7 +51,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/onboarding.md:21][vet] · [handbook/onboarding.md:48][risk] · [handbook/workflow.md:48][merge] · [.github/workflows/ci.yml:181][reviewbase] · [handbook/assurance.md:230][approval] · [scripts/upstream/README.md:5][upstream] · [scripts/upstream/README.md:29][trial]
 

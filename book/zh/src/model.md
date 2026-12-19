@@ -4,7 +4,7 @@
 
 ## 从四个问题开始 {#facets}
 
-想象三个月后有人要给采购流程加一个「追加采购」按钮。他看见 `total - pilot`，可能认为减法是重复扣减。写注释能告诉他这行在做什么。为了让他判断能否改动，还需要知道谁提出要求、哪个组件负责、对调用方承诺了什么、当初为什么如此设计。
+[读订单时](overview.md#system)，我们从「为什么要减去首批」追到了当初的决定。现在换你来写这份规范。读每段 KCL 时，先猜下一段会引用哪个名字，再看它实际指向谁。
 
 AEL 用 KCL 表达这些对象。读下面的文件时，可以把圆括号里的名字当成稳定的标识，把花括号里的字段当成描述。`ref` 按标识引用已有对象。这里按原顺序拆开 `order.k`，只省去了段间空行。
 
@@ -57,7 +57,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/overview.md:3][facets] · [handbook/authoring.md:46][shape] · [handbook/authoring.md:209][bind] · [handbook/authoring.md:244][obligations]
 

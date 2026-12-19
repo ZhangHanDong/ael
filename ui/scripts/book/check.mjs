@@ -5,8 +5,10 @@ import { join, resolve } from 'node:path';
 
 export const root = resolve(import.meta.dirname, '../../..');
 export const read = (path) => readFileSync(join(root, path), 'utf8');
-const baseline = '3def830f3295a8b105d12d995abcb0b0a13d11af';
+const baseline = 'aeaf71fff1173b7cb91d1069d6044428726c9131';
+const upstream = 'ef0849c288663d8b48f5d5e0448cccb51a74fe92';
 const source = `https://github.com/ZhangHanDong/ael/blob/${baseline}/`;
+const original = `https://github.com/0xff-ai/ael/blob/${upstream}/`;
 const rows = (text) => [
   ...text.matchAll(
     /^\| ([\w-]+) \| [^|\n]+ \| \[([\w./-]+):(\d+)–(\d+)\]\[([\w-]+)\] \| (\w+) \|$/gm,
@@ -16,32 +18,36 @@ const files = new Map();
 
 function registry(text) {
   const urls = new Map();
-  const cited = new Set();
+  const cited = new Map();
   for (const [, key, url] of text.matchAll(/^\[([\w-]+)\]: (https:\/\/\S+)$/gm)) {
     assert(!urls.has(key), `duplicate reference ${key}`);
     urls.set(key, url);
   }
   assert.equal(urls.get('baseline'), `https://github.com/ZhangHanDong/ael/tree/${baseline}`);
+  assert.equal(urls.get('original'), `https://github.com/0xff-ai/ael/tree/${upstream}`);
   for (const [, id, file, lo, hi, key, tier] of rows(text)) {
     assert.equal(id, key);
     assert.equal(tier, 'Verified', 'unknown evidence tier');
     assert(!cited.has(id), `duplicate source ${id}`);
-    assert.equal(urls.get(id), `${source + file}#L${lo}-L${hi}`);
-    if (!files.has(file)) {
-      const body = execFileSync('git', ['show', `${baseline}:${file}`], {
+    const fromUpstream = id.startsWith('up-');
+    const prefix = fromUpstream ? original : source;
+    const object = `${fromUpstream ? upstream : baseline}:${file}`;
+    assert.equal(urls.get(id), `${prefix}${file}#L${lo}-L${hi}`, `misattributed source ${id}`);
+    if (!files.has(object)) {
+      const body = execFileSync('git', ['show', object], {
         cwd: root,
         encoding: 'utf8',
       });
-      files.set(file, body.replace(/\n$/, '').split('\n').length);
+      files.set(object, body.replace(/\n$/, '').split('\n').length);
     }
     assert(
-      Number(lo) > 0 && Number(lo) <= Number(hi) && Number(hi) <= files.get(file),
+      Number(lo) > 0 && Number(lo) <= Number(hi) && Number(hi) <= files.get(object),
       `invalid source range ${file}:${lo}`,
     );
-    cited.add(id);
+    cited.set(id, `${file}:${lo}`);
   }
   assert.equal(
-    [...urls.values()].filter((u) => u.startsWith(source)).length,
+    [...urls.values()].filter((u) => u.startsWith(source) || u.startsWith(original)).length,
     cited.size,
     'every citation needs a registered range',
   );
@@ -68,20 +74,20 @@ function chapter(md, lang, slug, refs) {
   const links = [];
   for (const [, label, key] of md.matchAll(/\[([^\]\n]+)\]\[([\w-]+)\]/g)) {
     assert(refs.urls.has(key), `${which} unknown reference ${key}`);
-    if (refs.cited.has(key)) {
-      const url = refs.urls.get(key);
-      if (/:\d+$/.test(label)) {
-        assert.equal(
-          label,
-          url.slice(source.length).split('-L')[0].replace('#L', ':'),
-          `${which} inaccurate citation`,
-        );
-        citations.add(key);
-      }
+    if (refs.cited.has(key) && /:\d+$/.test(label)) {
+      assert.equal(label, refs.cited.get(key), `${which} inaccurate citation`);
+      citations.add(key);
     }
     links.push(key.replace(/-(en|zh)$/, ''));
   }
   assert(citations.size >= 3, `${which} cited lines`);
+  if (slug === 'overview') {
+    assert(md.includes(`[0xff-ai/ael ${upstream.slice(0, 7)}][original]`), `${which} upstream`);
+    assert(
+      links.some((id) => id.startsWith('up-')),
+      `${which} upstream citations`,
+    );
+  }
   for (const [url] of md.matchAll(/https?:\/\/[^\s)]+/g))
     assert([...refs.urls.values()].includes(url), `${which} unregistered URL ${url}`);
   const targets = [...md.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
@@ -106,6 +112,7 @@ function crosslinks(pages) {
 // Exercise the checks in memory. The committed book and the repository spec stay untouched.
 function controls(text, refs, sample) {
   assert.throws(() => registry(text.replace('| Verified |', '| Assumed |')), /evidence tier/);
+  assert.throws(() => registry(text.replace(original, source)), /misattributed source/);
   const verify = (md) => chapter(md, 'zh', 'intent', refs);
   for (const [from, to] of [
     ['> **定位**', ''],
@@ -144,8 +151,10 @@ export function checkBook() {
       words += (body.match(lang === 'zh' ? /\p{Script=Han}/gu : /[A-Za-z][A-Za-z'-]*/g) ?? [])
         .length;
     }
-    assert.equal((toc.match(/^- \[/gm) ?? []).length, 12);
-    assert.equal(pages.size, 15);
+    const chapters = (toc.match(/^- \[/gm) ?? []).length;
+    assert.equal(chapters, 13);
+    assert.equal(pages.size, chapters + 3, 'preface and two appendices');
+    assert.deepEqual([...pages.keys()].slice(1, 4), ['intent', 'overview', 'workbench']);
     assert.deepEqual(
       [...pages.keys()].map((name) => `${name}.md`).sort(),
       readdirSync(join(root, dir))

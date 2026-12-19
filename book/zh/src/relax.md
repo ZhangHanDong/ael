@@ -52,7 +52,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [ui/scripts/showcase/relax/README.md:5][relax-plan] · [ui/scripts/showcase/relax/README.md:23][rollback] · [ui/scripts/showcase/relax/README.md:38][edits] · [ui/scripts/showcase/relax/lab/README.md:5][lab] · [ui/scripts/showcase/relax/lab/README.md:16][domains] · [ui/scripts/showcase/relax/lab/checks/domain.rs:103][observer] · [ui/scripts/showcase/relax/lab/README.md:37][compilers]
 

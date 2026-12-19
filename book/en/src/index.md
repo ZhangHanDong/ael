@@ -50,6 +50,12 @@ You can pick up the Rust and KCL vocabulary as you go.
 
 ### Choose a route {#paths}
 
+**I want to understand AEL first.**
+
+Follow [one order through the repository](overview.md#system), then see
+[what the fork adds to upstream AEL](overview.md#fork).
+Explain how both tests can be found while delivery remains blocked.
+
 **I need to decide what to accept today.**
 
 Read [the two views of a report](workbench.md#two-lenses).
@@ -61,7 +67,7 @@ try writing a [bounded delivery decision](adoption.md#verdict).
 
 Start with the [four modules](intent.md#included), then
 [build the CLI](start.md#build).
-Follow chapters 3 through 8 in order.
+Follow chapters 4 through 9 in order.
 Keep the same terminal and temporary directory while you
 [verify the repair](revision.md#repair) and
 [compare the registers](agents.md#baseline).
@@ -84,7 +90,7 @@ flowchart TD
   C --> D
 ```
 
-Chapter 6 is the turning point.
+Chapter 7 is the turning point.
 Up to then you will know which tests should exist.
 [Your first collection](evidence.md#collect) tells you which results you can use.
 If you go straight to the cases, keep the
@@ -121,8 +127,8 @@ Will that prevent the warehouse from receiving 68?
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
-[README.md:25][fork] · [handbook/overview.md:3][facets] · [handbook/assurance.md:3][inventory]
+[README.md:26][fork] · [handbook/overview.md:3][facets] · [handbook/assurance.md:3][inventory]
 
 {{#include ../../SOURCES.md:links}}

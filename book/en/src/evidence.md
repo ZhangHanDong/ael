@@ -78,7 +78,7 @@ Keep the `both` directory. When we [break the implementation](revision.md#break)
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [handbook/assurance.md:3][inventory] · [handbook/assurance.md:67][audit] · [crates/ael-cli/src/evidence/adapter.rs:353][node-run] · [crates/ael-cli/src/evidence/adapter.rs:439][node-test] · [handbook/assurance.md:150][collect] · [handbook/assurance.md:183][reuse]
 

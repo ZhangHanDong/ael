@@ -55,11 +55,11 @@ flowchart TD
 
 > 在已购 4 条和已购 64 条这两个例子里，后续数量分别应为 60 和 0。退货后的数量怎么计算，仍需采购负责人决定。
 
-留意第一句里的用词。动手运行前，我们用的是「应为」。想知道一份报告何时有资格说「实测为」，请打开[项目与任务](workbench.md#two-lenses)。
+留意第一句里的用词。动手运行前，我们用的是「应为」。[下一章](overview.md#system)沿着这笔订单看 AEL 怎样保存承诺，怎样从「应为」走到「实测为」。
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/overview.md:3][facets] · [handbook/overview.md:19][limits] · [handbook/assurance.md:3][inventory]
 

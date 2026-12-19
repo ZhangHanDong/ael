@@ -24,7 +24,7 @@
 {{#include ../../steps/commit.sh}}
 ```
 
-现在看最后一行。`2/2 anchors resolved` 表明两处测试引用都能解析。紧跟着的 `tests not executed` 同样重要。刚才命令的工作到这里就结束了。第 3 章手动执行过的测试不会自动变成这次检查的运行证据。
+现在看最后一行。`2/2 anchors resolved` 表明两处测试引用都能解析。紧跟着的 `tests not executed` 同样重要。刚才命令的工作到这里就结束了。[先前手动执行的测试](start.md#observe)不会自动变成这次检查的运行证据。
 
 ## 从一个文件找回整笔订单 {#read}
 
@@ -59,7 +59,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL 3def830][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
 
 [handbook/workflow.md:19][pin] · [handbook/overview.md:9][bindings] · [handbook/overview.md:29][guard] · [handbook/authoring.md:46][shape]
 

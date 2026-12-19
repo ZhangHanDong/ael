@@ -53,7 +53,7 @@ sequenceDiagram
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [handbook/overview.md:9][bindings] · [handbook/assurance.md:3][inventory] · [crates/ael-cli/src/evidence/history.rs:110][logs] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/showcase/relax/lab/checks/domain.rs:103][observer] · [scripts/assurance/README.md:73][roles]
 

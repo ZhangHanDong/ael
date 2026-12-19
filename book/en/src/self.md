@@ -47,7 +47,7 @@ Imagine a maintainer deciding to accept anything above 95% coverage. The first t
 
 ## Who checks the choice of tests? {#inventory}
 
-Ask the repository two adjacent questions. These commands perform static comparisons without executing the tests selected in the plan.
+Run `ael check --strict` in the repository first. If you checked out the source reference commit `aeaf71f`, expect a [changed verifier file](overview.md#sync). Review the diff. Run the following commands on a revision that passes the structural check. They compare declarations without executing the tests in the plan.
 
 ```sh
 ael assurance audit --plan scripts/assurance/plan.json \
@@ -70,7 +70,7 @@ On a reviewed checkout with the required tools, [`mise run assurance`][self] exe
 
 ---
 
-**Version notes** · Based on [AEL 3def830][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
 
 [.ael/engine/engine.k:134][pipeline] · [.ael/assurance/protocol.k:5][invariant] · [.ael/assurance/protocol.k:50][admission] · [crates/ael-model/tests/assurance.rs:312][hundred] · [scripts/assurance/README.md:28][checklist] · [scripts/assurance/README.md:41][control] · [.github/workflows/ci.yml:197][ci]
 
