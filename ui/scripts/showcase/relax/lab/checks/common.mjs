@@ -2,14 +2,24 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 export const runner = resolve('target/release/relax');
 const clean = Object.fromEntries(
   Object.entries(process.env).filter(([k]) => !k.startsWith('RELAX_')),
 );
 
+// Associate the exact --extern value with the runner's transitive dependencies.
+// The standalone rustc comparisons must keep their original search paths.
+const dependencyFlags = new Map();
+
 export function run(bin, args, { cwd = process.cwd(), status = 0, timeout = 120_000 } = {}) {
+  if (bin === 'rustc' && args.includes('--extern')) {
+    const flags = args.flatMap((arg, i) =>
+      args[i - 1] === '--extern' ? (dependencyFlags.get(arg) ?? []) : [],
+    );
+    args = [...args, ...flags];
+  }
   const result = spawnSync(bin, args, {
     cwd,
     encoding: 'utf8',
@@ -51,11 +61,32 @@ export function build() {
     .map((row) => JSON.parse(row));
   assert.ok(events.some((e) => e.reason === 'build-finished' && e.success));
   assert.ok(events.some((e) => e.reason === 'compiler-artifact' && e.executable === runner));
-  const libs = events
-    .filter((e) => e.reason === 'compiler-artifact' && e.target.name === 'relax_compiler')
+  const { library, dependencies } = compilerArtifacts(events);
+  dependencyFlags.set(
+    `relax_compiler=${library}`,
+    dependencies.flatMap((dir) => ['-L', `dependency=${dir}`]),
+  );
+  return library;
+}
+
+// Cargo may put each crate in its own directory. Only link artifacts from
+// this build. Scanning a warm target can mix incompatible crate versions.
+export function compilerArtifacts(events) {
+  const artifacts = events.filter((e) => e.reason === 'compiler-artifact');
+  const libs = artifacts
+    .filter((e) => e.target.name === 'relax_compiler')
     .flatMap((e) => e.filenames.filter((path) => path.endsWith('.rlib')));
   assert.equal(libs.length, 1);
-  return libs[0];
+  const [library] = libs;
+  const dirs = new Set();
+  for (const { filenames, target } of artifacts) {
+    for (const file of filenames) {
+      if (file.endsWith('.rlib') || target.kind.includes('proc-macro')) dirs.add(dirname(file));
+    }
+  }
+  // The probe already includes the compiler's own directory.
+  dirs.delete(dirname(library));
+  return { library, dependencies: [...dirs] };
 }
 
 export function project(t, source) {
