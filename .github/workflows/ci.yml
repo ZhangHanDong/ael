@@ -98,18 +98,33 @@ jobs:
             sha256sum "$RUNNER_TEMP/$name" > "$RUNNER_TEMP/$name.sha256"
           )
           build_reference 115d079f3d45e3ffae74b49e5e120bd52e92c8eb legacy-ael
-          build_reference 3db2e1ec2f3422ba081d9c58234d2d33eefc2250 reference-ael
+          case "$AEL_BASE" in
+            5ca8db2c71d67d674e399fab149f7f65ab4f258c|9c3dc69c32aa979dd66fb5a4944e28461e6740fe)
+              build_reference 3db2e1ec2f3422ba081d9c58234d2d33eefc2250 previous-ael ;;
+          esac
+          build_reference 517a48eed3081ef5232eb2d0751df2f9449935a0 reference-ael
 
       - name: Check both sides of the pinned v0.2 to v0.3 migration
         if: env.AEL_BASE == '5ca8db2c71d67d674e399fab149f7f65ab4f258c'
         run: |
-          sha256sum --check "$RUNNER_TEMP/legacy-ael.sha256" "$RUNNER_TEMP/reference-ael.sha256"
+          sha256sum --check "$RUNNER_TEMP/legacy-ael.sha256" "$RUNNER_TEMP/previous-ael.sha256"
           node scripts/assurance/migration.mjs --base "$AEL_BASE" \
-            --legacy "$RUNNER_TEMP/legacy-ael" --current "$RUNNER_TEMP/reference-ael" \
+            --legacy "$RUNNER_TEMP/legacy-ael" --current "$RUNNER_TEMP/previous-ael" \
             > "$RUNNER_TEMP/review/migration.json"
           # The old tree does not parse under v0.3. Only this exact pair of immutable
           # trees has a migration comparison. Diff all subsequent edits as usual.
           echo "AEL_BASE=1b0260535c64dd850d326a1fa299cc6ed62bf987" >> "$GITHUB_ENV"
+
+      - name: Check the pinned language-pack migration and its critical selections
+        if: env.AEL_BASE == '9c3dc69c32aa979dd66fb5a4944e28461e6740fe'
+        run: |
+          sha256sum --check "$RUNNER_TEMP/previous-ael.sha256" "$RUNNER_TEMP/reference-ael.sha256"
+          node scripts/assurance/pack-migration.mjs --base "$AEL_BASE" \
+            --previous "$RUNNER_TEMP/previous-ael" --current "$RUNNER_TEMP/reference-ael" \
+            > "$RUNNER_TEMP/review/pack-migration.json"
+          # The previous schema cannot represent language-pack bindings. Check
+          # all subsequent edits against the independently checked merge tree.
+          echo "AEL_BASE=517a48eed3081ef5232eb2d0751df2f9449935a0" >> "$GITHUB_ENV"
 
       # The CLI build script tracks ui/dist. A missing directory invalidates every
       # individual cargo test invocation in the evidence plan.
@@ -177,7 +192,7 @@ jobs:
         run: |
           node scripts/assurance/bootstrap.mjs --legacy-reference --reference "$RUNNER_TEMP/legacy-ael" \
             --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/legacy-ael.sha256")" --candidate target/debug/ael > "$RUNNER_TEMP/review/bootstrap.json"
-          node --test scripts/assurance/controls.mjs
+          node --test scripts/assurance/controls.mjs ui/scripts/showcase/bindings.test.mjs
           register=scripts/assurance/intents.json
           baseline=()
           if git cat-file -e "$AEL_BASE:$register"; then

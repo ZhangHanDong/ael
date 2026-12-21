@@ -23,6 +23,10 @@ pub(super) enum ReuseScope {
 }
 
 impl ReuseScope {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "Serde passes a field reference to skip_serializing_if"
+    )]
     pub fn is_workspace(&self) -> bool {
         *self == Self::Workspace
     }

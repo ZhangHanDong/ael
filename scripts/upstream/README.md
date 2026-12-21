@@ -43,11 +43,21 @@ After reviewing and committing a successful full update in the trial, fast-forwa
 
 ## The v0.3 transition
 
-The fork integrates upstream `0ee0624` through a two-parent merge. A new sync starts there. The older compiler understood `ael.lock` and binding forms that v0.3 no longer accepts. The Workbench now reads phase results and keeps explicit `impl.Gap` entries visible even when every declared scope has passed.
+The fork integrated upstream `0ee0624` through a two-parent merge. The older compiler understood `ael.lock` and binding forms that v0.3 no longer accepts. The Workbench now reads phase results and keeps explicit `impl.Gap` entries visible even when every declared scope has passed.
 
 For the one push from `5ca8db2`, [migration.mjs](../assurance/migration.mjs) verifies the exact ancestry, runs strict checks on both snapshots with their corresponding binaries, compares the first 219 plan entries and 14 checklist items, and checks all 29 existing critical commitments. The review artifact records changed selections and the added cases. Inspect those changes against the original requirements. Matching counts alone cannot show that the renamed tests still observe the same behavior. The comparison also records two changes specific to this transition. A parameterized history verifier now requires both concrete filename cases to run. Ownership of the views moved to the Workbench, which triggers fresh checks for WASI loading, navigation and schema parity.
 
 CI then checks subsequent changes against the migrated v0.3 snapshot, including the complete intent register and the ordinary breaking-change gate. The legacy binary exercises the shared controls. A second v0.3 build replays the collected evidence. Both run in the same CI job, so a matching replay provides regression evidence only. Future syncs use the fork's main branch as their comparison base.
+
+## The language-pack transition
+
+Merge `517a48e` joins the fork at `9c3dc69` with upstream `4601933`. The CLI now reads `code`, `verifiers`, `gaps` and `affects` in KCL bindings and writes pin scheme 2. Keep archived examples at the revisions they describe. The Pages build adapts copies of older workspaces for the current reader.
+
+For the push from `9c3dc69`, [pack-migration.mjs](../assurance/pack-migration.mjs) checks the two parents and runs both compilers on detached snapshots. It records the one stale `cli_e2e.rs` pin inherited from the previous main and requires a clean strict check on the merge. It accounts for each upstream pin, including the adjusted WASI self-model test.
+
+The migration preserves all 127 earlier scopes. Of the 242 earlier checks, 224 remain unchanged and 18 move or split into 35 selections. The new pack isolation and worker thread checks bring the plan to 261 checks across 129 scopes and 97 claims. Four critical selections now require ten concrete tests. The register keeps all 32 original commitments, their sources, assumptions and forbidden outcomes. The 14 independent checklist items stay unchanged.
+
+CI saves both snapshots and every moved selection in `ael-review/pack-migration.json`. It then compares later edits with the checked merge. Future pushes follow the ordinary base comparison.
 
 ## Keep future merges small
 
