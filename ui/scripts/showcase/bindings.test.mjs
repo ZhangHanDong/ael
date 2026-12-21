@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { currentBindings } from './bindings.mjs';
+import { packageGraph } from './relax/lab/dependencies.mjs';
 
 test('a component keeps its globs and its concrete anchors in the same binding', () => {
   const source = `impl.Bind(ref.component("queue")) {
@@ -87,4 +88,53 @@ test('hydrating a local Relax overlay preserves every byte checked by its runner
     const { entities } = JSON.parse(readFileSync(new URL('ael.pins', base), 'utf8'));
     assert.equal(currentBindings(spec, entities), spec, source);
   }
+});
+
+test('the lab checks one owner per Cargo manifest and matches edges to uses', () => {
+  const metadata = {
+    workspace_root: '/repo',
+    workspace_members: ['cli', 'lib'],
+    packages: [
+      {
+        id: 'cli',
+        name: 'runner',
+        manifest_path: '/repo/tools/Cargo.toml',
+        dependencies: [{ path: '/repo/core', name: 'engine' }],
+      },
+      { id: 'lib', name: 'engine', manifest_path: '/repo/core/Cargo.toml', dependencies: [] },
+    ],
+  };
+  const component = (id, pattern, uses) => ({
+    entity: { key: { kind: 'component', id }, body: { Component: { uses } } },
+    impl_binding: {
+      code: [
+        { kind: 'symbol', name: 'run', file: 'tools/src/main.rs' },
+        { kind: 'glob', pattern },
+      ],
+    },
+  });
+  const tools = component('tools', 'tools/**', [{ kind: 'component', id: 'core' }]);
+  const core = component('core', 'core/**', []);
+  assert.deepEqual(packageGraph(metadata, { matches: [core, tools] }), {
+    members: 2,
+    edges: ['tools -> core'],
+    witnesses: [{ from: 'runner', to: 'engine', source: 'tools', target: 'core' }],
+  });
+  assert.throws(() => packageGraph(metadata, { matches: [tools] }), {
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+  });
+  const overlap = component('overlap', 'core/**', []);
+  assert.throws(() => packageGraph(metadata, { matches: [tools, core, overlap] }), {
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 1,
+  });
+  const missing = component('tools', 'tools/**', []);
+  assert.throws(() => packageGraph(metadata, { matches: [core, missing] }), {
+    code: 'ERR_ASSERTION',
+    actual: ['tools -> core'],
+    expected: [],
+  });
 });

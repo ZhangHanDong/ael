@@ -13,7 +13,9 @@ export function packageGraph(metadata, graph) {
   for (const pkg of packages) {
     const path = relative(metadata.workspace_root, pkg.manifest_path);
     const matches = components.filter((m) =>
-      m.impl_binding.owns?.some((glob) => matchesGlob(path, glob)),
+      m.impl_binding?.code?.some(
+        (binding) => binding.kind === 'glob' && matchesGlob(path, binding.pattern),
+      ),
     );
     assert.equal(matches.length, 1, `Expected one AEL component for ${path}`);
     owners.set(dirname(pkg.manifest_path), matches[0].entity.key.id);
