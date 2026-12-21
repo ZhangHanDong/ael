@@ -10,6 +10,10 @@ test('WASI release excludes native dependency families and socket imports', () =
   ], { encoding: 'utf8' });
   const names = new Set(tree.trim().split('\n').map((line) => line.split(' ')[0]));
   for (const name of ['ael-wasm', 'ael-model', 'ael-kcl', 'kcl-runner']) assert.ok(names.has(name), name);
+  // Only the spec compiler and model may accompany the WASI adapter.
+  // This excludes the pack registry, project discovery and future native crates.
+  assert.deepEqual([...names].filter(name => name.startsWith('ael-')).sort(),
+    ['ael-kcl', 'ael-model', 'ael-wasm']);
   for (const name of names) {
     assert.doesNotMatch(name, /^(?:ael-(?:ast|engine|cli)|tree-sitter|gix|tokio|axum|socket2|mio)(?:-|$)/);
   }

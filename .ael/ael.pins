@@ -166,7 +166,7 @@
     "constraint.portable_compilation": {
       "verifier_files": {
         "scripts/assurance/wasm-boundary.mjs": {
-          "content_hash": "195b56b5eb142d7051086cf241f736f8a350a15167d2ce1d1ed7ab9aab3c42cf"
+          "content_hash": "39458779719ee07d5c6bef1d65809d056b8457ac5a4e13f3f44dac0cc37e0866"
         }
       }
     },
@@ -513,7 +513,7 @@
     "invariant.layer_firewall_and_sync_core": {
       "verifier_files": {
         "scripts/assurance/platform.mjs": {
-          "content_hash": "91a49989832d4546793271dab34b4fa15c935897e9d7e1361be19925747874d3"
+          "content_hash": "6841e0ee014e7c96b896eb2e1a2900fc1207feefe155f03847d5d83e37272af2"
         }
       }
     },
@@ -2233,7 +2233,7 @@
       },
       "verifier_files": {
         "scripts/assurance/atlas.mjs": {
-          "content_hash": "dc5a110fb7be9d878350617d67640035dc49d57d741133b36a4e24e17cc3ecd9"
+          "content_hash": "73e47326f11f4a57ce7dca1cbc12a38414589370c7d5c5442360501f0ad7df84"
         },
         "ui/src/atlas/elk.test.ts": {
           "content_hash": "03e1ad2619705f4618296c8c1d8173853c2555e0d639a24f062954a833a6973f"

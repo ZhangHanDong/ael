@@ -39,7 +39,6 @@ ael.Component("ael_ast") {
     title = "Grammar-free AST core"
     statement = "Defines Language and ProjectModel traits, Tree-sitter query builders, source sets and the neutral SymbolIndex without concrete language grammars or manifest parsers."
     parent = ref.component("core")
-    preserves = [ref.invariant("language_pack_isolation")]
     uses = [
         ref.component("tree_sitter")
     ]
@@ -55,6 +54,7 @@ ael.Component("ael_ast") {
     preserves = [
         ref.invariant("deterministic_parallel_ast_indexing")
         ref.invariant("import_resolution_confined_to_repo")
+        ref.invariant("language_pack_isolation")
         ref.invariant("layer_firewall_and_sync_core")
         ref.invariant("structural_hash_ignores_formatting_catches_tokens")
     ]

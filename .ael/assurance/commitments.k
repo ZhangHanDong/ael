@@ -135,12 +135,25 @@ ael.Invariant("kcl_plugins_disabled_in_wasm") {
 }
 
 ael.Invariant("layer_firewall_and_sync_core") {
-    title = "Six-crate layer firewall"
-    statement = "Lower layers never depend on upper layers; KCL crates stay inside ael-kcl, Tree-sitter stays inside ael-ast, and Tokio/Axum stay inside ael-cli."
+    title = "Runtime and language pack dependencies"
+    statement = "Production dependencies follow the declared crate layers. Only ael-kcl uses KCL. Only ael-ast and language packs use Tree-sitter, and each grammar belongs to its own pack. Only ael-cli uses Tokio and Axum."
     category = "consistency"
     scope = [
         ref.component("ael_model")
         ref.component("ael_ast")
+        ref.component("ael_langs")
+        ref.component("ael_project_npm")
+        ref.component("ael_lang_c")
+        ref.component("ael_lang_csharp")
+        ref.component("ael_lang_cuda")
+        ref.component("ael_lang_gdscript")
+        ref.component("ael_lang_go")
+        ref.component("ael_lang_java")
+        ref.component("ael_lang_luau")
+        ref.component("ael_lang_python")
+        ref.component("ael_lang_rust")
+        ref.component("ael_lang_solidity")
+        ref.component("ael_lang_typescript")
         ref.component("ael_kcl")
         ref.component("ael_engine")
         ref.component("ael_cli")
