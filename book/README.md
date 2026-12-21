@@ -56,7 +56,7 @@ The reader's manual run keeps the run files.
 To run that ordinary binding fixture with the upstream CLI as well, build the
 upstream revision listed below in a separate checkout. Set `AEL_UPSTREAM_BIN` to
 the absolute path of its trusted executable and repeat `bun run --cwd ui test:book`.
-Only the fork runs the evidence plan. The default Pages job tests the fork alone.
+The lab reads the binding schema before choosing the chapter’s example. Version `ef0849c` uses `verified_by`. The current CLI and upstream `4601933` use `verifiers`, `code`, `gaps` and `affects`. Only the fork runs the evidence plan. The default Pages job tests the fork alone.
 
 To test the integrated site, first export the showcase workspaces as in the Pages
 workflow. Use a checkout that passes `ael check --strict`. The [merge case](en/src/overview.md#sync)

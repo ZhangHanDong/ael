@@ -23,10 +23,16 @@ You can follow those relationships in either direction. Read the commands for no
 
 ## How upstream AEL checks a commitment {#core}
 
-[Upstream AEL][up-core] connects declarations to a repository through `impl.Bind`. The `owns` field assigns files to a component, `code` locates the implementation and `verified_by` points to verification material. Authors can also record omissions in `unverified`. Here is a binding expressed in the [upstream schema][up-bind].
+At `ef0849c`, [upstream AEL][up-core] connects declarations to a repository through `impl.Bind`. The `owns` field assigns files to a component, `code` locates the implementation and `verified_by` points to verification material. Authors can also record omissions in `unverified`. Here is a binding expressed in the [upstream schema][up-bind].
 
 ```kcl
 {{#include ../../anchors.k:1:3}}
+```
+
+**For the current lab**, use the [unified binding fields][pack-bind]. Combine the old `owns` and `code` lists in `code` and name external packages with `impl.package`. Use `verifiers` for `verified_by` and `gaps` for `unverified`. A decision names [the entities it affects][pack-reasoning] in `affects`. The same total has this binding today.
+
+```kcl
+{{#include ../../anchors-current.k:1:3}}
 ```
 
 Read it as “When reviewing the total, look at `pilot.mjs`.” Rename the file and the reference can break. Suppose the only assertion from the start was “the result is positive.” Both 60 and 64 would pass. The lab uses [two assertions][order-assert]. The next order must be 60 and the two batches must add up to 64. Read the assertions and try a fault they ought to catch.

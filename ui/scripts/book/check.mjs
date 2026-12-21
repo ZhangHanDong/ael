@@ -5,8 +5,10 @@ import { join, resolve } from 'node:path';
 
 export const root = resolve(import.meta.dirname, '../../..');
 export const read = (path) => readFileSync(join(root, path), 'utf8');
-const baseline = 'aeaf71fff1173b7cb91d1069d6044428726c9131';
+export const baseline = 'aeaf71fff1173b7cb91d1069d6044428726c9131';
 const upstream = 'ef0849c288663d8b48f5d5e0448cccb51a74fe92';
+const packs = '4601933ebd962638d8a6786d136166516876c675';
+const packSource = `https://github.com/0xff-ai/ael/blob/${packs}/`;
 const source = `https://github.com/ZhangHanDong/ael/blob/${baseline}/`;
 const original = `https://github.com/0xff-ai/ael/blob/${upstream}/`;
 const rows = (text) => [
@@ -29,9 +31,12 @@ function registry(text) {
     assert.equal(id, key);
     assert.equal(tier, 'Verified', 'unknown evidence tier');
     assert(!cited.has(id), `duplicate source ${id}`);
-    const fromUpstream = id.startsWith('up-');
-    const prefix = fromUpstream ? original : source;
-    const object = `${fromUpstream ? upstream : baseline}:${file}`;
+    const [prefix, revision] = id.startsWith('pack-')
+      ? [packSource, packs]
+      : id.startsWith('up-')
+        ? [original, upstream]
+        : [source, baseline];
+    const object = `${revision}:${file}`;
     assert.equal(urls.get(id), `${prefix}${file}#L${lo}-L${hi}`, `misattributed source ${id}`);
     if (!files.has(object)) {
       const body = execFileSync('git', ['show', object], {
@@ -47,7 +52,9 @@ function registry(text) {
     cited.set(id, `${file}:${lo}`);
   }
   assert.equal(
-    [...urls.values()].filter((u) => u.startsWith(source) || u.startsWith(original)).length,
+    [...urls.values()].filter(
+      (u) => u.startsWith(source) || u.startsWith(original) || u.startsWith(packSource),
+    ).length,
     cited.size,
     'every citation needs a registered range',
   );
@@ -113,6 +120,7 @@ function crosslinks(pages) {
 function controls(text, refs, sample) {
   assert.throws(() => registry(text.replace('| Verified |', '| Assumed |')), /evidence tier/);
   assert.throws(() => registry(text.replace(original, source)), /misattributed source/);
+  assert.throws(() => registry(text.replace(packSource, original)), /misattributed source/);
   const verify = (md) => chapter(md, 'zh', 'intent', refs);
   for (const [from, to] of [
     ['> **定位**', ''],

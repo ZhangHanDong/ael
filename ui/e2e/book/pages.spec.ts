@@ -58,7 +58,8 @@ test('the overview links original bindings to the fork and follows the same exam
       .getAttribute('href');
     expect(href).toMatch(/\/blob\/[a-f0-9]{40}\/schema\/ael\/impl\/bind\.k#L\d+-L\d+$/);
   }
-  await expect(chapter.locator('pre')).toContainText('verified_by');
+  await expect(chapter.locator('pre').filter({ hasText: 'verified_by' })).toHaveCount(1);
+  await expect(chapter.locator('pre').filter({ hasText: 'verifiers =' })).toHaveCount(1);
   await expect(chapter.getByRole('row').filter({ hasText: 'file:pilot.mjs' })).toHaveCount(1);
   await expect(page.locator('dialog.book-search')).toBeAttached();
   await page.keyboard.press('/');

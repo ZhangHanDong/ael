@@ -12,7 +12,7 @@ AEL represents those objects in KCL. Read a name in parentheses as an identifier
 {{#include ../../../scripts/book/orders/order.k:1:17}}
 ```
 
-**Intent** lives in a `Requirement`. The pilot counts toward the approved total. **Architecture** assigns the requirement to the `orders` component through `satisfies`. The following `impl.Bind` connects to the repository. Its `owns` assigns files matching `*.mjs` at the root to this component. A larger project can also [constrain dependency directions][component].
+**Intent** lives in a `Requirement`. The pilot counts toward the approved total. **Architecture** assigns the requirement to the `orders` component through `satisfies`. The following `impl.Bind` connects to the repository. Its `code` list includes a glob that assigns the root-level `*.mjs` files to this component. A larger project can also [constrain dependency directions][component].
 
 ```kcl
 {{#include ../../../scripts/book/orders/order.k:19:32}}

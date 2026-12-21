@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checkBook, read, root } from './check.mjs';
+import { baseline, checkBook, read, root } from './check.mjs';
 
 const steps = [...checkBook().values()]
   .flatMap((page) => page.includes)
@@ -28,10 +28,11 @@ for (const key of [
   'AEL_ALLOW_SPEC_EDIT',
 ])
   delete env[key];
-const binary = join(root, 'target/release/ael');
+const binary = resolve(env.AEL_BIN ?? join(root, 'target/release/ael'));
+env.BOOK_CLI = binary;
 
-// Chapter 2 uses only the bindings common to the two CLIs. Start a second
-// repository so that the comparison never rewrites a committed specification.
+// Run the chapter’s two-anchor example in a new workspace. Pair each CLI with
+// the binding syntax it actually accepts, including the historical upstream CLI.
 function checkAnchors(cli, upstream = false) {
   const label = upstream ? 'Upstream' : 'Fork';
   const help = spawnSync(cli, ['assurance', '--help'], { cwd: scratch, env, timeout: 10000 });
@@ -43,13 +44,27 @@ function checkAnchors(cli, upstream = false) {
       ? 'AEL_UPSTREAM_BIN must be the upstream CLI without the assurance command'
       : 'The book requires the fork CLI with the assurance command',
   );
-  const common = read('scripts/book/orders/order.k').split('impl.Bind(ref.requirement(');
+  const schema = JSON.parse(
+    execFileSync(cli, ['dev', 'json-schema', 'ContextEnvelope'], {
+      cwd: scratch,
+      env,
+      encoding: 'utf8',
+    }),
+  );
+  const fields = schema.$defs.MergedImplBinding.properties;
+  const current = Object.hasOwn(fields, 'verifiers');
+  if (!current) assert.ok(upstream && Object.hasOwn(fields, 'verified_by'));
+  const order = 'scripts/book/orders/order.k';
+  const declaration = current
+    ? read(order)
+    : execFileSync('git', ['show', `${baseline}:${order}`], { cwd: root, env, encoding: 'utf8' });
+  const common = declaration.split('impl.Bind(ref.requirement(');
   assert.equal(common.length, 2);
   const control = [
     'ael() { "$BOOK_CLI" "$@"; }',
     read('book/steps/start.sh'),
     "cat > .ael/system.k <<'KCL'",
-    common[0] + read('book/anchors.k'),
+    common[0] + read(current ? 'book/anchors-current.k' : 'book/anchors.k'),
     'KCL',
     read('book/steps/baseline.sh'),
     read('book/steps/commit.sh'),
@@ -89,7 +104,7 @@ const commands =
   String.raw`
 ael() {
   local code=0
-  command ael "$@" || code=$?
+  "$BOOK_CLI" "$@" || code=$?
   local second=''
   if (( $# > 1 )); then second=$2; fi
   printf '%s %s %s %s\n' "$step" "$1" "$second" "$code" >> "$TMPDIR/status"

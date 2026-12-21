@@ -23,10 +23,16 @@
 
 ## 上游怎样检查一份约定 {#core}
 
-[上游 AEL][up-core] 用 `impl.Bind` 将声明连到仓库。`owns` 指定组件管理的文件，`code` 指向实现，`verified_by` 指向验证材料。作者还可以用 `unverified` 明写遗漏。下面是[上游语法][up-bind]可以表达的一段绑定。
+在历史版本 `ef0849c` 中，[上游 AEL][up-core] 用 `impl.Bind` 将声明连到仓库。`owns` 指定组件管理的文件，`code` 指向实现，`verified_by` 指向验证材料。作者还可以用 `unverified` 明写遗漏。下面是[上游语法][up-bind]可以表达的一段绑定。
 
 ```kcl
 {{#include ../../anchors.k:1:3}}
+```
+
+**运行当前实验时**，请用[统一后的绑定字段][pack-bind]。原先的 `owns` 与 `code` 合并到 `code` 列表，外部依赖用 `impl.package`。`verified_by` 改为 `verifiers`，`unverified` 改为 `gaps`。[设计决策的作用范围][pack-reasoning]由 `affects` 指定。相同的总量要求现在这样写。
+
+```kcl
+{{#include ../../anchors-current.k:1:3}}
 ```
 
 读作「审查总量要求时，请看 `pilot.mjs`」。文件改名后，绑定可能找不到目标。假如测试从一开始就只断言「结果大于零」，60 和 64 都能通过。随书测试有[两条断言][order-assert]，既要下一批等于 60，也要两批之和等于 64。读断言，再试一个它应该拦住的错误，才能知道它有没有用。

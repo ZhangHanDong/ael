@@ -2,11 +2,12 @@
 
 The implementation baseline is [ZhangHanDong/ael at aeaf71f][baseline].
 The `up-` rows cite [0xff-ai/ael at ef0849c][original], the upstream parent of that merge.
+The `pack-` rows cite the language-pack revision 4601933 used by the current lab.
 Each **Verified** row has been checked at the indicated revision.
 That label applies to the cited passage only. Archived runs have their own
 source revisions and environments. They do not certify this checkout.
 
-键名以 `up-` 开头的引用指向上游，其他源码行指向本书所用的 fork。
+键名以 `up-` 开头的引用指向历史上游版本，`pack-` 指向实验采用的上游版本 4601933，其余源码行指向本书的 fork 基线。
 本表的 **Verified** 表示已核对所引版本的原文。归档实验保留自己的版本和运行环境。
 [采购练习][kit]和交互算例是本书新写的教学材料，随本书交付。
 操作建议与读者练习不代表项目的强制政策。
@@ -17,6 +18,8 @@ source revisions and environments. They do not certify this checkout.
 | up-ui | Native Workbench, review, setup and file contracts | [README.md:63–68][up-ui] | Verified |
 | up-skills | Agent workflows shipped upstream | [README.md:108–114][up-skills] | Verified |
 | up-bind | Original binding fields and typed gaps | [schema/ael/impl/bind.k:111–122][up-bind] | Verified |
+| pack-bind | Unified implementation references, verifiers and limits | [schema/ael/impl/bind.k:117–135][pack-bind] | Verified |
+| pack-reasoning | Decision targets | [schema/ael/reasoning.k:13–24][pack-reasoning] | Verified |
 | up-pipeline | KCL, graph, source index and native engine | [.ael/engine/engine.k:134–147][up-pipeline] | Verified |
 | up-owner | Nested components and forbidden dependencies | [crates/ael-engine/tests/it/external_forbids.rs:1039–1086][up-owner] | Verified |
 | up-http | CLI tests now import shared HTTP helpers | [crates/ael-cli/tests/cli_e2e.rs:1–15][up-http] | Verified |
@@ -160,6 +163,8 @@ page routes separately. Published examples can change as the site changes.
 [up-ui]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/README.md#L63-L68
 [up-skills]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/README.md#L108-L114
 [up-bind]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/schema/ael/impl/bind.k#L111-L122
+[pack-bind]: https://github.com/0xff-ai/ael/blob/4601933ebd962638d8a6786d136166516876c675/schema/ael/impl/bind.k#L117-L135
+[pack-reasoning]: https://github.com/0xff-ai/ael/blob/4601933ebd962638d8a6786d136166516876c675/schema/ael/reasoning.k#L13-L24
 [up-pipeline]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/.ael/engine/engine.k#L134-L147
 [up-owner]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/crates/ael-engine/tests/it/external_forbids.rs#L1039-L1086
 [up-http]: https://github.com/0xff-ai/ael/blob/ef0849c288663d8b48f5d5e0448cccb51a74fe92/crates/ael-cli/tests/cli_e2e.rs#L1-L15

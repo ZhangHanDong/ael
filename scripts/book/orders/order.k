@@ -13,7 +13,7 @@ ael.Component("orders") {
     satisfies = [ref.requirement("order_total")]
 }
 impl.Bind(ref.component("orders")) {
-    owns = [impl.glob("*.mjs")]
+    code = [impl.glob("*.mjs")]
 }
 
 ael.Operation(ref.component("orders"), "remaining") {
@@ -28,7 +28,7 @@ ael.Decision("single_total") {
     statement = "Derive the second batch from the original order."
     rationale = "An independent second total can count the pilot twice."
     motivated_by = [ref.requirement("order_total")]
-    governs = [ref.component("orders")]
+    affects = [ref.component("orders")]
 }
 
 impl.Bind(ref.requirement("order_total")) {
@@ -56,5 +56,5 @@ impl.Bind(ref.component("orders").operation("remaining")) {
             argument = "A fully allocated order must return zero."
         }]
     }]
-    unverified = [impl.Gap {reason = "The plan omits invalid inputs and cancelled orders."}]
+    gaps = [impl.Gap {reason = "The plan omits invalid inputs and cancelled orders."}]
 }

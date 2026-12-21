@@ -12,7 +12,7 @@ AEL 用 KCL 表达这些对象。读下面的文件时，可以把圆括号里�
 {{#include ../../../scripts/book/orders/order.k:1:17}}
 ```
 
-**意图**由 `Requirement` 表达，测试采购计入批准总量。**架构**由 `Component` 表达，`orders` 承担这项要求。`satisfies` 指出这层关系。下面的 `impl.Bind` 则指向仓库里的东西，`owns` 把根目录匹配 `*.mjs` 的文件交给组件管理。多组件项目还可以[约束依赖方向][component]。
+**意图**由 `Requirement` 表达，测试采购计入批准总量。**架构**由 `Component` 表达，`orders` 承担这项要求。`satisfies` 指出这层关系。下面的 `impl.Bind` 则指向仓库里的东西，`code` 列表里的通配模式把根目录匹配 `*.mjs` 的文件交给组件管理。多组件项目还可以[约束依赖方向][component]。
 
 ```kcl
 {{#include ../../../scripts/book/orders/order.k:19:32}}
