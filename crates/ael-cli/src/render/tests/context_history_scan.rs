@@ -361,7 +361,7 @@ impl.Bind(ref.component("ledger").operation("transfer")) {
 }
 
 impl.Bind(ref.invariant("wal_before_balance")) {
-    verified_by = [
+    verifiers = [
         impl.symbol("test_wal_before_balance"),
         impl.label("wal_barrier"),
         impl.file("proofs/wal.tla"),
@@ -421,7 +421,8 @@ impl.Bind(ref.invariant("wal_before_balance")) {
     let index = engine.cached_index().unwrap();
     let graph = &engine.cached_workspace().unwrap().graph;
     assert!(
-        BoundWorkspace::new(repo.root(), graph, index)
+        BoundWorkspace::try_new(repo.root(), graph, index)
+            .unwrap()
             .entities_for_verifier_path("tests/ledger_tests.rs", index)
             .iter()
             .any(|e| e.key == inv_key)
@@ -458,14 +459,13 @@ ael.Invariant("no_blocking") {
     scope = [ref.component("core")]
 }
 impl.Bind(ref.component("core")) {
-    owns = [impl.glob("src/**")]
-    code = [impl.symbol("h${i}", file = "src/other.rs") for i in range(1, 8)]
+    code = [impl.glob("src/**")] + [impl.symbol("h${i}", file = "src/other.rs") for i in range(1, 8)]
 }
 impl.Bind(ref.component("core").operation("hot_path")) {
     code = [impl.symbol("hot_fn", file = "src/hot.rs")]
 }
 impl.Bind(ref.invariant("no_blocking")) {
-    verified_by = [impl.symbol("test_no_blocking")]
+    verifiers = [impl.symbol("test_no_blocking")]
 }
 
 ael.Flow("hot_loop") {
@@ -539,7 +539,7 @@ fn inspect_renders_inherited_forbids_and_ranks_root_checks_first() {
             r#"{KCL_IMPORTS}
 
 ael.Component("net") {{ title = "Fixture", statement = "Network transport." }}
-impl.Bind(ref.component("net")) {{ owns = [impl.glob("src/net/**")] }}
+impl.Bind(ref.component("net")) {{ code = [impl.glob("src/net/**")] }}
 
 ael.Component("storage") {{
     title = "Fixture", statement = "Durable storage parent."
@@ -557,7 +557,7 @@ ael.Operation(ref.component("writer"), "append") {{
 }}
 impl.Bind(ref.component("writer").operation("append")) {{
     code = [impl.symbol("writer::append")]
-    verified_by = [impl.symbol("tests::writer_tests::zzz_writer_append_durable")]
+    verifiers = [impl.symbol("tests::writer_tests::zzz_writer_append_durable")]
 }}
 
 ael.Invariant("wal_order") {{
@@ -566,7 +566,7 @@ ael.Invariant("wal_order") {{
     scope = [ref.component("writer"), ref.component("net")]
 }}
 impl.Bind(ref.invariant("wal_order")) {{
-    verified_by = [{extra_verifiers}]
+    verifiers = [{extra_verifiers}]
 }}
 "#
         ),
@@ -637,7 +637,7 @@ ael.Decision("use_wal") {
     title = "Fixture", statement = "Append-only WAL."
     rationale = "Crash recovery in O(log)."
     rejected_alternatives = {"in_place": "Torn writes on crash."}
-    governs = [ref.component("storage")]
+    affects = [ref.component("storage")]
     assumes = [ref.assumption("disk_sync")]
 }
 "#,
@@ -728,7 +728,7 @@ fn history_follows_verifier_bindings_through_multiple_renames() {
 import ael.ref
 
 impl.Bind(ref.component("{name}")) {{
-    verified_by = [impl.file("tests/store.rs")]
+    verifiers = [impl.file("tests/store.rs")]
 }}
 "#
             ),
@@ -960,7 +960,7 @@ fn scan_report_scopes_sections_and_renders_anchor_recipes() {
     assert_eq!(scoped.build_units.items[0].name, "journal");
     assert_md(
         &render::scan(&scoped),
-        &["1 unit omitted"],
+        &["2 units omitted"],
         &["crates/billing"],
     );
     let file_scan = engine
@@ -1458,13 +1458,13 @@ ael.Decision("dec_one") {
     title = "Decision one"
     statement = "First decision."
     rationale = "First reason."
-    governs = [ref.component("a")]
+    affects = [ref.component("a")]
 }
 ael.Decision("dec_two") {
     title = "Decision two"
     statement = "Second decision."
     rationale = "Second reason."
-    governs = [ref.component("a")]
+    affects = [ref.component("a")]
 }
 ael.Tradeoff("speed_vs_freshness") {
     title = "Speed versus freshness"

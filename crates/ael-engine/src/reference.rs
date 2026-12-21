@@ -2,15 +2,15 @@
 
 use std::fmt::Write as _;
 
-use ael_ast::{EXCLUDED_DIRS, LanguageId};
+use ael_ast::EXCLUDED_DIRS;
+#[cfg(test)]
+use ael_ast::LanguageId;
 use ael_model::{PackId, Rule, RuleCategory, Severity, VariantArray as _};
 use itertools::Itertools as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::drift::DEFAULT_PRODUCTION_IGNORES;
 use crate::error::{EngineError, EngineResult};
-use crate::ignore::AUTO_IGNORE_DIRS;
 use crate::render::{code_list, md_cell};
 use crate::vet::DepthAdvisory;
 
@@ -70,11 +70,58 @@ impl DocReport {
 }
 
 /// Example configuration and ignore defaults used by initialization and indexing.
+/// Manifest-relevant capabilities exposed by a registered language pack.
+pub struct ManifestLanguage {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub accepts_source_roots: bool,
+    pub dir_entry_suffixes: &'static [&'static str],
+    pub has_auto_ignored_files: bool,
+}
+
+impl ManifestLanguage {
+    fn from_meta(meta: &'static ael_ast::LanguageMeta) -> Self {
+        Self {
+            id: meta.id.as_str(),
+            display_name: meta.display_name,
+            accepts_source_roots: meta.accepts_source_roots,
+            dir_entry_suffixes: meta.dir_entry_suffixes,
+            has_auto_ignored_files: ael_langs::builtins().suggests_ignores(meta.id),
+        }
+    }
+
+    /// Directory entry filenames (for example `index.ts` or `__init__.py`).
+    pub fn barrel_entries(&self) -> impl Iterator<Item = &str> {
+        self.dir_entry_suffixes
+            .iter()
+            .map(|suffix| suffix.trim_start_matches('/'))
+    }
+}
+
 pub struct ManifestReference {
     pub example: String,
     pub excluded_dirs: &'static [&'static str],
-    pub production_ignores: &'static [&'static str],
     pub auto_ignore_dirs: &'static [&'static str],
+    pub languages: Vec<ManifestLanguage>,
+}
+
+impl ManifestReference {
+    /// Enabled language packs that accept `[ael.source_roots]` entries.
+    pub fn source_root_languages(&self) -> impl Iterator<Item = &ManifestLanguage> {
+        self.languages.iter().filter(|l| l.accepts_source_roots)
+    }
+
+    /// Enabled language packs that contribute file or tool-config auto-ignores.
+    pub fn auto_ignore_languages(&self) -> impl Iterator<Item = &ManifestLanguage> {
+        self.languages.iter().filter(|l| l.has_auto_ignored_files)
+    }
+
+    /// Representative directory-entry barrel filenames across all registered packs.
+    pub fn barrel_entries(&self) -> impl Iterator<Item = &str> {
+        self.languages
+            .iter()
+            .flat_map(ManifestLanguage::barrel_entries)
+    }
 }
 
 /// Build the example with the same generator as `ael init`.
@@ -87,31 +134,34 @@ pub fn manifest() -> ManifestReference {
             &["fixtures/**".to_owned(), "generated/**".to_owned()],
         ),
         excluded_dirs: &EXCLUDED_DIRS,
-        production_ignores: DEFAULT_PRODUCTION_IGNORES,
-        auto_ignore_dirs: AUTO_IGNORE_DIRS,
+        auto_ignore_dirs: crate::ignore::AUTO_IGNORE_DIRS,
+        languages: ael_langs::builtins()
+            .languages()
+            .map(ManifestLanguage::from_meta)
+            .collect(),
     }
 }
 
-/// Render `ael doc languages` from [`LanguageId`]: extensions, `@ael-label` comment forms,
+/// Render `ael doc languages` from the built-in registry: extensions, `@ael-label` comment forms,
 /// symbol separators and per-language notes.
 #[must_use]
 pub fn render_languages() -> String {
     let mut out = String::from(
         "# Languages\n\nAEL parses these languages with Tree-sitter. A file's extension picks its language.\n",
     );
-    for &lang in LanguageId::ALL {
-        let extensions = code_list(lang.extensions().iter().map(|ext| format!(".{ext}")));
-        let label_forms = code_list(lang.label_comment_forms());
-        let separator = if lang.accepts_dot_anchor_separator() {
+    for meta in ael_langs::builtins().languages() {
+        let extensions = code_list(meta.extensions.iter().map(|ext| format!(".{ext}")));
+        let label_forms = code_list(meta.label_comment_forms);
+        let separator = if meta.accepts_dot_anchor_separator {
             "`::` or `.`"
         } else {
             "`::`"
         };
-        let _ = writeln!(out, "\n## {}\n", lang.display_name());
+        let _ = writeln!(out, "\n## {}\n", meta.display_name);
         let _ = writeln!(out, "- Extensions: {extensions}");
         let _ = writeln!(out, "- Label comments: {label_forms}");
         let _ = writeln!(out, "- Symbol separator: {separator}");
-        for note in lang.notes() {
+        for note in meta.notes {
             let _ = writeln!(out, "- {note}");
         }
     }
@@ -313,13 +363,15 @@ const fn category_summary(category: RuleCategory) -> &'static str {
             "Opt-in Security Pack trust-boundary, taint, and secret-isolation rules."
         }
         RuleCategory::Bind => {
-            "Static code-to-spec binding rules (`owns`, `code`, `verified_by`; `bind/unowned-file` is non-waivable)."
+            "Static code-to-spec binding rules (`code`, `verifiers`, `gaps`; `bind/unbound-file` is non-waivable)."
         }
         RuleCategory::Drift => {
             "Blocking changes to signatures, labels or verifiers. Only signature changes allow scoped waivers."
         }
         RuleCategory::Pin => "Non-waivable warnings to review bindings and refresh the pins.",
         RuleCategory::Verify => "Warnings to rerun verifiers for affected invariants.",
+        RuleCategory::Index => "Warnings about incomplete source indexing and import resolution.",
+        RuleCategory::Config => "Warnings about repository configuration.",
         RuleCategory::Lint => "Quality warnings (waivable; fail `ael check --strict`).",
     }
 }
@@ -358,18 +410,19 @@ mod tests {
     #[test]
     fn languages_topic_lists_every_language_with_its_notes() {
         let md = render_languages();
-        for &lang in LanguageId::ALL {
+        for meta in ael_langs::builtins().languages() {
+            let lang = meta.id;
             assert!(
-                md.contains(&format!("\n## {}\n", lang.display_name())),
+                md.contains(&format!("\n## {}\n", meta.display_name)),
                 "missing {lang}:\n{md}"
             );
-            for ext in lang.extensions() {
+            for ext in meta.extensions {
                 assert!(md.contains(&format!("`.{ext}`")), "missing `.{ext}`");
             }
-            for form in lang.label_comment_forms() {
+            for form in meta.label_comment_forms {
                 assert!(md.contains(&format!("`{form}`")), "missing `{form}`");
             }
-            for note in lang.notes() {
+            for note in meta.notes {
                 assert!(md.contains(&format!("- {note}\n")), "missing note: {note}");
             }
         }
@@ -394,24 +447,20 @@ mod tests {
     /// The `ael doc languages` section for one language, up to the next heading.
     fn language_section(language: LanguageId) -> String {
         let md = render_languages();
-        let heading = format!("\n## {}\n", language.display_name());
+        let heading = format!(
+            "\n## {}\n",
+            ael_langs::builtins().meta_expect(language).display_name
+        );
         let rest = md.split(&heading).nth(1).expect("language section");
         rest.split("\n## ").next().unwrap_or(rest).to_owned()
     }
 
     #[test]
-    fn languages_topic_says_c_anchors_pick_the_definition() {
-        let c = language_section(LanguageId::C);
-        assert!(c.contains("picks the definition over prototypes"), "{c}");
-    }
-
-    #[test]
-    fn languages_topic_says_rust_test_imports_do_not_count() {
-        let rust = language_section(LanguageId::Rust);
-        assert!(
-            rust.contains("Imports inside `#[cfg(test)]` code"),
-            "{rust}"
-        );
+    fn languages_topic_renders_a_section_for_every_registered_language() {
+        for meta in ael_langs::builtins().languages() {
+            let section = language_section(meta.id);
+            assert!(!section.is_empty(), "{}: empty section", meta.id);
+        }
     }
 
     #[test]

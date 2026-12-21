@@ -62,7 +62,7 @@ impl.Bind(ref.invariant("closed_derived_wire_schemas")) {
                     argument = "Walk every registered document and check its object constraints."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("workspace_sources_contain_no_hand_written_schema_impls", file = "crates/ael-engine/src/schema.rs")
+                    verifier = impl.symbol("workspace_sources_contain_no_hand_written_schema_impls", file = "crates/ael-langs/tests/it/schema_guard.rs")
                     method = "cargo_test"
                     argument = "Scan workspace Rust sources for hand-written schema implementations."
                 }
@@ -110,7 +110,7 @@ impl.Bind(ref.invariant("deterministic_parallel_ast_indexing")) {
             scopes = ["one_two_four_threads"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("parallel_index_preserves_order_labels_hashes_and_test_postings", file = "crates/ael-ast/tests/assurance.rs")
+                    verifier = impl.symbol("parallel_index_preserves_order_labels_hashes_and_test_postings", file = "crates/ael-langs/tests/assurance.rs")
                     method = "cargo_test"
                     argument = "Index 64 reverse-created files using one, two and four threads and compare unsorted public spans and lookup results."
                 }
@@ -241,7 +241,7 @@ impl.Bind(ref.invariant("split_cache_staleness_isolation")) {
 }
 
 impl.Bind(ref.invariant("strict_zod_schema_parity")) {
-    verified_by = [impl.file("scripts/assurance/suites.mjs")]
+    verifiers = [impl.file("scripts/assurance/suites.mjs")]
     obligations = [
         impl.Obligation("codegen") {
             property = "Checked-in JSON and TypeScript schemas match live CLI output, rule options match the rule registry and the UI rejects extra keys."

@@ -14,12 +14,13 @@ ael.Component("ael_model") {
     implements = [ref.interface("pin_format")]
     satisfies = [ref.requirement("deterministic_verification")]
     forbids = [
-        ael.Forbid(ref.component("ael_kcl")) {per = [ref.decision("six_crate_workspace")]}
-        ael.Forbid(ref.component("ael_ast")) {per = [ref.decision("six_crate_workspace")]}
-        ael.Forbid(ref.component("ael_engine")) {per = [ref.decision("six_crate_workspace")]}
-        ael.Forbid(ref.component("ael_cli")) {per = [ref.decision("six_crate_workspace")]}
-        ael.Forbid(ref.component("gix")) {per = [ref.decision("six_crate_workspace")]}
-        ael.Forbid(ref.component("kcl_runner")) {per = [ref.decision("six_crate_workspace")]}
+        ael.Forbid(ref.component("ael_kcl")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("ael_ast")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("ael_langs")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("ael_engine")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("ael_cli")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("gix")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("kcl_runner")) {per = [ref.decision("layered_workspace")]}
     ]
     preserves = [
         ref.invariant("deterministic_model_evaluation")
@@ -31,21 +32,24 @@ ael.Component("ael_model") {
 }
 
 impl.Bind(ref.component("ael_model")) {
-    owns = [impl.glob("crates/ael-model/**")]
+    code = [impl.glob("crates/ael-model/**")]
 }
 
 ael.Component("ael_ast") {
-    title = "Source index"
-    statement = "Extracts symbols, labels and imports and resolves them against repository files in supported languages."
+    title = "Grammar-free AST core"
+    statement = "Defines Language and ProjectModel traits, Tree-sitter query builders, source sets and the neutral SymbolIndex without concrete language grammars or manifest parsers."
     parent = ref.component("core")
+    preserves = [ref.invariant("language_pack_isolation")]
     uses = [
-        ref.component("gix")
         ref.component("tree_sitter")
     ]
     forbids = [
+        ael.Forbid(ref.component("ael_langs")) {per = [ref.decision("isolated_language_packs")]}
         ael.Forbid(ref.component("ael_model")) {per = [ref.decision("neutral_index")]}
         ael.Forbid(ref.component("ael_kcl")) {per = [ref.decision("neutral_index")]}
         ael.Forbid(ref.component("ael_engine")) {per = [ref.decision("neutral_index")]}
+        ael.Forbid(ref.component("ael_cli")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("gix")) {per = [ref.decision("neutral_index")]}
         ael.Forbid(ref.component("kcl_runner")) {per = [ref.decision("neutral_index")]}
     ]
     preserves = [
@@ -57,8 +61,188 @@ ael.Component("ael_ast") {
 }
 
 impl.Bind(ref.component("ael_ast")) {
-    owns = [impl.glob("crates/ael-ast/**")]
+    code = [impl.glob("crates/ael-ast/**")]
 }
+
+ael.Component("ael_langs") {
+    title = "Built-in language catalog"
+    statement = "Registers enabled built-in language packs into an ael-ast Registry without re-exporting core AST types."
+    parent = ref.component("core")
+    preserves = [ref.invariant("language_pack_isolation")]
+    uses = [
+        ref.component("ael_ast")
+        ref.component("ael_lang_c")
+        ref.component("ael_lang_csharp")
+        ref.component("ael_lang_gdscript")
+        ref.component("ael_lang_cuda")
+        ref.component("ael_lang_go")
+        ref.component("ael_lang_java")
+        ref.component("ael_lang_luau")
+        ref.component("ael_lang_python")
+        ref.component("ael_lang_rust")
+        ref.component("ael_lang_solidity")
+        ref.component("ael_lang_typescript")
+    ]
+    forbids = [
+        ael.Forbid(ref.component("ael_model")) {per = [ref.decision("neutral_index")]}
+        ael.Forbid(ref.component("ael_kcl")) {per = [ref.decision("neutral_index")]}
+        ael.Forbid(ref.component("ael_engine")) {per = [ref.decision("neutral_index")]}
+        ael.Forbid(ref.component("ael_cli")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("gix")) {per = [ref.decision("neutral_index")]}
+        ael.Forbid(ref.component("kcl_runner")) {per = [ref.decision("neutral_index")]}
+    ]
+}
+
+impl.Bind(ref.component("ael_langs")) {
+    code = [impl.glob("crates/ael-langs/**")]
+}
+
+_lang_packs = [
+    "ael_lang_c", "ael_lang_cuda", "ael_lang_csharp", "ael_lang_gdscript", "ael_lang_go", "ael_lang_java", "ael_lang_luau", "ael_lang_python", "ael_lang_rust"
+    "ael_lang_solidity"
+    "ael_lang_typescript"
+]
+
+_forbid_others = lambda self_id: str, extras: [str] = [] -> [ael.Forbid] {
+    [
+        ael.Forbid(ref.component(other)) {per = [ref.decision("isolated_language_packs")]}
+        for other in extras + _lang_packs
+        if other != self_id
+    ]
+}
+
+ael.Component("ael_project_npm") {
+    title = "Shared npm project model"
+    statement = "Discovers and parses package.json, pnpm-workspace.yaml and tsconfig.json manifests for npm-ecosystem language packs."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast")]
+    forbids = _forbid_others("ael_project_npm") + [
+        ael.Forbid(ref.component("tree_sitter")) {per = [ref.decision("isolated_language_packs")]}
+    ]
+}
+
+impl.Bind(ref.component("ael_project_npm")) {
+    code = [impl.glob("crates/ael-project-npm/**")]
+}
+
+ael.Component("ael_lang_c") {
+    title = "C language pack"
+    statement = "Extracts C and header declarations, comment labels and preprocessor include edges."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_c", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_c")) {code = [impl.glob("crates/ael-lang-c/**")]}
+
+ael.Component("ael_lang_csharp") {
+    title = "C# language pack"
+    statement = "Extracts C# namespaces, types, members and using directives and resolves namespace targets."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_csharp", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_csharp")) {code = [impl.glob("crates/ael-lang-csharp/**")]}
+ael.Component("ael_lang_gdscript") {
+    title = "GDScript language pack"
+    statement = "Extracts GDScript classes, signals, methods and resource preloads and resolves Godot paths."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_gdscript", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_gdscript")) {code = [impl.glob("crates/ael-lang-gdscript/**")]}
+ael.Component("ael_lang_cuda") {
+    title = "CUDA language pack"
+    statement = "Extracts explicit device and global CUDA functions and comment labels."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_cuda", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_cuda")) {code = [impl.glob("crates/ael-lang-cuda/**")]}
+
+ael.Component("ael_lang_go") {
+    title = "Go language pack"
+    statement = "Extracts Go packages, types, methods and imports and resolves go.mod and go.work modules."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_go", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_go")) {code = [impl.glob("crates/ael-lang-go/**")]}
+
+ael.Component("ael_lang_java") {
+    title = "Java language pack"
+    statement = "Extracts Java packages, types, members and imports and resolves declared package providers across modules."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_java", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_java")) {code = [impl.glob("crates/ael-lang-java/**")]}
+ael.Component("ael_lang_luau") {
+    title = "Luau language pack"
+    statement = "Extracts Luau bindings, exported types, functions and require calls and resolves module paths."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_luau", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_luau")) {code = [impl.glob("crates/ael-lang-luau/**")]}
+
+ael.Component("ael_lang_python") {
+    title = "Python language pack"
+    statement = "Extracts Python classes, functions, typing guards and imports and resolves pyproject.toml and source roots."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_python", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_python")) {code = [impl.glob("crates/ael-lang-python/**")]}
+
+ael.Component("ael_lang_rust") {
+    title = "Rust language pack"
+    statement = "Extracts Rust declarations, trait contracts and path references and resolves Cargo workspace and crate dependencies."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_rust", ["ael_project_npm"])
+}
+
+impl.Bind(ref.component("ael_lang_rust")) {code = [impl.glob("crates/ael-lang-rust/**")]}
+
+ael.Component("ael_lang_solidity") {
+    title = "Solidity language pack"
+    statement = "Extracts Solidity contracts, interfaces, libraries and imports and resolves Foundry remappings and npm packages."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("ael_project_npm"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_solidity")
+}
+
+impl.Bind(ref.component("ael_lang_solidity")) {code = [impl.glob("crates/ael-lang-solidity/**")]}
+
+ael.Component("ael_lang_typescript") {
+    title = "TypeScript language pack"
+    statement = "Extracts TypeScript and JavaScript declarations, test blocks and module bindings and resolves barrels and OXC workspace paths."
+    parent = ref.component("ael_langs")
+    visibility = "internal"
+    uses = [ref.component("ael_ast"), ref.component("ael_project_npm"), ref.component("tree_sitter")]
+    forbids = _forbid_others("ael_lang_typescript")
+}
+
+impl.Bind(ref.component("ael_lang_typescript")) {code = [impl.glob("crates/ael-lang-typescript/**")]}
 
 ael.Component("ael_kcl") {
     title = "Workspace compiler"
@@ -72,6 +256,7 @@ ael.Component("ael_kcl") {
     forbids = [
         ael.Forbid(ref.component("ael_engine")) {per = [ref.decision("portable_projection")]}
         ael.Forbid(ref.component("ael_ast")) {per = [ref.decision("portable_projection")]}
+        ael.Forbid(ref.component("ael_langs")) {per = [ref.decision("portable_projection")]}
         ael.Forbid(ref.component("gix")) {per = [ref.decision("portable_projection")]}
         ael.Forbid(ref.component("tree_sitter")) {per = [ref.decision("portable_projection")]}
     ]
@@ -85,7 +270,7 @@ ael.Component("ael_kcl") {
 }
 
 impl.Bind(ref.component("ael_kcl")) {
-    owns = [impl.glob("crates/ael-kcl/**")]
+    code = [impl.glob("crates/ael-kcl/**")]
 }
 
 ael.Component("ael_engine") {
@@ -97,11 +282,12 @@ ael.Component("ael_engine") {
         ref.component("ael_model")
         ref.component("ael_kcl")
         ref.component("ael_ast")
+        ref.component("ael_langs")
         ref.component("gix")
         ael.Use(ref.component("ael_testkit")) {purpose = "Builds isolated middleware repositories in contract tests only."}
     ]
     forbids = [
-        ael.Forbid(ref.component("ael_cli")) {per = [ref.decision("six_crate_workspace")]}
+        ael.Forbid(ref.component("ael_cli")) {per = [ref.decision("layered_workspace")]}
     ]
     preserves = [
         ref.invariant("closed_derived_wire_schemas")
@@ -114,7 +300,7 @@ ael.Component("ael_engine") {
 }
 
 impl.Bind(ref.component("ael_engine")) {
-    owns = [impl.glob("crates/ael-engine/**")]
+    code = [impl.glob("crates/ael-engine/**")]
 }
 
 ael.Component("cli_and_dist") {
@@ -141,14 +327,18 @@ ael.Component("ael_cli") {
         ref.invariant("staged_index_hook_enforcement")
     ]
     forbids = [
-        ael.Forbid(ref.component("ael_ast")) {per = [ref.decision("six_crate_workspace")]}
-        ael.Forbid(ref.component("ael_kcl")) {per = [ref.decision("six_crate_workspace")]}
-        ael.Forbid(ref.component("workbench")) {per = [ref.decision("six_crate_workspace")]}
+        ael.Forbid(ref.component("ael_ast")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("ael_langs")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("ael_kcl")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("gix")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("tree_sitter")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("kcl_runner")) {per = [ref.decision("layered_workspace")]}
+        ael.Forbid(ref.component("workbench")) {per = [ref.decision("layered_workspace")]}
     ]
 }
 
 impl.Bind(ref.component("ael_cli")) {
-    owns = [impl.glob("crates/ael-cli/**")]
+    code = [impl.glob("crates/ael-cli/**")]
 }
 
 ael.Component("ael_wasm") {
@@ -163,6 +353,7 @@ ael.Component("ael_wasm") {
     forbids = [
         ael.Forbid(ref.component("ael_engine")) {per = [ref.decision("portable_projection")]}
         ael.Forbid(ref.component("ael_ast")) {per = [ref.decision("portable_projection")]}
+        ael.Forbid(ref.component("ael_langs")) {per = [ref.decision("portable_projection")]}
         ael.Forbid(ref.component("gix")) {per = [ref.decision("portable_projection")]}
         ael.Forbid(ref.component("tree_sitter")) {per = [ref.decision("portable_projection")]}
     ]
@@ -174,7 +365,7 @@ ael.Component("ael_wasm") {
 }
 
 impl.Bind(ref.component("ael_wasm")) {
-    owns = [impl.glob("crates/ael-wasm/**")]
+    code = [impl.glob("crates/ael-wasm/**")]
 }
 
 ael.Component("ael_testkit") {
@@ -184,7 +375,7 @@ ael.Component("ael_testkit") {
 }
 
 impl.Bind(ref.component("ael_testkit")) {
-    owns = [impl.glob("crates/ael-testkit/src/**")]
+    code = [impl.glob("crates/ael-testkit/src/**")]
 }
 
 ael.Component("workbench") {
@@ -216,7 +407,7 @@ ael.Component("workbench") {
 }
 
 impl.Bind(ref.component("workbench")) {
-    owns = [impl.glob("ui/src/*.ts"), impl.glob("ui/src/*.tsx"), impl.glob("ui/src/app/**"), impl.glob("ui/src/chrome/**")]
+    code = [impl.glob("ui/src/*.ts"), impl.glob("ui/src/*.tsx"), impl.glob("ui/src/app/**"), impl.glob("ui/src/chrome/**")]
 }
 
 ael.Component("workspace_data") {
@@ -230,7 +421,7 @@ ael.Component("workspace_data") {
 }
 
 impl.Bind(ref.component("workspace_data")) {
-    owns = [impl.glob("ui/src/ael/**")]
+    code = [impl.glob("ui/src/ael/**")]
 }
 
 ael.Component("reader") {
@@ -246,7 +437,7 @@ ael.Component("reader") {
 }
 
 impl.Bind(ref.component("reader")) {
-    owns = [impl.glob("ui/src/document/**"), impl.glob("ui/src/reading/**"), impl.glob("ui/src/review/**")]
+    code = [impl.glob("ui/src/document/**"), impl.glob("ui/src/reading/**"), impl.glob("ui/src/review/**")]
 }
 
 ael.Component("atlas") {
@@ -261,7 +452,7 @@ ael.Component("atlas") {
 }
 
 impl.Bind(ref.component("atlas")) {
-    owns = [impl.glob("ui/src/atlas/**")]
+    code = [impl.glob("ui/src/atlas/**")]
 }
 
 ael.Component("diagrams") {
@@ -276,7 +467,7 @@ ael.Component("diagrams") {
 }
 
 impl.Bind(ref.component("diagrams")) {
-    owns = [impl.glob("ui/src/diagrams/**")]
+    code = [impl.glob("ui/src/diagrams/**")]
 }
 
 ael.Component("presentation") {
@@ -290,7 +481,7 @@ ael.Component("presentation") {
 }
 
 impl.Bind(ref.component("presentation")) {
-    owns = [impl.glob("ui/src/atoms/**")]
+    code = [impl.glob("ui/src/atoms/**")]
 }
 
 ael.Component("ui_tooling") {
@@ -308,7 +499,7 @@ ael.Component("ui_tooling") {
 }
 
 impl.Bind(ref.component("ui_tooling")) {
-    owns = [impl.glob("ui/*.ts"), impl.glob("ui/scripts/**"), impl.glob("ui/src/testing/**")]
+    code = [impl.glob("ui/*.ts"), impl.glob("ui/scripts/**"), impl.glob("ui/src/testing/**")]
 }
 
 ael.Component("delivery") {
@@ -319,7 +510,7 @@ ael.Component("delivery") {
 }
 
 impl.Bind(ref.component("delivery")) {
-    owns = [impl.glob("scripts/**"), impl.glob("npm/scripts/**")]
+    code = [impl.glob("scripts/**"), impl.glob("npm/scripts/**")]
 }
 
 ael.Component("npm_launcher") {
@@ -334,7 +525,7 @@ ael.Component("npm_launcher") {
 }
 
 impl.Bind(ref.component("npm_launcher")) {
-    owns = [impl.glob("npm/ael/**")]
+    code = [impl.glob("npm/ael/**")]
 }
 
 ael.Component("pi_extension") {
@@ -345,7 +536,7 @@ ael.Component("pi_extension") {
 }
 
 impl.Bind(ref.component("pi_extension")) {
-    owns = [impl.glob("npm/pi-ael/**")]
+    code = [impl.glob("npm/pi-ael/**")]
 }
 
 ael.Component("theme") {
@@ -355,7 +546,7 @@ ael.Component("theme") {
 }
 
 impl.Bind(ref.component("theme")) {
-    owns = [impl.glob("ui/src/theme/**")]
+    code = [impl.glob("ui/src/theme/**")]
 }
 
 ael.Component("gix") {
@@ -364,10 +555,16 @@ ael.Component("gix") {
     external = True
 }
 
+impl.Bind(ref.component("gix")) {code = [impl.package("gix")]}
+
 ael.Component("tree_sitter") {
     title = "Tree-sitter parsers"
     statement = "Parses supported languages into syntax trees for the native source index."
     external = True
+}
+
+impl.Bind(ref.component("tree_sitter")) {
+    code = [impl.package("tree-sitter"), impl.package("tree-sitter-c"), impl.package("tree-sitter-cuda"), impl.package("tree-sitter-c-sharp"), impl.package("tree-sitter-gdscript"), impl.package("tree-sitter-go"), impl.package("tree-sitter-java"), impl.package("tree-sitter-luau"), impl.package("tree-sitter-python"), impl.package("tree-sitter-rust"), impl.package("tree-sitter-solidity"), impl.package("tree-sitter-typescript")]
 }
 
 ael.Component("kcl_runner") {
@@ -376,13 +573,15 @@ ael.Component("kcl_runner") {
     external = True
 }
 
+impl.Bind(ref.component("kcl_runner")) {code = [impl.package("kcl-runner"), impl.package("kcl-parser"), impl.package("kcl-ast"), impl.package("kcl-error")]}
+
 ael.Component("node_fs") {
     title = "Node filesystem"
     statement = "Provides host file access for build scripts and command-line tooling."
     external = True
 }
 
-impl.Bind(ref.component("node_fs")) {packages = ["node:fs"]}
+impl.Bind(ref.component("node_fs")) {code = [impl.package("node:fs")]}
 
 ael.Component("node_processes") {
     title = "Node subprocesses"
@@ -390,4 +589,4 @@ ael.Component("node_processes") {
     external = True
 }
 
-impl.Bind(ref.component("node_processes")) {packages = ["node:child_process", "child_process"]}
+impl.Bind(ref.component("node_processes")) {code = [impl.package("node:child_process"), impl.package("child_process")]}

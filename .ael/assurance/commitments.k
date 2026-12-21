@@ -259,7 +259,7 @@ ael.Operation(ref.component("ael_ast"), "extract_labels_and_symbols") {
 
 ael.Operation(ref.component("ael_ast"), "resolve_language_imports") {
     title = "Resolve language-specific imports and barrel forwarding"
-    statement = "Maps each parsed ImportRef to indexed internal files (including ignored TypeScript/Python barrels and C umbrella headers) or structured external package targets."
+    statement = "Maps each parsed ImportRef to indexed internal files (including TypeScript and Python re-exports and C umbrella headers) or structured external package targets."
     post = [
         "Out-of-repo relative paths are rejected cleanly."
         "Rust #[cfg(test)] imports are skipped for production boundary checks while keeping test functions resolvable."
@@ -336,7 +336,7 @@ ael.Operation(ref.component("atlas"), "layout_system_map") {
 
 ael.State(ref.component("ael_ast"), "symbol_and_verification_index") {
     title = "Symbol and verification indices"
-    statement = "Per-file BTreeMap postings of production SymbolSpan, ImportRef, and LabelSpan records alongside a decoupled VerificationIndex covering ignored test directories."
+    statement = "The source index retains production declarations, labels and imports alongside per-file verification spans. Language packs classify tests separately. Explicitly ignored files are excluded from indexing."
     form = "cache"
     invalidation = "Updated per modified RepoPath or rebuilt when effective ignore globs or language manifests change."
     persistence = "memory"

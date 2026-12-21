@@ -83,21 +83,31 @@ fn verifier_lbl(s: &str) -> VerifierRef {
     VerifierRef::Label(LabelRef::new(s))
 }
 
+fn code_glob(s: &str) -> CodeRef {
+    CodeRef::Glob(GlobRef::new(s))
+}
+fn code_label(s: &str) -> CodeRef {
+    CodeRef::Label(LabelRef::new(s))
+}
+fn code_package(s: &str) -> CodeRef {
+    CodeRef::Package(PackageRef::new(s))
+}
+
 fn ibind(
     kind: K,
     id: &str,
-    owns: &[&str],
-    code: Vec<CodeRef>,
-    verified_by: Vec<VerifierRef>,
+    globs: &[&str],
+    mut code: Vec<CodeRef>,
+    verifiers: Vec<VerifierRef>,
 ) -> ImplBinding {
+    let mut all_code: Vec<CodeRef> = globs.iter().map(|g| code_glob(g)).collect();
+    all_code.append(&mut code);
     ImplBinding {
         target: key(kind, id),
-        owns: owns.iter().map(|g| GlobRef::new(*g)).collect(),
-        packages: None,
-        code,
-        verified_by,
+        code: all_code,
+        verifiers,
         obligations: Vec::new(),
-        unverified: Vec::new(),
+        gaps: Vec::new(),
         loc: None,
     }
 }
@@ -343,7 +353,16 @@ fn breaking_field_set(diff: &GraphDiff) -> BTreeSet<(String, String)> {
 
 #[test]
 fn rule_registry_parsing_waivability_severity_and_guidance() {
-    assert_eq!(Rule::ALL.len(), 30);
+    assert_eq!(Rule::ALL.len(), 34);
+    for slug in [
+        "index/manifest-rejected",
+        "index/source-decoded",
+        "config/source-root-missing",
+    ] {
+        let rule = Rule::from_str(slug).unwrap();
+        assert!(rule.is_waivable());
+        assert_eq!(rule.default_severity(), Severity::Warning);
+    }
     let mut seen_slugs = BTreeSet::new();
     for rule in Rule::ALL {
         let slug = rule.as_str();
@@ -419,7 +438,7 @@ fn sample_entities() -> Vec<Entity> {
         (K::Decision, "use_wal", json!({
             "statement": "Append-only WAL", "rationale": "Predictable fsync latency",
             "rejected_alternatives": { "b_tree_cow": "High write amplification" },
-            "motivated_by": [rtrd("durability_vs_latency")], "governs": [rc("storage")], "assumes": [rasm("asm_fsync")]
+            "motivated_by": [rtrd("durability_vs_latency")], "affects": [rc("storage")], "assumes": [rasm("asm_fsync")]
         })),
         (K::Tradeoff, "durability_vs_latency", json!({
             "statement": "Stronger fsync per write", "rationale": "Group commit batching", "via": [rcfg("mode")],
@@ -702,6 +721,7 @@ fn ael_pin_json_round_trip() {
     grounding.signatures.insert(
         "core::run".to_string(),
         PinnedSignature {
+            header_hash: None,
             file: "src/core.rs".to_string(),
             signature_hash: Some("0123456789abcdef".to_string()),
         },
@@ -806,7 +826,7 @@ fn reverse_indices_and_exact_resolution() {
             json!({
                 "statement": "WAL", "rationale": "Crash safety",
                 "rejected_alternatives": { "rollback_journal": "Slow fsync" },
-                "governs": [rc("storage")]
+                "affects": [rc("storage")]
             }),
         )
         .cmp_with("worker", json!({ "statement": "Background job executor" }))
@@ -917,7 +937,7 @@ fn bounds_tradeoffs_and_graph_queries() {
         }))
         .decision("dec_batch", json!({
             "statement": "5ms group commit", "rationale": "Meets p99 target",
-            "motivated_by": [rtrd("lat_vs_dur")], "governs": [rc("engine")]
+            "motivated_by": [rtrd("lat_vs_dur")], "affects": [rc("engine")]
         }))
         .build();
 
@@ -971,7 +991,7 @@ fn static_checks_and_agent_diagnostics_fire_accurately() {
             "priv_dec",
             json!({
                 "statement": "Validate at edge", "rationale": "Zero trust",
-                "rejected_alternatives": { "trust_raw": "Unsafe" }, "governs": [rc("priv")]
+                "rejected_alternatives": { "trust_raw": "Unsafe" }, "affects": [rc("priv")]
             }),
         )
         .priv_of("priv", Priv::Privileged)
@@ -1553,21 +1573,19 @@ fn flow_taint_memoization_bounds_for_acyclic_and_cyclic_diamonds() {
 }
 
 #[test]
-fn impl_binding_deserializes_uniform_three_slot_kcl_json() {
-    // `owns`/`code`/`verified_by` are three uniform slots that all accept the annotation kinds;
-    // refs are deduplicated and sorted per slot before they reach the graph.
+fn impl_binding_deserializes_unified_slots_kcl_json() {
+    // `code`/`verifiers`/`gaps` are the three uniform slots; refs are deduplicated and
+    // sorted per slot before they reach the graph.
     let binding: ImplBinding = serde_json::from_value(json!({
         "target": rc("payments"),
-        "owns": [{ "kind": "glob", "pattern": "src/payments/**" }],
         "code": [
+            { "kind": "glob", "pattern": "src/payments/**" },
             { "kind": "file", "path": "src/payments/mod.rs" },
             { "kind": "file", "path": "src/payments/confirm.rs" },
             { "kind": "symbol", "name": "A" },
             { "kind": "symbol", "name": "B", "file": "src/b.rs" },
-            { "kind": "label", "tag": "l1" },
-            { "kind": "label", "tag": "l2" },
         ],
-        "verified_by": [
+        "verifiers": [
             { "kind": "symbol", "name": "t1" },
             { "kind": "symbol", "name": "bench_confirm", "file": "benches/confirm.rs" },
             { "kind": "label", "tag": "g1" },
@@ -1577,9 +1595,35 @@ fn impl_binding_deserializes_uniform_three_slot_kcl_json() {
         ],
     }))
     .unwrap();
+    let op_binding: ImplBinding = serde_json::from_value(json!({
+        "target": ro("payments::confirm"),
+        "code": [
+            { "kind": "symbol", "name": "confirm_payment" },
+            { "kind": "file", "path": "src/payments/confirm.rs" },
+            { "kind": "label", "tag": "l1" },
+            { "kind": "label", "tag": "l2" },
+        ],
+    }))
+    .unwrap();
+    let pkg_binding: ImplBinding = serde_json::from_value(json!({
+        "target": rc("tanstack_query"),
+        "code": [
+            { "kind": "package", "name": "@tanstack/react-query", "purpose": "Client data cache" },
+        ],
+    }))
+    .unwrap();
 
-    let g = Scn::new().cmp("payments").impl_bind(binding).build();
+    let g = Scn::new()
+        .cmp("payments")
+        .op("payments::confirm", "payments")
+        .cmp_with("tanstack_query", json!({ "external": true }))
+        .impl_bind(binding)
+        .impl_bind(op_binding)
+        .impl_bind(pkg_binding)
+        .build();
+    assert!(!g.has_errors(), "got {:?}", g.diagnostics);
     let k = key(K::Component, "payments");
+    assert_eq!(g.owned_globs(&k), vec!["src/payments/**"]);
     assert_eq!(
         g.file_refs(&k),
         vec![
@@ -1593,10 +1637,7 @@ fn impl_binding_deserializes_uniform_three_slot_kcl_json() {
     );
     assert_eq!(
         g.label_refs(&k),
-        ["g1", "g2", "l1", "l2"]
-            .map(LabelRef::new)
-            .iter()
-            .collect::<Vec<_>>()
+        ["g1", "g2"].map(LabelRef::new).iter().collect::<Vec<_>>()
     );
     assert_eq!(
         g.verifiers_for(&k)
@@ -1612,6 +1653,101 @@ fn impl_binding_deserializes_uniform_three_slot_kcl_json() {
             VerifierKind::File
         ]
     );
+    let op_k = key(K::Operation, "payments::confirm");
+    assert_eq!(
+        g.code_label_refs(&op_k),
+        ["l1", "l2"].map(LabelRef::new).iter().collect::<Vec<_>>()
+    );
+    let pkg_k = key(K::Component, "tanstack_query");
+    let packages = g.packages(&pkg_k);
+    assert_eq!(packages.len(), 1);
+    assert_eq!(packages[0].name, "@tanstack/react-query");
+    assert_eq!(
+        g.package_purpose(&pkg_k, "@tanstack/react-query"),
+        Some("Client data cache")
+    );
+    assert!(g.owned_globs(&pkg_k).is_empty());
+}
+
+#[test]
+fn code_variants_are_validated_per_target_kind() {
+    let g = Scn::new()
+        .cmp("core")
+        .cmp_with("ext", json!({ "external": true }))
+        .op("core::run", "core")
+        .impl_bind(ibind(
+            K::Component,
+            "core",
+            &["src/core/**"],
+            vec![
+                code_file("src/core/mod.rs"),
+                code_sym("Core"),
+                code_label("bad-label"),
+                code_package("bad-pkg"),
+            ],
+            vec![],
+        ))
+        .impl_bind(ibind(
+            K::Component,
+            "ext",
+            &[],
+            vec![code_package("@ext/lib"), code_file("src/ext.rs")],
+            vec![],
+        ))
+        .impl_bind(ibind(
+            K::Operation,
+            "core::run",
+            &[],
+            vec![
+                code_sym("run"),
+                code_file("src/core/run.rs"),
+                code_label("run-entry"),
+                code_glob("src/core/**"),
+                code_package("bad-op-pkg"),
+            ],
+            vec![],
+        ))
+        .build();
+
+    let invalid_entities: BTreeSet<String> =
+        g.entities_with(Rule::SpecInvalidBind).into_iter().collect();
+    assert_eq!(
+        invalid_entities,
+        BTreeSet::from([
+            "component.core".to_string(),
+            "component.ext".to_string(),
+            "operation.core::run".to_string()
+        ])
+    );
+    assert_msgs_contain(
+        &g.msgs_with(Rule::SpecInvalidBind),
+        &[
+            "entry `label` is not valid for an internal component",
+            "entry `package` is not valid for an internal component",
+            "entry `file` is not valid for an external component",
+            "entry `glob` is not valid for an operation",
+            "entry `package` is not valid for an operation",
+        ],
+        "code variant validation",
+    );
+
+    let core_k = key(K::Component, "core");
+    assert_eq!(g.owned_globs(&core_k), vec!["src/core/**"]);
+    assert_eq!(g.file_refs(&core_k), vec![&FileRef::new("src/core/mod.rs")]);
+    assert_eq!(g.symbol_refs(&core_k), vec![&SymbolRef::new("Core")]);
+    assert!(g.code_label_refs(&core_k).is_empty());
+    assert!(g.packages(&core_k).is_empty());
+
+    let ext_k = key(K::Component, "ext");
+    assert_eq!(g.packages(&ext_k).len(), 1);
+    assert_eq!(g.packages(&ext_k)[0].name, "@ext/lib");
+    assert_eq!(g.code_refs(&ext_k).len(), 1);
+
+    let op_k = key(K::Operation, "core::run");
+    assert!(g.owned_globs(&op_k).is_empty());
+    assert!(g.packages(&op_k).is_empty());
+    assert_eq!(g.code_refs(&op_k).len(), 3);
+    assert_eq!(g.code_label_refs(&op_k), vec![&LabelRef::new("run-entry")]);
 }
 
 #[test]
@@ -1640,7 +1776,7 @@ fn multi_bind_merge_and_scalar_conflict_detection() {
     let storage = key(K::Component, "storage");
     assert_eq!(
         g_ok.owned_globs(&storage),
-        &["src/storage/**", "src/wal/**"]
+        vec!["src/storage/**", "src/wal/**"]
     );
     assert_eq!(
         g_ok.symbol_refs(&storage),
@@ -1683,9 +1819,8 @@ fn multi_bind_merge_and_scalar_conflict_detection() {
 
 #[test]
 fn invalid_and_unresolved_binds_do_not_mutate_graph() {
-    // A cross-entity `impl.Bind.owns` on an external component reports `spec/invalid-bind`
-    // without mutating ownership, while its valid sibling fields still merge. Target-kind
-    // mismatches (rejected in KCL under `spec/schema`) never mutate graph state either.
+    // Invalid `code` variants for the target kind report `spec/invalid-bind` without mutating
+    // graph state, while valid sibling entries still merge.
     let g = Scn::new()
         .sec_packs()
         .cmp_with("ext_lib", json!({ "external": true }))
@@ -1704,7 +1839,7 @@ fn invalid_and_unresolved_binds_do_not_mutate_graph() {
             K::Component,
             "ext_lib",
             &["src/ext/**"],
-            vec![code_file("src/ext_adapter.rs")],
+            vec![code_package("@ext/lib")],
             vec![],
         ))
         .impl_bind(ibind(
@@ -1734,7 +1869,20 @@ fn invalid_and_unresolved_binds_do_not_mutate_graph() {
 
     assert_eq!(
         g.entities_with(Rule::SpecInvalidBind),
-        vec!["component.ext_lib"]
+        vec![
+            "component.ext_lib",
+            "invariant.safe_inv",
+            "operation.core::run"
+        ]
+    );
+    assert_msgs_contain(
+        &g.msgs_with(Rule::SpecInvalidBind),
+        &[
+            "`impl.Bind.code` entry `symbol` is not valid for this target",
+            "`impl.Bind.code` entry `glob` is not valid for an external component",
+            "`impl.Bind.code` entry `glob` is not valid for an operation",
+        ],
+        "invalid code variants",
     );
     let (inv_k, ext_k, op_k, core_k, iface_k) = (
         key(K::Invariant, "safe_inv"),
@@ -1745,8 +1893,11 @@ fn invalid_and_unresolved_binds_do_not_mutate_graph() {
     );
     assert!(g.owned_globs(&ext_k).is_empty());
     assert_eq!(g.code_refs(&ext_k).len(), 1);
+    assert_eq!(g.packages(&ext_k).len(), 1);
+    assert_eq!(g.packages(&ext_k)[0].name, "@ext/lib");
     assert!(g.owned_globs(&op_k).is_empty());
     assert_eq!(g.code_refs(&op_k).len(), 1);
+    assert_eq!(g.symbol_refs(&op_k), vec![&SymbolRef::new("core::run")]);
     assert!(g.code_refs(&inv_k).is_empty());
     assert_eq!(g.verifier_refs(&inv_k).len(), 1);
     assert_eq!(g.component_privilege(&core_k), Priv::Privileged);
@@ -2025,7 +2176,8 @@ fn waiver_rule_is_strict_explicit_slug_only() {
         ("spec/config-gate", false),
         ("spec/invalid-waiver", false),
         ("arch/deprecated-caller", false),
-        ("bind/unowned-file", false),
+        ("bind/unbound-file", false),
+        ("bind/unbound-symbol", false),
     ] {
         let parsed: WR = serde_json::from_value(json!(raw)).unwrap();
         if expect_unknown {
@@ -2497,33 +2649,33 @@ fn decisions_for_invariant_does_not_leak_scope_component_decisions() {
                 "scope": [rc("ledger")]
             }),
         )
-        // Governing `component.ledger` alone must NOT leak onto its scoped invariant.
+        // Affecting `component.ledger` alone must NOT leak onto its scoped invariant.
         .decision(
             "audit_log_format",
             json!({
                 "statement": "Emit JSON audit log lines for ledger mutations.",
                 "rationale": "Simplifies SIEM ingestion.",
                 "rejected_alternatives": { "protobuf_audit": "Requires schema registry." },
-                "governs": [rc("ledger")]
+                "affects": [rc("ledger")]
             }),
         )
-        // Directly governing the invariant MUST appear.
+        // Directly affecting the invariant MUST appear.
         .decision(
             "wal_direct_govern",
             json!({
                 "statement": "Enforce WAL checksum verification before balance updates.",
                 "rationale": "Prevents torn WAL records from mutating balances.",
-                "governs": [rinv("wal_before_balance")]
+                "affects": [rinv("wal_before_balance")]
             }),
         )
-        // Motivated by the invariant MUST appear even though it governs `component.ledger`.
+        // Motivated by the invariant MUST appear even though it affects `component.ledger`.
         .decision(
             "wal_fsync_policy",
             json!({
                 "statement": "Fsync WAL segment before updating in-memory balances.",
                 "rationale": "Guarantees crash recovery never observes uncommitted balances.",
                 "motivated_by": [rinv("wal_before_balance")],
-                "governs": [rc("ledger")]
+                "affects": [rc("ledger")]
             }),
         )
         .decision(
@@ -2532,7 +2684,7 @@ fn decisions_for_invariant_does_not_leak_scope_component_decisions() {
                 "statement": "Use append-only WAL for ledger durability.",
                 "rationale": "Satisfies crash survival requirement.",
                 "motivated_by": [rreq("durable_ledger")],
-                "governs": [rc("ledger")]
+                "affects": [rc("ledger")]
             }),
         )
         .decision(
@@ -2541,7 +2693,7 @@ fn decisions_for_invariant_does_not_leak_scope_component_decisions() {
                 "statement": "Avoid multi-disk RAID assumptions in ledger IO.",
                 "rationale": "Respects single-volume deployment constraint.",
                 "motivated_by": [r(K::Constraint, "single_disk")],
-                "governs": [rc("ledger")]
+                "affects": [rc("ledger")]
             }),
         )
         .build();
@@ -2639,7 +2791,7 @@ fn diff_self_is_empty_and_taint_is_insertion_order_independent() {
 }
 
 #[test]
-fn deprecated_caller_ignores_forbids_and_governs_edges_but_flags_new_callers() {
+fn deprecated_caller_ignores_forbids_and_affects_edges_but_flags_new_callers() {
     let base = Scn::new()
         .cmp_with("gateway", json!({ "uses": [rc("legacy")] }))
         .cmp("legacy")
@@ -2657,7 +2809,7 @@ fn deprecated_caller_ignores_forbids_and_governs_edges_but_flags_new_callers() {
         key(K::Operation, "legacy::sign"),
     ];
 
-    // Adding `forbids` and a governing `Decision` targeting the deprecated component must not
+    // Adding `forbids` and an affecting `Decision` targeting the deprecated component must not
     // trigger `arch/deprecated-caller`.
     let live_guarded = Scn::new()
         .cmp_with(
@@ -2679,13 +2831,13 @@ fn deprecated_caller_ignores_forbids_and_governs_edges_but_flags_new_callers() {
             json!({
                 "statement": "Retire legacy signer.",
                 "rationale": "Migrate to KMS.",
-                "governs": [rc("legacy")]
+                "affects": [rc("legacy")]
             }),
         )
         .build();
     assert!(
         chg.evaluate_deprecations(&live_guarded, &base).is_empty(),
-        "forbids/governs edges must not trip arch/deprecated-caller"
+        "forbids/affects edges must not trip arch/deprecated-caller"
     );
 
     // Adding a genuinely new caller operation MUST still trip `arch/deprecated-caller`.
@@ -2810,7 +2962,7 @@ fn statement_edits_route_to_contract_text_changes_while_structural_weakening_bre
 #[test]
 fn declared_gap_leaves_the_bounded_measure_and_verifier_count_independent() {
     let mut binding = ibind(K::Invariant, "latency", &[], vec![], vec![]);
-    binding.unverified.push(crate::entity::Gap {
+    binding.gaps.push(crate::entity::Gap {
         reason: "No tail latency sample".into(),
     });
     let graph = Scn::new()
@@ -2890,7 +3042,7 @@ fn direct_forbidden_origin_matches_expansion(#[case] components: Vec<(&str, Valu
             graph.component_forbids(source).is_empty(),
             expanded
                 .get(source)
-                .is_none_or(|targets| targets.is_empty()),
+                .is_none_or(std::collections::BTreeMap::is_empty),
             "{source}",
         );
         for target in &keys {
@@ -2904,19 +3056,36 @@ fn direct_forbidden_origin_matches_expansion(#[case] components: Vec<(&str, Valu
 }
 
 #[test]
-fn every_core_edge_rel_defines_an_inverse_label() {
-    for name in <EdgeRel as strum::VariantNames>::VARIANTS {
-        let rel: EdgeRel = name.parse().expect("variant parses");
-        if matches!(rel, EdgeRel::Extra(_)) {
-            continue;
-        }
-        let label = rel
-            .inverse_label()
-            .unwrap_or_else(|| panic!("missing inverse label for {name}"));
-        assert!(!label.is_empty(), "{name}");
+fn repository_paths_are_lossless_and_confined() {
+    use crate::paths::RepoRelPath;
+    for raw in [
+        "", "/", "/tmp", "C:x", "c:/x", "a/C:x", r"a\b", "a\0b", "..", "a/../b", ".", "a/./b",
+        "a//b", "a/",
+    ] {
+        assert!(RepoRelPath::try_new(raw).is_err(), "{raw:?}");
+        assert!(serde_json::from_value::<RepoRelPath>(serde_json::json!(raw)).is_err());
     }
-    assert_eq!(EdgeRel::Parent.inverse_label(), Some("parent of"));
-    assert_eq!(EdgeRel::Component.inverse_label(), Some("hosts"));
-    assert_eq!(EdgeRel::Reads.inverse_label(), Some("read by"));
-    assert_eq!(EdgeRel::Extra("custom_ref".into()).inverse_label(), None);
+    let base = RepoRelPath::parse_normalized(r"./src\lib").unwrap();
+    assert_eq!(base.as_ref(), "src/lib");
+    assert_eq!(
+        base.join_checked("mod.rs").unwrap().as_ref(),
+        "src/lib/mod.rs"
+    );
+    assert!(base.join_checked("../secret").is_err());
+    assert!(base.join_checked("/absolute").is_err());
+    assert!(RepoRelPath::parse_normalized(r".\..\secret").is_err());
+}
+
+#[test]
+fn pin_schemes_preserve_numeric_wire_and_reject_unknown_versions() {
+    use crate::{PinScheme, Pinfile};
+    for scheme in [PinScheme::V1, PinScheme::V2] {
+        let version = scheme.as_u32();
+        assert_eq!(PinScheme::try_from(version), Ok(scheme));
+        assert_eq!(
+            serde_json::to_value(Pinfile::with_scheme(version)).unwrap(),
+            serde_json::json!({"scheme":version})
+        );
+    }
+    assert!(PinScheme::try_from(3).is_err());
 }

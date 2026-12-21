@@ -4,12 +4,12 @@ mod anchors;
 mod frozen;
 mod git_drift;
 mod pin;
-mod tiers;
+mod pipeline;
 mod workspace;
 
 pub use self::git_drift::{PinnedChange, PinnedChangeKind, PinnedChangeStatus};
-pub(crate) use self::pin::PINS_FILENAME;
-pub use self::pin::PINS_REL_PATH;
-pub use self::tiers::{CoverageSummary, DEFAULT_PRODUCTION_IGNORES, effective_ignore_filter};
+pub(crate) use self::pin::signature_hash;
 pub(crate) use self::workspace::PrecedentCache;
 pub use self::workspace::{CodeDriftComparer, DriftBase};
+
+pub use ael_model::CoverageSummary;

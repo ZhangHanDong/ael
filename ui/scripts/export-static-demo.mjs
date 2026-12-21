@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
+import { loadFullSource } from '../src/ael/source.ts';
 import { aelBin, privateRuntimeDir, repoRoot } from './engine.ts';
 
 // Keep workspace paths usable as links. Redact other machine paths embedded in prose,
@@ -106,17 +107,14 @@ async function readJson(url) {
 }
 
 const fileParam = (file) => new URLSearchParams({ file });
+/**
+ * Every line of `file`, assembled from `/source` slices as the Workbench reads them. The slices
+ * must agree with each other, not with `file`: the engine names a symlink by its target.
+ */
 async function readSource(read, file) {
-  const params = fileParam(file);
-  params.set('start', '1');
-  params.set('end', '400');
-  const { lines, total } = await read(`source?${params}`);
-  for (let start = 401; start <= total; start += 400) {
-    params.set('start', String(start));
-    params.set('end', String(start + 399));
-    lines.push(...(await read(`source?${params}`)).lines);
-  }
-  return lines;
+  const slice = (start, end) =>
+    read(`source?${new URLSearchParams({ file, start: String(start), end: String(end) })}`);
+  return (await loadFullSource(slice)).lines;
 }
 
 async function exportWorkspace(base, id, root) {
@@ -170,8 +168,8 @@ async function exportWorkspace(base, id, root) {
       anchors.set(JSON.stringify(anchor), anchor);
       files.add(anchor.file);
     }
-    for (const ref of [...(impl_binding?.code ?? []), ...(impl_binding?.verified_by ?? [])]) {
-      const file = ref.kind === 'file' ? ref.path : ref.file;
+    for (const ref of [...(impl_binding?.code ?? []), ...(impl_binding?.verifiers ?? [])]) {
+      const file = ref.kind === 'file' ? ref.path : ref.kind === 'symbol' ? ref.file : undefined;
       if (file) files.add(file);
     }
   }

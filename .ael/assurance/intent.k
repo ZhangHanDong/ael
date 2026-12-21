@@ -47,7 +47,7 @@ impl.Bind(ref.requirement("agent_feedback")) {
 
 impl.Bind(ref.requirement("deterministic_verification")) {
     # The executable selection is reviewed together with the declared obligations.
-    verified_by = [impl.file("scripts/assurance/plan.json")]
+    verifiers = [impl.file("scripts/assurance/plan.json")]
     obligations = [
         impl.Obligation("diagnostics") {
             property = "The deterministic check distinguishes forbidden imports, pinned signature edits and labeled critical-section edits."
@@ -138,7 +138,7 @@ impl.Bind(ref.requirement("author_workspace")) {
                     argument = "Use metacharacters in paths and inspect the resulting anchors."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("scan_makes_each_nested_go_module_and_named_python_project_a_build_unit", file = "crates/ael-engine/tests/it/context_history_scan.rs")
+                    verifier = impl.symbol("scan_makes_each_nested_go_module_and_python_project_a_build_unit", file = "crates/ael-engine/tests/it/context_history_scan.rs")
                     method = "cargo_test"
                     argument = "Compare discovered units with the nested Go and Python fixture manifests."
                 }
@@ -332,7 +332,7 @@ impl.Bind(ref.flow("evidence_review")) {
             scopes = ["signature_review"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("changed_signature_of_an_anchored_symbol_fails_until_it_is_pinned", file = "crates/ael-cli/tests/doc_examples.rs")
+                    verifier = impl.symbol("workflow_guide_and_source_changes_require_updated_pins", file = "crates/ael-cli/tests/doc_examples.rs")
                     method = "cargo_test"
                     argument = "Exercise the documented CLI sequence of signature edit, failed check, pin and successful check."
                 }

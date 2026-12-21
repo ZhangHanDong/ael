@@ -380,7 +380,7 @@ impl Graph {
                 statement: entity.statement.clone(),
                 declared_gaps: binding
                     .into_iter()
-                    .flat_map(|bind| &bind.unverified)
+                    .flat_map(|bind| &bind.gaps)
                     .map(|gap| gap.reason.clone())
                     .collect(),
                 critical: all_critical || obligations.iter().any(|item| item.critical),

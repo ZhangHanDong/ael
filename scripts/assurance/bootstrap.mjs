@@ -26,11 +26,11 @@ assert.equal(digest(reference), values.sha256, 'reference binary does not match 
 const candidateHash = digest(candidate);
 assert.notEqual(values.sha256, candidateHash, 'expected a distinct candidate build');
 
-const spec = String.raw`import ael
+const spec = (territory) => String.raw`import ael
 import ael.impl
 import ael.ref
 ael.Component("store") { title = "Store", statement = "Order units." }
-impl.Bind(ref.component("store")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("store")) { ${territory} = [impl.glob("src/**")] }
 ael.Requirement("quantity") { title = "Order size", statement = "The first four count toward 64." }
 impl.Bind(ref.requirement("quantity")) {
     obligations = [impl.Obligation("total") {
@@ -79,7 +79,8 @@ function exercise(binary, pinCommand) {
       '[package]\nname="store"\nedition="v0.13.3"\nversion="0.1.0"\n[dependencies]\nael={path=".gen/ael"}\npacks={path=".gen/packs"}\n',
     );
     save('.ael/.gitignore', '.gen/\n');
-    save('.ael/system.k', spec);
+    // The pinned legacy reference predates component globs in impl.Bind.code.
+    save('.ael/system.k', spec(pinCommand === 'lock' ? 'owns' : 'code'));
     save('checks/total.txt', 'Require a combined total of 64.\n');
     save('src/lib.rs', 'pub fn balance(trial:u32)->u32 {64-trial}\n');
     invoke([pinCommand], 0);

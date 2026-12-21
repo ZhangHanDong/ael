@@ -372,79 +372,14 @@ mod tests {
         );
     }
 
-    // Check the structural keywords used by the Workbench reports, including tagged variants.
-    fn matches_report_shape(
-        document: &serde_json::Value,
-        schema: &serde_json::Value,
-        wire: &serde_json::Value,
-    ) -> bool {
-        if let Some(accept) = schema.as_bool() {
-            return accept;
-        }
-        let matches = |subschema| matches_report_shape(document, subschema, wire);
-        if let Some(reference) = schema["$ref"].as_str() {
-            return matches(
-                document
-                    .pointer(reference.strip_prefix('#').unwrap())
-                    .unwrap(),
-            );
-        }
-        if let Some(options) = schema["anyOf"].as_array() {
-            return options.iter().any(matches);
-        }
-        if let Some(options) = schema["oneOf"].as_array() {
-            return options.iter().filter(|option| matches(option)).count() == 1;
-        }
-        if let Some(constant) = schema.get("const") {
-            return constant == wire;
-        }
-        if let Some(values) = schema["enum"].as_array() {
-            return values.contains(wire);
-        }
-        let type_matches = |kind: &serde_json::Value| match kind.as_str().unwrap() {
-            "object" => wire.as_object().is_some_and(|object| {
-                schema["required"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .all(|field| object.contains_key(field.as_str().unwrap()))
-                    && object.iter().all(|(field, value)| {
-                        let property_schema = schema["properties"]
-                            .get(field)
-                            .unwrap_or(&schema["additionalProperties"]);
-                        matches_report_shape(document, property_schema, value)
-                    })
-            }),
-            "array" => wire.as_array().is_some_and(|items| {
-                items
-                    .iter()
-                    .all(|item| matches_report_shape(document, &schema["items"], item))
-            }),
-            "string" => wire.is_string(),
-            "boolean" => wire.is_boolean(),
-            "null" => wire.is_null(),
-            "integer" => wire.is_i64() || wire.is_u64(),
-            "number" => wire.is_number(),
-            other => panic!("unexpected schema type {other}"),
-        };
-        match &schema["type"] {
-            serde_json::Value::Array(types) => types.iter().any(type_matches),
-            kind => type_matches(kind),
-        }
-    }
+    use ael_testkit::matches_schema;
 
     fn assert_report_schema(name: &str, report: impl Serialize) {
         let schema = schema_by_name(name).unwrap();
         let mut wire = serde_json::to_value(report).unwrap();
-        assert!(
-            matches_report_shape(&schema, &schema, &wire),
-            "{name}: {wire}"
-        );
+        assert!(matches_schema(&schema, &schema, &wire), "{name}: {wire}");
         wire["extra_key"] = true.into();
-        assert!(
-            !matches_report_shape(&schema, &schema, &wire),
-            "{name}: {wire}"
-        );
+        assert!(!matches_schema(&schema, &schema, &wire), "{name}: {wire}");
     }
 
     #[test]
@@ -467,8 +402,7 @@ ael.Component("store") {
 }
 
 impl.Bind(ref.component("store")) {
-    owns = [impl.glob("src/lib.rs")]
-    code = [impl.symbol("store", file = "src/lib.rs")]
+    code = [impl.glob("src/lib.rs"), impl.symbol("store", file = "src/lib.rs")]
 }
 "#,
             )
@@ -499,7 +433,7 @@ impl.Bind(ref.component("store")) {
         let context = engine
             .context(&[target.to_owned()], &ContextOptions::default())
             .unwrap();
-        assert_eq!(context.impl_bindings.values().next().unwrap().code.len(), 1);
+        assert_eq!(context.impl_bindings.values().next().unwrap().code.len(), 2);
         assert_report_schema("ContextEnvelope", context);
         assert_report_schema(
             "DiffReport",
@@ -555,7 +489,7 @@ impl.Bind(ref.component("store")) {
             .find(|entry| entry.name == "RepoScan")
             .expect("RepoScan is registered");
         assert_eq!(entry.cli_command, "ael scan --json");
-        let mut index = ael_ast::SymbolIndex::default();
+        let mut index = ael_langs::builtins().new_index();
         index.insert("src/caller.ts", "export function caller() {}");
         let scan = crate::scan::RepoScan::from_index(&index);
         assert_eq!(
@@ -564,10 +498,10 @@ impl.Bind(ref.component("store")) {
         );
         let wire = serde_json::to_value(&scan).unwrap();
         let schema = schema_by_name("RepoScan").unwrap();
-        assert!(matches_report_shape(&schema, &schema, &wire), "{wire}");
+        assert!(matches_schema(&schema, &schema, &wire), "{wire}");
         let mut extra = wire;
         extra["extra_key"] = true.into();
-        assert!(!matches_report_shape(&schema, &schema, &extra), "{extra}");
+        assert!(!matches_schema(&schema, &schema, &extra), "{extra}");
     }
 
     #[test]
@@ -611,83 +545,5 @@ impl.Bind(ref.component("store")) {
                     .all(|key| shared.contains_key(key) || fields.contains_key(key))
             );
         }
-    }
-
-    #[test]
-    fn schema_guard_rejects_multiline_generic_impls() {
-        for handwritten in [
-            "impl<T>\n schemars::JsonSchema for Foo<T> {}",
-            "impl JsonSchema /* trait */ for Foo {}",
-        ] {
-            assert!(has_manual_schema_impl(handwritten), "{handwritten}");
-        }
-        for derived in [
-            "// impl JsonSchema for Foo {}\n#[derive(schemars::JsonSchema)]\nstruct Foo;",
-            "/* impl schemars::JsonSchema for Foo {} */\n#[derive(schemars::JsonSchema)]\nstruct Foo;",
-            "const SAMPLE: &str = r#\"impl JsonSchema for Foo {}\"#;\n#[derive(schemars::JsonSchema)]\nstruct Foo;",
-        ] {
-            assert!(!has_manual_schema_impl(derived), "{derived}");
-        }
-    }
-
-    fn has_manual_schema_impl(source: &str) -> bool {
-        use ael_ast::langs::{LanguageSpec, RustLang};
-        use std::path::Path;
-
-        let language = RustLang.ts_language(Path::new("source.rs"));
-        let tree = ael_ast::query::parse_tree(&language, source).expect("Rust parser");
-        let mut pending = vec![tree.root_node()];
-        while let Some(node) = pending.pop() {
-            if node.kind() == "impl_item"
-                && let Some(trait_node) = node.child_by_field_name("trait")
-            {
-                let path = trait_node.child_by_field_name("type").unwrap_or(trait_node);
-                let name = path.child_by_field_name("name").unwrap_or(path);
-                if &source[name.byte_range()] == "JsonSchema" {
-                    return true;
-                }
-            }
-            let mut cursor = node.walk();
-            pending.extend(node.named_children(&mut cursor));
-        }
-        false
-    }
-
-    #[test]
-    fn workspace_sources_contain_no_hand_written_schema_impls() {
-        let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(std::path::Path::parent)
-            .expect("crate manifest lives in <workspace>/crates/<crate>")
-            .to_path_buf();
-        let crates_dir = workspace.join("crates");
-        let mut offenders = Vec::new();
-        for entry in walkdir::WalkDir::new(&crates_dir) {
-            let entry = entry.expect("workspace crates tree is readable");
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            let path = entry.path();
-            if path.extension().and_then(std::ffi::OsStr::to_str) != Some("rs") {
-                continue;
-            }
-            let Ok(rel) = path.strip_prefix(&crates_dir) else {
-                continue;
-            };
-            let mut components = rel.components();
-            let _crate = components.next();
-            if components.next().map(std::path::Component::as_os_str) != Some("src".as_ref()) {
-                continue;
-            }
-            let source = std::fs::read_to_string(path).expect("rust source is utf-8");
-            if has_manual_schema_impl(&source) {
-                offenders.push(rel.display().to_string());
-            }
-        }
-
-        assert!(
-            offenders.is_empty(),
-            "hand-written JSON Schema impls are forbidden; derive schemars::JsonSchema instead: {offenders:?}"
-        );
     }
 }

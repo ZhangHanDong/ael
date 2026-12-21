@@ -18,7 +18,7 @@ fn a_runner_can_start_the_collecting_cli_during_a_self_build() {
             "main.k",
             &kcl(r#"
 ael.Component("bootstrap") { title = "Build", statement = "Run local checks." }
-impl.Bind(ref.component("bootstrap")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("bootstrap")) { code = [impl.glob("src/**")] }
 ael.Requirement("available") { title = "Collector", statement = "A runner can start AEL." }
 impl.Bind(ref.requirement("available")) {
     obligations = [impl.Obligation("cli") {

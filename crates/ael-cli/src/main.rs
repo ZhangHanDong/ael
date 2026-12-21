@@ -8,9 +8,12 @@ mod evidence;
 mod hook;
 mod install;
 mod render;
+mod runtime;
 mod setup;
 mod skill;
 mod watch;
+
+pub(crate) use runtime::{RayonMode, configure_rayon};
 
 use std::collections::HashSet;
 use std::io::{self, IsTerminal as _, Read, Write};
@@ -18,15 +21,12 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use ael_engine::history::HistoryBatchItem;
-use ael_engine::mermaid::{MermaidOptions, render_architecture_mermaid};
-use ael_engine::sarif::render_check_sarif_string;
 use ael_engine::schema::{RenderedContext, SchemaIndex, schema_by_name, schema_registry};
 use ael_engine::{
     CheckOptions, ContextScope, DEFAULT_GIT_WINDOW, DEFAULT_HISTORY_COMMIT_LIMIT,
     DEFAULT_SCAN_LIMIT, DEFAULT_VET_LIMIT, EditContractItem, Engine, EngineConfig, EngineError,
-    GitRepo, GitRev, HistoryBatch, KclError, MapReport, ScanGroupBy, ScanOptions, VetOptions,
-    init_workspace_with_auto_ignores,
+    GitRepo, GitRev, HistoryBatch, HistoryBatchItem, KclError, MapReport, ScanGroupBy, ScanOptions,
+    VetOptions, init_workspace_with_auto_ignores,
 };
 use ael_model::diff::render_change_rules_help;
 use ael_model::{EntityKey, EntityKind, ItemErrorCode, PackId, Rule};
@@ -45,6 +45,7 @@ use crate::daemon::{
     DEFAULT_IDLE_SECS, DaemonRunConfig, ExposeMode, NamedWorkspace, ServerMode, UiMode, block_on,
     run_daemon_blocking,
 };
+use crate::render::{MermaidOptions, render_architecture_mermaid, render_check_sarif_string};
 
 const USAGE_OR_LOOKUP_EXIT_CODE: u8 = 2;
 const SPEC_CHANGE_EXIT_CODE: u8 = 3;
@@ -415,6 +416,9 @@ enum Commands {
     ///
     /// The new pin file is a `.ael/` change, so `ael check` asks to accept it when the base contains `.ael/`.
     Pin {
+        /// Upgrade a clean pinfile to the current scheme. Refuse stale or missing pins.
+        #[arg(long)]
+        migrate: bool,
         /// Print JSON instead of text.
         #[arg(long)]
         json: bool,
@@ -457,7 +461,7 @@ enum Commands {
     /// Vet the spec against live imports, git co-change, and modeling quality.
     ///
     /// Works without `.ael/`, on empty workspaces (zero `.k` files) and partial, ownership-only drafts without
-    /// aborting on `bind/unowned-file` or `arch/forbidden-dep`.
+    /// aborting on `bind/unbound-file` or `arch/forbidden-dep`.
     Vet {
         /// Focus edges, cohesion, and co-change on the named component(s) and immediate neighbors (repeatable).
         #[arg(long = "component", value_name = "ID")]
@@ -485,7 +489,7 @@ enum Commands {
         /// Enable a built-in pack such as `security` (repeatable).
         #[arg(long = "pack")]
         packs: Vec<PackId>,
-        /// Skip ownership checks for this repo-relative glob. Tests stay indexed for `verified_by` (repeatable).
+        /// Skip ownership checks for this repo-relative glob. Tests stay indexed for `verifiers` (repeatable).
         #[arg(long = "ignore", value_name = "GLOB")]
         ignores: Vec<String>,
     },
@@ -549,6 +553,11 @@ enum Commands {
         /// With --status, print JSON whether the server is running or stopped.
         #[arg(long, requires = "status")]
         json: bool,
+    },
+    /// List compiled languages and packs with their effective workspace settings.
+    Features {
+        #[command(flatten)]
+        output: OutputArgs,
     },
     /// Diagnose workspace readiness without starting the daemon.
     Doctor {
@@ -621,7 +630,7 @@ fn workspace_root(cli: &mut Cli) -> Result<PathBuf> {
                 Commands::Scan { path, .. } => {
                     if let Some(file) = &mut path.path {
                         rebase(file)?;
-                        *file = ael_engine::contract::lexical_path_key(Some(dir), file)
+                        *file = ael_engine::lexical_path_key(Some(dir), file)
                             .context("scan path must be inside the workspace")?;
                     }
                 }
@@ -931,8 +940,14 @@ fn dispatch(
             }
             Ok(exit)
         }
-        Commands::Pin { json } => {
-            let report = call_or_local(root, use_daemon, &CliPinRequest {})?;
+        Commands::Pin { json, migrate } => {
+            // An older daemon would treat a migration as unconditional acceptance.
+            let report = if migrate {
+                configure_rayon(RayonMode::Cli);
+                open_engine(root)?.migrate_pins()?
+            } else {
+                call_or_local(root, use_daemon, &CliPinRequest {})?
+            };
             write_report(out, json, true, &report, || render::pin(&report))?;
             Ok(ExitCode::SUCCESS)
         }
@@ -958,6 +973,13 @@ fn dispatch(
             Ok(exit_from_bool(
                 !(fail_on_breaking && report.has_breaking_changes()),
             ))
+        }
+        Commands::Features { output } => {
+            let features = ael_engine::workspace_features(root)?;
+            write_report(out, output.json, output.pretty, &features, || {
+                render::features(&features)
+            })?;
+            Ok(ExitCode::SUCCESS)
         }
         Commands::Map { output } => {
             let report = system_map(root, use_daemon)?;
@@ -1109,7 +1131,7 @@ fn contract(
     // confinement, while this key collapses lexical aliases before serializing the request.
     paths.retain(|path| {
         seen.insert(
-            ael_engine::contract::lexical_path_key(canonical_root.as_deref(), path)
+            ael_engine::lexical_path_key(canonical_root.as_deref(), path)
                 .ok_or_else(|| path.clone()),
         )
     });
@@ -1373,6 +1395,7 @@ fn write_mermaid(
             .into());
         }
     };
+    configure_rayon(RayonMode::Cli);
     let mut engine = open_engine(root)?;
     let violations = if with_check {
         engine
@@ -1608,6 +1631,9 @@ fn call_or_local<R: CliRpc>(root: &Path, use_daemon: bool, request: &R) -> Resul
             Some(Err(ClientError::Server(err))) => return Err(err),
             Some(Err(ClientError::Transport(_))) | None => {}
         }
+    }
+    if R::INDEXES_CODE {
+        configure_rayon(RayonMode::Cli);
     }
     Ok(request.evaluate(&mut open_engine(root)?)?)
 }

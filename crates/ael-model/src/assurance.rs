@@ -119,15 +119,11 @@ pub(crate) fn bind_obligations(
     }
     binding.obligations.sort();
     // One anchor may support several properties. Resolve and lock it once, even if the
-    // plan and an explicit verified_by entry describe its purpose differently.
-    let mut anchors: BTreeSet<_> = binding
-        .verified_by
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+    // plan and an explicit verifiers entry describe its purpose differently.
+    let mut anchors: BTreeSet<_> = binding.verifiers.iter().map(ToString::to_string).collect();
     for check in binding.obligations.iter().flat_map(|o| &o.requires) {
         if anchors.insert(check.verifier.to_string()) {
-            binding.verified_by.push(check.verifier.clone());
+            binding.verifiers.push(check.verifier.clone());
         }
     }
 }

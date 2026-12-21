@@ -192,8 +192,13 @@ impl Dependencies {
                 continue;
             }
             let mut names = BTreeSet::new();
-            for anchor in binding.code.iter().chain(&binding.verified_by) {
-                let Some(path) = anchor.file_path() else {
+            let code = binding.code.iter().map(ael_model::CodeRef::file_path);
+            let verifiers = binding
+                .verifiers
+                .iter()
+                .map(ael_model::VerifierRef::file_path);
+            for path in code.chain(verifiers) {
+                let Some(path) = path else {
                     // An unqualified symbol or label can move between packages.
                     names.extend(edges.keys().cloned());
                     break;

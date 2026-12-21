@@ -21,7 +21,7 @@ impl.Bind(ref.interface("workspace_format")) {
         impl.file("schema/ael/change/change.k")
         impl.file("schema/packs/security/label.k")
     ]
-    verified_by = [impl.symbol("multi_bind_security_pack_effects_and_init_workspace_e2e", purpose = "Exercises merging of bindings, verifier references, operation effects and security pack labels.")]
+    verifiers = [impl.symbol("multi_bind_security_pack_effects_and_init_workspace_e2e", purpose = "Exercises merging of bindings, verifier references, operation effects and security pack labels.")]
 }
 
 ael.Invariant("package_isolation") {
@@ -32,8 +32,8 @@ ael.Invariant("package_isolation") {
 }
 
 impl.Bind(ref.invariant("package_isolation")) {
-    verified_by = [impl.symbol("multilevel_extension_inheritance_and_root_import_isolation")]
-    unverified = [impl.Gap {reason = "The rejected root import leaves direct imports between two nested siblings untested by this fixture."}]
+    verifiers = [impl.symbol("multilevel_extension_inheritance_and_root_import_isolation")]
+    gaps = [impl.Gap {reason = "The rejected root import leaves direct imports between two nested siblings untested by this fixture."}]
 }
 
 ael.Operation(ref.component("ael_kcl"), "load_workspace") {
@@ -53,18 +53,18 @@ ael.Operation(ref.component("ael_kcl"), "load_workspace") {
 
 impl.Bind(ref.component("ael_kcl").operation("load_workspace")) {
     code = [impl.symbol("load_workspace"), impl.symbol("WorkspaceLayout::compile"), impl.symbol("load_portable")]
-    verified_by = [
+    verifiers = [
         impl.symbol("kcl_schema_error_isolates_directory_preserves_spans_and_suppresses_cascade")
         impl.symbol("cache_invalidates_on_sources_manifests_and_local_dependencies")
     ]
-    unverified = [impl.Gap {reason = "Sequential edits cannot detect a cache entry compiled from different bytes during a concurrent save."}]
+    gaps = [impl.Gap {reason = "Sequential edits cannot detect a cache entry compiled from different bytes during a concurrent save."}]
 }
 
 ael.Decision("compile_snapshot") {
     title = "Compile the hashed inputs"
     statement = "Eligible Unix cache misses compile a private snapshot of the workspace inputs used to derive the cache key."
     rationale = "Reading files again by path could associate a later edit with an earlier digest and return it to unrelated sessions."
-    governs = [ref.component("ael_kcl").operation("load_workspace")]
+    affects = [ref.component("ael_kcl").operation("load_workspace")]
     motivated_by = [ref.requirement("deterministic_verification")]
 }
 
@@ -78,11 +78,23 @@ ael.Operation(ref.component("ael_model"), "build_and_check_graph") {
 
 impl.Bind(ref.component("ael_model").operation("build_and_check_graph")) {
     code = [impl.symbol("Graph::build_with_overlays"), impl.symbol("RuleRunner::run_all")]
-    verified_by = [
+    verifiers = [
         impl.symbol("reverse_indices_and_exact_resolution")
         impl.symbol("static_checks_and_agent_diagnostics_fire_accurately")
     ]
-    unverified = [impl.Gap {reason = "These fixtures would miss a duplicate key replacing the first entity or taint checks running with the pack disabled."}]
+    gaps = [impl.Gap {reason = "These fixtures would miss a duplicate key replacing the first entity or taint checks running with the pack disabled."}]
+}
+
+ael.Invariant("language_pack_isolation") {
+    title = "Grammar-free AST core and isolated language packs"
+    statement = "The AST core never names concrete languages or ecosystem manifest parsers, and no language pack crate depends on a sibling language pack."
+    category = "consistency"
+    scope = [ref.component("ael_ast"), ref.component("ael_langs")]
+}
+
+impl.Bind(ref.invariant("language_pack_isolation")) {
+    verifiers = [impl.symbol("language_boundaries_and_pack_crate_isolation")]
+    gaps = [impl.Gap {reason = "The source and Cargo manifest guard checks crate dependencies and production AST tokens, not runtime Any downcasts for per-file FileData, ProjectModel slots, or ImportRef::data."}]
 }
 
 ael.Operation(ref.component("ael_ast"), "extract_and_index") {
@@ -91,13 +103,14 @@ ael.Operation(ref.component("ael_ast"), "extract_and_index") {
     description = "Ignored tests remain available to verifier lookup. Import resolution can follow re-exports through files outside production coverage."
     effects = ["io"]
     errors = {ambiguous = "Multiple plausible targets require disambiguation before an anchor can identify one declaration."}
+    preserves = [ref.invariant("language_pack_isolation")]
 }
 
 impl.Bind(ref.component("ael_ast").operation("extract_and_index")) {
-    code = [impl.symbol("SymbolIndex::build"), impl.symbol("SymbolIndex::resolve_import_targets_detailed")]
-    verified_by = [
+    code = [impl.symbol("SymbolIndex::build_with_registry"), impl.symbol("SymbolIndex::build_from_source"), impl.symbol("SymbolIndex::resolve_import")]
+    verifiers = [
         impl.symbol("verification_index_and_scoped_labels_work_across_ignored_paths")
         impl.symbol("language_import_resolution_precedence_and_disambiguation")
     ]
-    unverified = [impl.Gap {reason = "The import fixture does not establish Go module precedence. Finding an ignored test alone cannot rule out counting it as production."}]
+    gaps = [impl.Gap {reason = "The import fixture does not establish Go module precedence. Finding an ignored test alone cannot rule out counting it as production."}]
 }

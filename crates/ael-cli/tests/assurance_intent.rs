@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 const SPEC: &str = r#"
 ael.Component("buyer") { title = "Buyer", statement = "Purchase memory." }
-impl.Bind(ref.component("buyer")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("buyer")) { code = [impl.glob("src/**")] }
 ael.Requirement("quantity") { title = "Order size", statement = "Trial units count toward the order." }
 impl.Bind(ref.requirement("quantity")) {
     obligations = [

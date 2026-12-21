@@ -1,10 +1,10 @@
-//! Component ownership glob, scoped code anchor, and `impl.Bind.verified_by` verification on
+//! Component ownership glob, scoped code anchor, and `impl.Bind.verifiers` verification on
 //! [`BoundWorkspace`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use ael_ast::{LabelSpan, LanguageId};
+use ael_ast::{LabelSpan, normalize_repo_path};
 use ael_model::{
     CodeRef, Diagnostic, EdgeRel, EntityKey, EntityKind, GoverningDecision, Graph,
     MergedImplBinding, Rule, SymbolRef, VerifierRef,
@@ -70,7 +70,7 @@ impl BoundWorkspace<'_> {
         let keys: BTreeSet<_> = [entity, owner]
             .into_iter()
             .flat_map(|key| graph.incoming(key))
-            .filter(|edge| edge.rel == EdgeRel::Governs && edge.src.kind == EntityKind::Decision)
+            .filter(|edge| edge.rel == EdgeRel::Affects && edge.src.kind == EntityKind::Decision)
             .map(|edge| &edge.src)
             .collect();
         keys.into_iter()
@@ -78,7 +78,7 @@ impl BoundWorkspace<'_> {
             .collect()
     }
 
-    /// Verify component ownership globs, scoped code anchors, and typed `impl.Bind.verified_by`
+    /// Verify component ownership globs, scoped code anchors, and typed `impl.Bind.verifiers`
     /// anchors against this bound workspace (including source-free `impl.file(...)` verifiers when
     /// constructed with a `repo_root`).
     #[must_use]
@@ -109,15 +109,35 @@ impl BoundWorkspace<'_> {
 
         let mut findings = Vec::new();
         for entity in graph.entities.values() {
-            if expect_source && entity.key.kind == EntityKind::Component {
-                for pat in graph.owned_globs(&entity.key) {
-                    if !self.repo_files().any_match(pat) {
+            if entity.key.kind == EntityKind::Component {
+                if expect_source {
+                    for pat in graph.owned_globs(&entity.key) {
+                        if !self.repo_files().any_match(pat) {
+                            findings.push(
+                                Diagnostic::new(
+                                    Rule::BindBrokenAnchor,
+                                    format!(
+                                        "{} ownership glob `{pat}` matches no repository file",
+                                        entity.key
+                                    ),
+                                )
+                                .with_entity(entity.key.clone())
+                                .with_loc(entity.loc.clone()),
+                            );
+                        }
+                    }
+                }
+                for file_ref in graph.file_refs(&entity.key) {
+                    let norm = normalize_repo_path(&file_ref.path);
+                    if !SpecDir::is_safe_relative_path(norm.as_ref())
+                        || !self.repo_files().contains(norm.as_ref())
+                    {
                         findings.push(
                             Diagnostic::new(
                                 Rule::BindBrokenAnchor,
                                 format!(
-                                    "{} ownership glob `{pat}` matches no repository file",
-                                    entity.key
+                                    "{} file anchor `{}` matches no repository file",
+                                    entity.key, file_ref.path
                                 ),
                             )
                             .with_entity(entity.key.clone())
@@ -125,8 +145,35 @@ impl BoundWorkspace<'_> {
                         );
                     }
                 }
-            }
-            if entity.key.kind.is_anchorable() {
+                if expect_source {
+                    let owned_files = self.owned_files_for_entity(&entity.key);
+                    for sym in graph.symbol_refs(&entity.key) {
+                        let (resolution, matches) = self.resolve_component_symbol(sym);
+                        let detail = match resolution {
+                            AnchorResolution::Unique(_) => continue,
+                            AnchorResolution::Missing => {
+                                "matches no production declaration".to_string()
+                            }
+                            AnchorResolution::Ambiguous => {
+                                AnchorResolution::format_ambiguity(&matches)
+                            }
+                        };
+                        let guidance = self.symbol_guidance(
+                            AnchorScope::Code(owned_files),
+                            sym,
+                            canon_root.as_ref(),
+                        );
+                        findings.push(
+                            Diagnostic::new(
+                                Rule::BindBrokenAnchor,
+                                format!("{} symbol anchor `{sym}` {detail}{guidance}", entity.key),
+                            )
+                            .with_entity(entity.key.clone())
+                            .with_loc(entity.loc.clone()),
+                        );
+                    }
+                }
+            } else if entity.key.kind.is_anchorable() {
                 let code_refs = graph.code_refs(&entity.key);
                 if !code_refs.is_empty() {
                     let owned_files = self.owned_files_for_entity(&entity.key);
@@ -211,6 +258,7 @@ impl BoundWorkspace<'_> {
                                     );
                                 }
                             }
+                            CodeRef::Glob(_) | CodeRef::Package(_) => {}
                         }
                     }
                 }
@@ -240,13 +288,9 @@ impl BoundWorkspace<'_> {
         findings
     }
 
-    /// Count `(resolved_verifiers, total_verifiers)` across all `impl.Bind.verified_by` targets in the graph.
+    /// Count `(resolved_verifiers, total_verifiers)` across all `impl.Bind.verifiers` targets in the graph.
     #[must_use]
     pub fn verifier_counts(&self) -> (usize, usize) {
-        let canon_root = self.repo_root().map(|root| {
-            root.canonicalize()
-                .map_err(|e| format!("failed to canonicalize repo root: {e}"))
-        });
         let graph = self.graph();
         let index = self.index();
         let mut resolved = 0usize;
@@ -260,7 +304,7 @@ impl BoundWorkspace<'_> {
                 continue;
             }
             let scoped_files = self.verifier_scoped_files(&entity.key);
-            for item in &bind.verified_by {
+            for item in &bind.verifiers {
                 total += 1;
                 let ok = match item {
                     VerifierRef::Symbol(sym) => {
@@ -272,9 +316,7 @@ impl BoundWorkspace<'_> {
                     VerifierRef::Label(label) => !index
                         .resolve_label(&scoped_files, label.as_str())
                         .is_empty(),
-                    VerifierRef::File(file) => self
-                        .check_local_file(canon_root.as_ref(), &file.path)
-                        .is_ok(),
+                    VerifierRef::File(file) => self.check_verifier_file(&file.path).is_ok(),
                 };
                 if ok {
                     resolved += 1;
@@ -303,6 +345,16 @@ impl BoundWorkspace<'_> {
         files
     }
 
+    fn check_verifier_file(&self, path: &str) -> Result<(), String> {
+        if self.repo_root().is_none() {
+            return self.check_local_file(None, path);
+        }
+        if self.snapshot.missing_verifiers.contains(path) {
+            return Err("local file missing".to_owned());
+        }
+        Ok(())
+    }
+
     fn check_local_file(
         &self,
         canon_root: Option<&Result<PathBuf, String>>,
@@ -317,7 +369,7 @@ impl BoundWorkspace<'_> {
             spec_dir
                 .resolve_local_file_with_canon(canon, target)
                 .map(|_| ())
-        } else if SpecDir::is_safe_relative_path(target) && Path::new(target).is_file() {
+        } else if SpecDir::is_safe_relative_path(target) && self.repo_files().contains(target) {
             Ok(())
         } else {
             Err("local file missing".to_string())
@@ -333,7 +385,7 @@ impl BoundWorkspace<'_> {
     ) -> Vec<String> {
         let mut missing = Vec::new();
 
-        for item in &bind.verified_by {
+        for item in &bind.verifiers {
             match item {
                 VerifierRef::Symbol(sym) => {
                     if !expect_source {
@@ -343,10 +395,10 @@ impl BoundWorkspace<'_> {
                     let detail = match resolution {
                         AnchorResolution::Unique(_) => continue,
                         AnchorResolution::Missing => {
-                            format!("missing `verified_by` symbol `{sym}`")
+                            format!("missing `verifiers` symbol `{sym}`")
                         }
                         AnchorResolution::Ambiguous => format!(
-                            "ambiguous `verified_by` symbol `{sym}` ({})",
+                            "ambiguous `verifiers` symbol `{sym}` ({})",
                             AnchorResolution::format_ambiguity(&matches)
                         ),
                     };
@@ -365,16 +417,16 @@ impl BoundWorkspace<'_> {
                             scoped_files,
                             label.as_str(),
                         ));
-                        missing.push(format!("missing `verified_by` label `{label}`{guidance}"));
+                        missing.push(format!("missing `verifiers` label `{label}`{guidance}"));
                     }
                 }
                 VerifierRef::File(file) => {
-                    if let Err(detail) = self.check_local_file(canon_root, &file.path) {
+                    if let Err(detail) = self.check_verifier_file(&file.path) {
                         let guidance = recipe_guidance(
                             &AnchorScope::Verification.near_files(self.index(), &file.path),
                         );
                         missing.push(format!(
-                            "`verified_by` file `{}`: {detail}{guidance}",
+                            "`verifiers` file `{}`: {detail}{guidance}",
                             file.path
                         ));
                     }
@@ -392,7 +444,9 @@ impl BoundWorkspace<'_> {
         canon_root: Option<&Result<PathBuf, String>>,
     ) -> String {
         if let Some(file) = &symbol.file
-            && LanguageId::from_path(Path::new(file)).is_none()
+            && ael_langs::builtins()
+                .language_for_path(Path::new(file))
+                .is_none()
             && self.check_local_file(canon_root, file).is_ok()
         {
             return format!("\n    fix: {}", file_recipe(file));
@@ -457,7 +511,7 @@ impl<'a> VerifierScope<'a> {
                         self.check(&edge.src);
                     }
                 }
-                EdgeRel::Governs if edge.src.kind == EntityKind::Decision => {
+                EdgeRel::Affects if edge.src.kind == EntityKind::Decision => {
                     self.decision(&edge.src);
                 }
                 _ => {}
@@ -470,7 +524,7 @@ impl<'a> VerifierScope<'a> {
             return;
         }
         for edge in self.graph.outgoing(dec_key) {
-            if edge.rel != EdgeRel::Governs {
+            if edge.rel != EdgeRel::Affects {
                 continue;
             }
             if matches!(

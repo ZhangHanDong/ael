@@ -4,7 +4,7 @@ Help a reader answer four questions. What outcome do callers depend on (intent)?
 
 **The four facets set breadth. Risk sets depth.**
 
-At every tier, write a `Requirement` for each outcome callers rely on. Link the component, operation or flow that delivers it with `satisfies`. Record a consequential choice as a `Decision`. Name what it `governs` and use `rejected_alternatives` for options the team considered and the cost that ruled each one out.
+At every tier, write a `Requirement` for each outcome callers rely on. Link the component, operation or flow that delivers it with `satisfies`. Record a consequential choice as a `Decision`. Name what it `affects` and use `rejected_alternatives` for options the team considered and the cost that ruled each one out.
 
 - **The contract test.** Run `ael contract <file>` where a mistake would be costly. Can a newcomer identify the owner, forbidden dependencies, guarantees and their conditions, failure behavior and the test that guards each claim?
 - **The deletion test.** Delete an entity that changes no check result, answers none of the reader's questions, states no purpose or reason a reader needs, and anchors no symbol.
@@ -52,9 +52,9 @@ Trace a request from acceptance through scheduling, visibility, persistence and 
 ## Binding claims to code and tests
 
 - Anchor each guard, state mutation or synchronization point that an entity names. There is no quota.
-- In `verified_by`, bind the smallest existing test that would fail if the claim broke. Do not bind a whole test directory when one test or one `@ael-label` section does the work.
+- In `verifiers`, bind the smallest existing test that would fail if the claim broke. Do not bind a whole test directory when one test or one `@ael-label` section does the work.
 - Read the assertion before writing `purpose`. “Tests settlement” says little. “Submits unequal totals and asserts that the journal length stays unchanged” names a regression the test catches. Even a passing restart test can miss acknowledgment before sync. That needs a test that holds sync pending and checks that no confirmation escapes.
-- For a requirement, constraint, invariant or operation, put an `impl.Gap` in `impl.Bind.unverified` to name an untested regression. Keep any `verified_by` entries that cover other parts of the claim.
+- For a requirement, constraint, invariant or operation, put an `impl.Gap` in `impl.Bind.gaps` to name an untested regression. Keep any `verifiers` entries that cover other parts of the claim.
 - To track an observable property with no assigned verifier, declare its `impl.Obligation`, list the scopes and leave `requires` empty.
 
 ## A worked slice
@@ -194,7 +194,7 @@ ael.Decision("transport_independence") {
     statement = "The ledger validates every posting independently of the transport that submits it."
     rationale = "Offline imports need the same checks as HTTP requests."
     motivated_by = [ref.requirement("offline_posting")]
-    governs = [ref.component("ledger")]
+    affects = [ref.component("ledger")]
     rejected_alternatives = { http_validation = "Offline callers would have to duplicate the checks or link the server." }
 }
 
@@ -202,13 +202,12 @@ ael.Decision("append_only_ledger") {
     title = "Append-only ledger"
     statement = "The ledger records corrections as reversing entries and preserves the original rows."
     rationale = "Immutable postings keep audit trails and balance replay deterministic."
-    governs = [ref.component("ledger")]
+    affects = [ref.component("ledger")]
     rejected_alternatives = { in_place_updates = "Overwriting historical rows breaks audit reconciliation." }
 }
 
 impl.Bind(ref.component("ledger")) {
-    owns = [impl.glob("src/ledger/**")]
-    code = [impl.symbol("posting::Ledger")]
+    code = [impl.glob("src/ledger/**"), impl.symbol("posting::Ledger")]
 }
 
 impl.Bind(ref.component("accounts").operation("read_balance")) {
@@ -216,7 +215,7 @@ impl.Bind(ref.component("accounts").operation("read_balance")) {
 }
 
 impl.Bind(ref.invariant("balanced_double_entry")) {
-    verified_by = [impl.symbol("settlement::rejects_unbalanced_entry", purpose = "Submits unequal totals and asserts that the journal length stays unchanged.")]
+    verifiers = [impl.symbol("settlement::rejects_unbalanced_entry", purpose = "Submits unequal totals and asserts that the journal length stays unchanged.")]
     obligations = [
         impl.Obligation("reject_imbalance") {
             property = "An unbalanced posting is rejected before any balance changes."
@@ -235,7 +234,7 @@ impl.Bind(ref.invariant("balanced_double_entry")) {
 }
 
 impl.Bind(ref.invariant("durable_before_ack")) {
-    unverified = [impl.Gap { reason = "No test holds fsync pending to catch an early acknowledgment." }]
+    gaps = [impl.Gap { reason = "No test holds fsync pending to catch an early acknowledgment." }]
 }
 ```
 
@@ -247,7 +246,7 @@ Run `ael check assurance` to evaluate verification results. The examples use its
 
 The ledger example separates the claim (`invariant.balanced_double_entry`) from an observable property (`reject_imbalance`). A test that only checks the return code can miss a partial update. The argument explains which observation matters. The mutation asks whether the same check would catch a deliberately early update. Review both against the original intent.
 
-Declare one scope for each required combination of inputs, states or configurations. Every check in `requires` must support every named scope. Split the obligation if different cases need different methods. Each verifier participates in ordinary anchor resolution, locking and drift checks. A standalone `verified_by` still works for those checks and contributes no assurance by itself. `ael diff` treats removal of a property, scope, check, required review or mutation, and lowering criticality, as breaking.
+Declare one scope for each required combination of inputs, states or configurations. Every check in `requires` must support every named scope. Split the obligation if different cases need different methods. Each verifier participates in ordinary anchor resolution, locking and drift checks. A standalone `verifiers` entry still works for those checks and contributes no assurance by itself. `ael diff` treats removal of a property, scope, check, required review or mutation, and lowering criticality, as breaking.
 
 1. Run `ael assurance --json` in a clean, reviewed checkout. It runs the normal structural and read-only checks first. The initial gate exits 1 without evidence. Read `.assurance.revision` and the exact check keys from `.assurance.claims`. If `.assurance` is absent, resolve the structural failure first.
 2. Run the declared checks against that snapshot. Have the producer record only cases it actually exercised. A runner failure, a skipped test, or an inconclusive observation cannot establish support. Attach an immutable artifact reference. Keep evidence outside `.ael/` and outside indexed inputs.

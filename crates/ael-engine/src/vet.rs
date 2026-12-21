@@ -2,7 +2,7 @@
 
 mod evidence;
 use ael_model::views::contract::UnverifiedGap;
-pub use evidence::{FileClaim, FileEvidence, Question};
+pub use evidence::{FileEvidence, Question};
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,7 +10,7 @@ use std::path::Path;
 
 use ael_ast::model::ImportRoute;
 use ael_ast::paths::dir_of;
-use ael_ast::{IgnoreFilter, LanguageId, SymbolIndex, normalize_repo_path};
+use ael_ast::{IgnoreFilter, SymbolIndex, normalize_repo_path};
 use ael_model::{EntityKey, EntityKind, Graph, Workspace};
 use itertools::Itertools as _;
 use serde::{Deserialize, Serialize};
@@ -126,7 +126,7 @@ pub struct UnownedPrefixRow {
     pub samples: Vec<String>,
 }
 
-/// Production file matched by more than one component's `owns` globs.
+/// Production file matched by more than one component's `code` globs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct MultiOwnedFile {
     pub file: String,
@@ -146,6 +146,7 @@ pub struct MultiOwnedFile {
     Serialize,
     Deserialize,
     strum::Display,
+    strum::AsRefStr,
     schemars::JsonSchema,
 )]
 pub enum EdgePrecision {
@@ -159,8 +160,8 @@ pub enum EdgePrecision {
 
 impl EdgePrecision {
     #[must_use]
-    pub const fn for_c_presence(has_c_source: bool) -> Self {
-        if has_c_source {
+    pub const fn for_c_presence(has_transitive_includes: bool) -> Self {
+        if has_transitive_includes {
             Self::FileLevelDirectIncludeC
         } else {
             Self::FileLevel
@@ -168,11 +169,8 @@ impl EdgePrecision {
     }
 
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::FileLevel => "file-level",
-            Self::FileLevelDirectIncludeC => "file-level (direct-include on C)",
-        }
+    pub fn as_str(&self) -> &str {
+        self.as_ref()
     }
 }
 
@@ -347,7 +345,7 @@ impl DepthAdvisory {
                     if has_narrower_other {
                         advisories.push(Self::CatchallComponent {
                             entity: entity.key.clone(),
-                            glob: glob.clone(),
+                            glob: glob.to_owned(),
                         });
                     }
                 }
@@ -453,39 +451,62 @@ pub fn normalize_vet_section(raw: &str) -> EngineResult<&'static str> {
         })
 }
 
-/// Compute Tarjan strongly connected components with size > 1 over a directed adjacency map.
-#[must_use]
-pub(crate) fn tarjan_sccs(
-    nodes: &BTreeSet<String>,
-    edges: &BTreeMap<String, BTreeSet<String>>,
-) -> Vec<Vec<String>> {
-    let mut graph = petgraph::graphmap::DiGraphMap::<&str, ()>::with_capacity(nodes.len(), 0);
-    for node in nodes {
-        graph.add_node(node.as_str());
-    }
-    for (from, targets) in edges {
-        for to in targets {
-            graph.add_edge(from.as_str(), to.as_str(), ());
+pub(crate) fn file_pair(a: &str, b: &str) -> (String, String) {
+    (a.min(b).to_owned(), a.max(b).to_owned())
+}
+
+/// Directed edges between internal nodes only. Both report types use the
+/// same graph for cycle membership, edge counts and fan-in/fan-out.
+pub(crate) struct DependencyGraph<'a>(petgraph::graphmap::DiGraphMap<&'a str, ()>);
+
+impl<'a> DependencyGraph<'a> {
+    pub fn new(
+        nodes: &'a BTreeSet<String>,
+        edges: impl Iterator<Item = &'a (String, String)>,
+    ) -> Self {
+        let mut graph = petgraph::graphmap::DiGraphMap::new();
+        for (from, to) in edges {
+            if nodes.contains(from) && nodes.contains(to) {
+                graph.add_edge(from.as_str(), to.as_str(), ());
+            }
         }
+        Self(graph)
     }
-    let mut sccs: Vec<Vec<String>> = petgraph::algo::tarjan_scc(&graph)
-        .into_iter()
-        .filter(|component| component.len() > 1)
-        .map(|component| {
-            let mut sorted: Vec<String> = component.into_iter().map(str::to_owned).collect();
-            sorted.sort();
-            sorted
-        })
-        .collect();
-    sccs.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
-    sccs
+
+    pub fn degrees(&self, node: &'a str) -> (usize, usize) {
+        (
+            self.0.neighbors_directed(node, petgraph::Incoming).count(),
+            self.0.neighbors(node).count(),
+        )
+    }
+
+    pub fn cycles(&self) -> Vec<(Vec<String>, usize)> {
+        let mut cycles = Vec::new();
+        for mut members in petgraph::algo::tarjan_scc(&self.0) {
+            if members.len() < 2 {
+                continue;
+            }
+            members.sort_unstable();
+            let edges = members
+                .iter()
+                .flat_map(|node| self.0.neighbors(node))
+                .filter(|other| members.binary_search(other).is_ok())
+                .count();
+            cycles.push((
+                members.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                edges,
+            ));
+        }
+        cycles.sort_by(|(a, _), (b, _)| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+        cycles
+    }
 }
 
 #[derive(Default)]
 struct DirectEdgeAcc {
     files: BTreeSet<String>,
     samples: Vec<String>,
-    has_c_source: bool,
+    has_transitive_includes: bool,
 }
 
 impl DirectEdgeAcc {
@@ -496,7 +517,7 @@ impl DirectEdgeAcc {
             importing_files: self.files.len(),
             transitive,
             samples: self.samples.clone(),
-            precision: EdgePrecision::for_c_presence(self.has_c_source),
+            precision: EdgePrecision::for_c_presence(self.has_transitive_includes),
         }
     }
 }
@@ -586,10 +607,20 @@ fn rollup_unowned_prefixes(unowned: &[String]) -> Vec<UnownedPrefixRow> {
     rows
 }
 
+fn has_transitive_includes(index: &SymbolIndex) -> bool {
+    index.indexed_languages().iter().any(|&lang| {
+        ael_langs::builtins()
+            .meta_expect(lang)
+            .capabilities
+            .has_transitive_includes
+    })
+}
+
 impl VetReport {
     /// Build a vet report for an empty workspace (zero `.k` files or zero entities).
-    pub fn build_empty(
+    pub(crate) fn build_empty_with_assets(
         index: &SymbolIndex,
+        assets: Vec<&str>,
         ignored_files: usize,
         git: &GitBehaviorReport,
         opts: &VetOptions,
@@ -600,16 +631,20 @@ impl VetReport {
                 "unknown --component `{component}`: workspace has no declared components yet"
             )));
         }
-        let unowned: Vec<String> = index.parsed_files().map(str::to_owned).collect();
+        let mut unowned: Vec<String> = index
+            .parsed_files()
+            .chain(assets)
+            .map(str::to_owned)
+            .collect();
+        unowned.sort();
         let unowned_count = unowned.len();
-        let has_c_files = index.indexed_languages().contains(&LanguageId::C);
         Ok(Self {
             empty_spec: true,
             gaps: PagedSection::default(),
             questions: PagedSection::default(),
             evidence: PagedSection::default(),
             advisories: Vec::new(),
-            has_c_files,
+            has_c_files: has_transitive_includes(index),
             component_count: 0,
             owned_files: 0,
             unowned_files: unowned_count,
@@ -660,8 +695,12 @@ impl VetReport {
             }
         }
 
+        let assets = bound.tracked_asset_files(
+            &ws.settings.track_assets,
+            &IgnoreFilter::new(ws.settings.ignore.clone()),
+        )?;
         if graph.entities.is_empty() {
-            return Self::build_empty(index, ignored_files, git, opts);
+            return Self::build_empty_with_assets(index, assets, ignored_files, git, opts);
         }
 
         let pages = SectionPages::for_vet(opts)?;
@@ -678,8 +717,6 @@ impl VetReport {
             }
             focus_set.insert(id.to_owned());
         }
-
-        let has_c_files = index.indexed_languages().contains(&LanguageId::C);
 
         // Precompute component ancestors so parent/child nesting is distinguished from
         // genuinely ambiguous sibling overlaps in `multi_owned`.
@@ -715,7 +752,8 @@ impl VetReport {
         let mut owned_files = 0usize;
         let mut unowned_list = Vec::new();
         let mut multi_owned_all = Vec::new();
-        for file in index.parsed_files() {
+        let tracked_files: BTreeSet<&str> = index.parsed_files().chain(assets).collect();
+        for file in tracked_files {
             let owners: Vec<String> = bound
                 .primary_file_components(file)
                 .into_iter()
@@ -769,17 +807,26 @@ impl VetReport {
         let mut internal_edges_by_comp: BTreeMap<String, usize> = BTreeMap::new();
         let mut external_edges_by_comp: BTreeMap<String, usize> = BTreeMap::new();
 
-        for file in index.parsed_files() {
-            let is_c = LanguageId::from_path(Path::new(file)) == Some(LanguageId::C);
-            let src_owners = bound.primary_file_components(file);
+        let parsed_files: Vec<&str> = index.parsed_files().collect();
+        let resolve_file = |file: &str| {
+            let has_transitive_includes = ael_langs::builtins()
+                .language_for_path(Path::new(file))
+                .is_some_and(|meta| meta.capabilities.has_transitive_includes);
+            let src_owners: Vec<&str> = bound
+                .primary_file_components(file)
+                .into_iter()
+                .map(|k| k.id.as_str())
+                .collect();
+            let mut links = Vec::new();
+            let mut span_hits = Vec::new();
             for span in index.file_imports(file) {
                 let resolution = index.resolve_import(span);
-                let mut direct_target_comps: BTreeSet<String> = bound
+                let mut direct_target_comps: BTreeSet<&str> = bound
                     .project_external_imports(resolution.direct_external(span))
                     .into_keys()
-                    .map(|key| key.id.as_str().to_owned())
+                    .map(|key| key.id.as_str())
                     .collect();
-                let mut transitive_target_comps: BTreeSet<String> = BTreeSet::new();
+                let mut transitive_target_comps: BTreeSet<&str> = BTreeSet::new();
 
                 for (target, route) in resolution.reachable_files(span) {
                     let target_file = normalize_repo_path(&target.file);
@@ -788,12 +835,7 @@ impl VetReport {
                     }
                     let is_transitive_c = route == ImportRoute::TransitiveInclude;
                     if !is_transitive_c {
-                        let pair = if file < target_file.as_ref() {
-                            (file.to_owned(), target_file.as_ref().to_owned())
-                        } else {
-                            (target_file.as_ref().to_owned(), file.to_owned())
-                        };
-                        direct_file_links.insert(pair);
+                        links.push(file_pair(file, &target_file));
                     }
                     let dst_owners = bound.primary_file_components(&target_file);
                     if dst_owners.is_empty() {
@@ -801,16 +843,31 @@ impl VetReport {
                     }
                     for dst in dst_owners {
                         if is_transitive_c {
-                            transitive_target_comps.insert(dst.id.as_str().to_owned());
+                            transitive_target_comps.insert(dst.id.as_str());
                         } else {
-                            direct_target_comps.insert(dst.id.as_str().to_owned());
+                            direct_target_comps.insert(dst.id.as_str());
                         }
                     }
                 }
+                if !src_owners.is_empty()
+                    && (!direct_target_comps.is_empty() || !transitive_target_comps.is_empty())
+                {
+                    span_hits.push((
+                        span.start_line(),
+                        direct_target_comps,
+                        transitive_target_comps,
+                    ));
+                }
+            }
+            (has_transitive_includes, src_owners, links, span_hits)
+        };
+        let per_file = crate::maybe_par_map(&parsed_files, |&file| (file, resolve_file(file)));
 
-                for src in &src_owners {
-                    let src_id = src.id.as_str();
-                    for dst_id in &direct_target_comps {
+        for (file, (has_transitive_includes, src_owners, links, span_hits)) in per_file {
+            direct_file_links.extend(links);
+            for (line, direct_target_comps, transitive_target_comps) in span_hits {
+                for &src_id in &src_owners {
+                    for &dst_id in &direct_target_comps {
                         if dst_id == src_id {
                             *internal_edges_by_comp.entry(src_id.to_owned()).or_insert(0) += 1;
                             continue;
@@ -818,19 +875,19 @@ impl VetReport {
                         // Skip ancestor/descendant self-containment if src and dst share the same file.
                         *external_edges_by_comp.entry(src_id.to_owned()).or_insert(0) += 1;
                         let entry = direct_edges
-                            .entry((src_id.to_owned(), dst_id.clone()))
+                            .entry((src_id.to_owned(), dst_id.to_owned()))
                             .or_default();
                         entry.files.insert(file.to_owned());
-                        entry.has_c_source |= is_c;
-                        let sample = format!("{file}:{}", span.start_line());
+                        entry.has_transitive_includes |= has_transitive_includes;
+                        let sample = format!("{file}:{line}");
                         if entry.samples.len() < 3 && !entry.samples.contains(&sample) {
                             entry.samples.push(sample);
                         }
                     }
-                    for dst_id in &transitive_target_comps {
+                    for &dst_id in &transitive_target_comps {
                         if dst_id != src_id && !direct_target_comps.contains(dst_id) {
                             transitive_only
-                                .entry((src_id.to_owned(), dst_id.clone()))
+                                .entry((src_id.to_owned(), dst_id.to_owned()))
                                 .or_default()
                                 .insert(file.to_owned());
                         }
@@ -949,11 +1006,7 @@ impl VetReport {
                         let comp_a = &oa[0];
                         let comp_b = &ob[0];
                         if comp_a != comp_b && touches_focus(comp_a, comp_b) {
-                            let file_key = if pair.file_a < pair.file_b {
-                                (pair.file_a.clone(), pair.file_b.clone())
-                            } else {
-                                (pair.file_b.clone(), pair.file_a.clone())
-                            };
+                            let file_key = file_pair(&pair.file_a, &pair.file_b);
                             let has_import = direct_file_links.contains(&file_key);
                             cross_boundary_cochange.push(CrossBoundaryCoChangeRow {
                                 file_a: pair.file_a.clone(),
@@ -966,36 +1019,22 @@ impl VetReport {
                             });
                         }
                     }
-                } else if a_is_prod
-                    && !b_is_prod
-                    && is_cochanged_test_candidate(&pair.file_b, custom_ignore)
-                {
-                    if let Some(owners) = file_owners.get(&pair.file_a) {
+                } else if a_is_prod != b_is_prod {
+                    let (prod, test) = if a_is_prod {
+                        (&pair.file_a, &pair.file_b)
+                    } else {
+                        (&pair.file_b, &pair.file_a)
+                    };
+                    if is_cochanged_test_candidate(test, custom_ignore, index)
+                        && let Some(owners) = file_owners.get(prod)
+                        && (focus_set.is_empty() || focus_set.contains(&owners[0]))
+                    {
                         let comp = &owners[0];
-                        if focus_set.is_empty() || focus_set.contains(comp) {
-                            prod_test_by_comp.entry(comp.clone()).or_default().push(
-                                ProdTestCoChangeRow {
-                                    component: comp.clone(),
-                                    prod_file: pair.file_a.clone(),
-                                    test_file: pair.file_b.clone(),
-                                    shared_commits: pair.shared_commits,
-                                    jaccard: pair.jaccard,
-                                },
-                            );
-                        }
-                    }
-                } else if b_is_prod
-                    && !a_is_prod
-                    && is_cochanged_test_candidate(&pair.file_a, custom_ignore)
-                    && let Some(owners) = file_owners.get(&pair.file_b)
-                {
-                    let comp = &owners[0];
-                    if focus_set.is_empty() || focus_set.contains(comp) {
                         prod_test_by_comp.entry(comp.clone()).or_default().push(
                             ProdTestCoChangeRow {
                                 component: comp.clone(),
-                                prod_file: pair.file_b.clone(),
-                                test_file: pair.file_a.clone(),
+                                prod_file: prod.clone(),
+                                test_file: test.clone(),
                                 shared_commits: pair.shared_commits,
                                 jaccard: pair.jaccard,
                             },
@@ -1023,30 +1062,14 @@ impl VetReport {
         }
 
         // 8. Component cohesion, fan-in/fan-out, instability, and Tarjan SCC cycles (internal only).
-        let mut adj: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        let mut rev_adj: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (from, to) in direct_edges.keys() {
-            if external_components.contains(from) || external_components.contains(to) {
-                continue;
-            }
-            adj.entry(from.clone()).or_default().insert(to.clone());
-            rev_adj.entry(to.clone()).or_default().insert(from.clone());
-        }
-        let raw_sccs = tarjan_sccs(&internal_components, &adj);
+        let dependencies = DependencyGraph::new(&internal_components, direct_edges.keys());
         let mut cycle_members: BTreeSet<String> = BTreeSet::new();
         let mut cycles = Vec::new();
-        for scc in raw_sccs {
+        for (scc, crossing_edges) in dependencies.cycles() {
             if !focus_set.is_empty() && !scc.iter().any(|c| focus_set.contains(c)) {
                 continue;
             }
-            let scc_set: BTreeSet<&str> = scc.iter().map(String::as_str).collect();
-            let crossing_edges = direct_edges
-                .keys()
-                .filter(|(f, t)| scc_set.contains(f.as_str()) && scc_set.contains(t.as_str()))
-                .count();
-            for c in &scc {
-                cycle_members.insert(c.clone());
-            }
+            cycle_members.extend(scc.iter().cloned());
             cycles.push(ComponentCycle {
                 components: scc,
                 crossing_edges,
@@ -1062,8 +1085,7 @@ impl VetReport {
             let e_in = internal_edges_by_comp.get(id).copied().unwrap_or(0);
             let e_out = external_edges_by_comp.get(id).copied().unwrap_or(0);
             let cohesion = (e_in + e_out > 0).then(|| round_hundredths(e_in, e_in + e_out));
-            let fan_in = rev_adj.get(id).map_or(0, BTreeSet::len);
-            let fan_out = adj.get(id).map_or(0, BTreeSet::len);
+            let (fan_in, fan_out) = dependencies.degrees(id);
             let instability = instability(fan_in, fan_out);
             cohesion_rows.push(ComponentCohesionRow {
                 component: id.clone(),
@@ -1091,7 +1113,7 @@ impl VetReport {
             questions: pages.page("questions", review.questions),
             evidence: pages.page("evidence", review.evidence),
             advisories: review.advisories,
-            has_c_files,
+            has_c_files: has_transitive_includes(index),
             component_count: component_keys.len(),
             owned_files,
             unowned_files: unowned_list.len(),
@@ -1159,9 +1181,9 @@ ael.Component("base") {
     statement = "Low-level base."
 }
 
-impl.Bind(ref.component("app")) { owns = [impl.glob("src/app/**")] }
-impl.Bind(ref.component("umbrella")) { owns = [impl.glob("src/umbrella/**")] }
-impl.Bind(ref.component("base")) { owns = [impl.glob("src/base/**")] }
+impl.Bind(ref.component("app")) { code = [impl.glob("src/app/**")] }
+impl.Bind(ref.component("umbrella")) { code = [impl.glob("src/umbrella/**")] }
+impl.Bind(ref.component("base")) { code = [impl.glob("src/base/**")] }
 "#),
         );
 
@@ -1207,9 +1229,9 @@ ael.Component("base") {
     statement = "Low-level base."
 }
 
-impl.Bind(ref.component("app")) { owns = [impl.glob("src/app/**")] }
-impl.Bind(ref.component("umbrella")) { owns = [impl.glob("src/umbrella/**")] }
-impl.Bind(ref.component("base")) { owns = [impl.glob("src/base/**")] }
+impl.Bind(ref.component("app")) { code = [impl.glob("src/app/**")] }
+impl.Bind(ref.component("umbrella")) { code = [impl.glob("src/umbrella/**")] }
+impl.Bind(ref.component("base")) { code = [impl.glob("src/base/**")] }
 "#),
         );
         let second = engine.vet(&VetOptions::default()).unwrap();
@@ -1237,9 +1259,9 @@ ael.Component("a") {
 ael.Component("b") { title = "B", statement = "B module." }
 ael.Component("c") { title = "C", statement = "C module." }
 
-impl.Bind(ref.component("a")) { owns = [impl.glob("src/a/**")] }
-impl.Bind(ref.component("b")) { owns = [impl.glob("src/b/**")] }
-impl.Bind(ref.component("c")) { owns = [impl.glob("src/c/**")] }
+impl.Bind(ref.component("a")) { code = [impl.glob("src/a/**")] }
+impl.Bind(ref.component("b")) { code = [impl.glob("src/b/**")] }
+impl.Bind(ref.component("c")) { code = [impl.glob("src/c/**")] }
 "#),
         );
 
@@ -1300,9 +1322,9 @@ ael.Component("api") { title = "API", statement = "HTTP layer." }
 ael.Component("core") { title = "Core", statement = "Core domain." }
 ael.Component("util") { title = "Util", statement = "Helpers." }
 
-impl.Bind(ref.component("api")) { owns = [impl.glob("src/api/**")] }
-impl.Bind(ref.component("core")) { owns = [impl.glob("src/core/**")] }
-impl.Bind(ref.component("util")) { owns = [impl.glob("src/util/**")] }
+impl.Bind(ref.component("api")) { code = [impl.glob("src/api/**")] }
+impl.Bind(ref.component("core")) { code = [impl.glob("src/core/**")] }
+impl.Bind(ref.component("util")) { code = [impl.glob("src/util/**")] }
 "#),
         );
 
@@ -1359,8 +1381,8 @@ ael.Component("db") {
     statement = "Database layer."
 }
 
-impl.Bind(ref.component("app")) { owns = [impl.glob("src/app/**")] }
-impl.Bind(ref.component("db")) { owns = [impl.glob("src/db/**")] }
+impl.Bind(ref.component("app")) { code = [impl.glob("src/app/**")] }
+impl.Bind(ref.component("db")) { code = [impl.glob("src/db/**")] }
 "#),
         );
         repo.commit("initial");
@@ -1422,11 +1444,11 @@ ael.Component("catchall") { title = "Catchall", statement = "Sibling catchall." 
 ael.Component("native_a") { title = "Native A", statement = "C caller." }
 ael.Component("native_b") { title = "Native B", statement = "C callee." }
 
-impl.Bind(ref.component("core")) { owns = [impl.glob("src/core/**")] }
-impl.Bind(ref.component("api")) { owns = [impl.glob("src/api/**")] }
-impl.Bind(ref.component("catchall")) { owns = [impl.glob("src/**")] }
-impl.Bind(ref.component("native_a")) { owns = [impl.glob("native/a.c")] }
-impl.Bind(ref.component("native_b")) { owns = [impl.glob("native/b.h")] }
+impl.Bind(ref.component("core")) { code = [impl.glob("src/core/**")] }
+impl.Bind(ref.component("api")) { code = [impl.glob("src/api/**")] }
+impl.Bind(ref.component("catchall")) { code = [impl.glob("src/**")] }
+impl.Bind(ref.component("native_a")) { code = [impl.glob("native/a.c")] }
+impl.Bind(ref.component("native_b")) { code = [impl.glob("native/b.h")] }
 "#),
         );
 
@@ -1489,7 +1511,7 @@ impl.Bind(ref.component("native_b")) { owns = [impl.glob("native/b.h")] }
             "system.k",
             &kcl(r#"
 ael.Component("comp_a") { title = "A", statement = "A component." }
-impl.Bind(ref.component("comp_a")) { owns = [impl.glob("src/a.c")] }
+impl.Bind(ref.component("comp_a")) { code = [impl.glob("src/a.c")] }
 "#),
         );
         for i in 0..6 {

@@ -47,14 +47,24 @@ impl.Bind(ref.component("ael_ast").operation("extract_and_index")) {
             scopes = ["c_typescript_go_python"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("extracts_c_modules_functions_types_values_and_includes", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("extracts_c_modules_functions_types_values_and_includes", file = "crates/ael-lang-c/tests/c.rs")
                     method = "cargo_test"
                     argument = "Assert declaration kinds, names and includes from a C translation unit."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("extracts_typescript_go_and_python_enriched_kinds", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("extracts_ts_enriched_kinds_classes_getters_and_vitest_names", file = "crates/ael-lang-typescript/tests/typescript.rs")
                     method = "cargo_test"
-                    argument = "Assert expected declaration kinds across TypeScript, Go and Python."
+                    argument = "Check TypeScript classes, getters, exported declarations and test names."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("extracts_go_enriched_kinds_and_blocks", file = "crates/ael-lang-go/tests/go.rs")
+                    method = "cargo_test"
+                    argument = "Inspect Go declarations in blocks and distinguish tests from public functions."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("extracts_python_enriched_kinds_and_relative_imports", file = "crates/ael-lang-python/tests/python.rs")
+                    method = "cargo_test"
+                    argument = "Check Python declaration kinds and the targets of relative imports."
                 }
             ]
         }
@@ -63,12 +73,12 @@ impl.Bind(ref.component("ael_ast").operation("extract_and_index")) {
             scopes = ["production_and_tests"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("verification_index_and_scoped_labels_work_across_ignored_paths", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("verification_index_and_scoped_labels_work_across_ignored_paths", file = "crates/ael-langs/tests/ast_suite.rs")
                     method = "cargo_test"
-                    argument = "Resolve ignored C and Rust tests and select one of two labels by file."
+                    argument = "Resolve C and Rust test symbols and select one of two labels by file."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("parallel_index_preserves_order_labels_hashes_and_test_postings", file = "crates/ael-ast/tests/assurance.rs")
+                    verifier = impl.symbol("parallel_index_preserves_order_labels_hashes_and_test_postings", file = "crates/ael-langs/tests/assurance.rs")
                     method = "cargo_test"
                     argument = "Compare ordered production and verifier spans across the parallel build configurations."
                 }
@@ -84,19 +94,39 @@ impl.Bind(ref.component("ael_ast").operation("extract_labels_and_symbols")) {
             scopes = ["labels_and_rust_signatures"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("extracts_labels_across_languages_and_ignores_strings", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("c_labels_ignore_strings_and_scope_hash_tracks_tokens", file = "crates/ael-lang-c/tests/c.rs")
                     method = "cargo_test"
-                    argument = "Check labels across syntax adapters including string-literal decoys."
+                    argument = "Check C labels against string decoys, formatting and changes to the tagged scope."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("rust_signature_strips_by_value_mut_bindings_but_preserves_ref_and_pointer_mut", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("go_labels_and_body_hash_track_tokens", file = "crates/ael-lang-go/tests/go.rs")
+                    method = "cargo_test"
+                    argument = "Check Go labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("python_labels_and_body_hash", file = "crates/ael-lang-python/tests/python.rs")
+                    method = "cargo_test"
+                    argument = "Check Python labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("rust_labels_body_hash_and_notes", file = "crates/ael-lang-rust/tests/cargo.rs")
+                    method = "cargo_test"
+                    argument = "Check Rust labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("ts_labels_and_body_hash_track_tokens", file = "crates/ael-lang-typescript/tests/typescript.rs")
+                    method = "cargo_test"
+                    argument = "Check TypeScript labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("rust_signature_strips_by_value_mut_bindings_but_preserves_ref_and_pointer_mut", file = "crates/ael-langs/tests/assurance.rs")
                     method = "cargo_test"
                     argument = "Compare normalized signatures for by-value, reference and pointer mutations."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("c_body_hash_tracks_tokens", file = "crates/ael-lang-c/tests/c.rs")
                     method = "cargo_test"
-                    argument = "Contrast a formatting-only edit with an actual token edit and compare body digests."
+                    argument = "Compare C body hashes across comment, whitespace and semantic token edits."
                 }
             ]
         }
@@ -110,19 +140,44 @@ impl.Bind(ref.component("ael_ast").operation("resolve_language_imports")) {
             scopes = ["workspace_and_barrels"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("cargo_workspace_crate_imports_stay_isolated_per_member", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("cargo_workspace_crate_isolation_and_cross_crate_imports", file = "crates/ael-lang-rust/tests/cargo.rs")
                     method = "cargo_test"
                     argument = "Check that crate-relative imports select the correct Cargo member."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("handles_barrel_reexports_go_blocks_py_relative_and_rust_inline_mod_imports", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("typescript_workspace_barrels_type_only_and_vitest_blocks", file = "crates/ael-lang-typescript/tests/typescript.rs")
                     method = "cargo_test"
-                    argument = "Check targets for barrel exports, Go import blocks, Python relatives and Rust inline modules."
+                    argument = "Follow TypeScript re-exports to the declaring file and distinguish type-only imports."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("extracts_go_enriched_kinds_and_blocks", file = "crates/ael-lang-go/tests/go.rs")
                     method = "cargo_test"
-                    argument = "Require escapes to fail while an in-repository TypeScript index resolves."
+                    argument = "Check Go declaration blocks and test visibility in the package fixture."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("extracts_python_enriched_kinds_and_relative_imports", file = "crates/ael-lang-python/tests/python.rs")
+                    method = "cargo_test"
+                    argument = "Resolve Python sibling and package-relative imports within the fixture."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("rust_inline_mod_imports_and_cfg_test_isolation", file = "crates/ael-lang-rust/tests/cargo.rs")
+                    method = "cargo_test"
+                    argument = "Resolve inline-module imports and retain test symbols outside production import edges."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("ts_rejects_out_of_repo_imports_and_resolves_root_and_dot_barrel", file = "crates/ael-lang-typescript/tests/typescript.rs")
+                    method = "cargo_test"
+                    argument = "Resolve the in-repository TypeScript index and reject traversal above the root."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("c_rejects_out_of_repo_relative_includes", file = "crates/ael-lang-c/tests/c.rs")
+                    method = "cargo_test"
+                    argument = "Reject C includes above the root while resolving the local header."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("python_rejects_out_of_repo_relative_imports", file = "crates/ael-lang-python/tests/python.rs")
+                    method = "cargo_test"
+                    argument = "Reject Python relative imports above the root while resolving the local package."
                 }
             ]
         }

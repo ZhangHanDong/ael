@@ -218,7 +218,7 @@ impl.Bind(ref.component("reader").operation("inspect_assurance_snapshot")) {
         impl.symbol("readSnapshot", file = "ui/src/review/assurance.ts")
         impl.symbol("filterClaims", file = "ui/src/review/assurance.ts")
     ]
-    verified_by = [impl.file("ui/src/review/assurance.test.ts"), impl.file("ui/e2e/assurance.spec.ts")]
+    verifiers = [impl.file("ui/src/review/assurance.test.ts"), impl.file("ui/e2e/assurance.spec.ts")]
     obligations = [
         impl.Obligation("snapshot") {
             property = "The importer rejects inconsistent totals, substituted claims, unsupported verdicts and invalid links while preserving genuine conflict states."

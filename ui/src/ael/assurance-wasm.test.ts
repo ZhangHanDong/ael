@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { wasmBundleChunks } from './chunks';
 import { CheckReport } from './schema';
+import { resolveFromChunks } from './transport';
 import { runWasmCompiler } from './wasiRunner';
-import { resolveBundleEndpoint, WasmBundle } from './wasm';
+import { WasmBundle } from './wasm';
 
 const wasmPath = resolve(
   import.meta.dirname,
@@ -52,7 +54,7 @@ impl.Bind(ref.requirement("cancel")) {
     const raw = await runWasmCompiler(module, files, { branch: 'main', sha: 'a'.repeat(40) });
     const bundle = WasmBundle.parse(raw);
     const check = CheckReport.parse(
-      resolveBundleEndpoint(bundle, 'check', undefined, new URLSearchParams()),
+      await resolveFromChunks(wasmBundleChunks(bundle), { kind: 'check' }),
     );
     if (check.status !== 'evaluated' || !check.assurance) {
       throw new Error(`Missing WASI inventory in ${JSON.stringify(check)}`);

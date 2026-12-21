@@ -25,7 +25,7 @@ impl Project {
                 "system.k",
                 &kcl(r#"
 ael.Component("counter") { title = "Counter", statement = "Count admissions." }
-impl.Bind(ref.component("counter")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("counter")) { code = [impl.glob("src/**")] }
 ael.Requirement("limit") { title = "Cap", statement = "At most eight." }
 impl.Bind(ref.requirement("limit")) {
     obligations = [
@@ -172,7 +172,7 @@ fn clippy_cannot_claim_a_dependency_and_all_workspace_manifests_affect_freshness
         "consumer.k",
         &kcl(r#"
 ael.Component("consumer") { title = "Consumer", statement = "Use the counter." }
-impl.Bind(ref.component("consumer")) { owns = [impl.glob("consumer/src/**")] }
+impl.Bind(ref.component("consumer")) { code = [impl.glob("consumer/src/**")] }
 "#),
     );
     project.repo.write("Cargo.toml", "[package]\nname='counter'\nversion='0.1.0'\nedition='2021'\n[workspace]\nmembers=['consumer']\n")

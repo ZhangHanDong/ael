@@ -191,11 +191,11 @@ ael.Decision("threaded_io_not_execution") {
     rejected_alternatives = {
         per_thread_event_loops = "Separate loops per thread would require cross-thread command handoff and locks on the client list."
     }
-    governs = [ref.component("event_loop"), ref.component("networking")]
+    affects = [ref.component("event_loop"), ref.component("networking")]
 }
 
-impl.Bind(ref.component("event_loop")) { owns = [impl.glob("src/ae*")] }
-impl.Bind(ref.component("networking")) { owns = [impl.glob("src/networking.c"), impl.glob("src/connection.*")] }
+impl.Bind(ref.component("event_loop")) { code = [impl.glob("src/ae*")] }
+impl.Bind(ref.component("networking")) { code = [impl.glob("src/networking.c"), impl.glob("src/connection.*")] }
 ```
 
 An edit in `src/ae.c` pulls in the networking layer:
@@ -305,6 +305,7 @@ Local acceptance is self-declared. An agent with shell access can pass `--allow-
 - **AEL pins function signatures.** Editing the body alone passes unless covered by `@ael-label` or a bound test.
 - **Static imports only.** Dependencies passed dynamically at runtime are not seen.
 - **Evidence has a scope.** A resolved verifier alone earns no behavioral coverage. AEL checks imported records against reviewed obligations and the current revision. Your CI must authenticate the producers, reviewers and artifacts.
+- **Anything unbound is unchecked.** An invariant with no `verifiers` binding is a sentence.
 
 ## Language support
 

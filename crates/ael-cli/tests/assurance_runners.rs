@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 const SYSTEM: &str = r#"
 ael.Component("counter") { title = "Admissions", statement = "Cap admissions." }
-impl.Bind(ref.component("counter")) { owns = [impl.glob("src/**"), impl.glob("fuzz/**")] }
+impl.Bind(ref.component("counter")) { code = [impl.glob("src/**"), impl.glob("fuzz/**")] }
 ael.Requirement("limit") { title = "Limit", statement = "Reject the ninth admission." }
 impl.Bind(ref.requirement("limit")) {
     obligations = [

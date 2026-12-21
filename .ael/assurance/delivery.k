@@ -7,7 +7,7 @@ impl.Bind(ref.component("ael_cli").operation("collect_and_replay_evidence")) {
         impl.symbol("Dependencies::capture", file = "crates/ael-cli/src/evidence/dependencies.rs")
         impl.symbol("inspect", file = "crates/ael-cli/src/evidence/audit.rs")
     ]
-    verified_by = [impl.file("scripts/assurance/expectations.json")]
+    verifiers = [impl.file("scripts/assurance/expectations.json")]
     obligations = [
         impl.Obligation("independent_delivery") {
             property = "Delivery requires a complete current run, the approved selection and distinct producer and reviewer signatures from an external policy."
@@ -78,7 +78,7 @@ impl.Bind(ref.component("ael_engine").operation("assess_workspace")) {
 }
 
 impl.Bind(ref.component("ael_wasm").operation("compile_bundle")) {
-    verified_by = [impl.file("ui/src/ael/assurance-wasm.test.ts")]
+    verifiers = [impl.file("ui/src/ael/assurance-wasm.test.ts")]
     obligations = [
         impl.Obligation("inventory_counts") {
             property = "Two unobserved scopes of one critical obligation stay separate and count as one critical gap."

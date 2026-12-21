@@ -30,11 +30,28 @@
     "handbook/onboarding.md",
     "handbook/overview.md",
     "handbook/workflow.md",
-    "crates/ael-ast/queries/c/symbols.scm",
-    "crates/ael-ast/queries/go/symbols.scm",
-    "crates/ael-ast/queries/python/symbols.scm",
-    "crates/ael-ast/queries/rust/symbols.scm",
-    "crates/ael-ast/queries/typescript/symbols.scm",
+    "crates/ael-lang-c/Cargo.toml",
+    "crates/ael-lang-c/src/symbols.scm",
+    "crates/ael-lang-csharp/Cargo.toml",
+    "crates/ael-lang-csharp/src/symbols.scm",
+    "crates/ael-lang-cuda/Cargo.toml",
+    "crates/ael-lang-cuda/src/symbols.scm",
+    "crates/ael-lang-gdscript/Cargo.toml",
+    "crates/ael-lang-gdscript/src/symbols.scm",
+    "crates/ael-lang-go/Cargo.toml",
+    "crates/ael-lang-go/src/symbols.scm",
+    "crates/ael-lang-java/Cargo.toml",
+    "crates/ael-lang-java/src/symbols.scm",
+    "crates/ael-lang-luau/Cargo.toml",
+    "crates/ael-lang-luau/src/symbols.scm",
+    "crates/ael-lang-python/Cargo.toml",
+    "crates/ael-lang-python/src/symbols.scm",
+    "crates/ael-lang-rust/Cargo.toml",
+    "crates/ael-lang-solidity/Cargo.toml",
+    "crates/ael-lang-solidity/src/symbols.scm",
+    "crates/ael-lang-typescript/Cargo.toml",
+    "crates/ael-langs/Cargo.toml",
+    "crates/ael-project-npm/Cargo.toml",
     "crates/ael-testkit/src/lib.rs",
     "crates/ael-testkit/src/middleware.rs",
     "crates/ael-model/src/assurance.rs",
@@ -175,12 +192,40 @@
       "claim": "invariant.import_resolution_confined_to_repo",
       "obligation": "resolution",
       "scope": "ts_c_python",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index",
+      "verifier": "symbol:crates/ael-lang-typescript/tests/typescript.rs#ts_rejects_out_of_repo_imports_and_resolves_root_and_dot_barrel",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index"
+        "package": "ael-lang-typescript",
+        "target": "test:typescript",
+        "test": "suite::ts_rejects_out_of_repo_imports_and_resolves_root_and_dot_barrel"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.import_resolution_confined_to_repo",
+      "obligation": "resolution",
+      "scope": "ts_c_python",
+      "verifier": "symbol:crates/ael-lang-c/tests/c.rs#c_rejects_out_of_repo_relative_includes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-c",
+        "target": "test:c",
+        "test": "suite::c_rejects_out_of_repo_relative_includes"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.import_resolution_confined_to_repo",
+      "obligation": "resolution",
+      "scope": "ts_c_python",
+      "verifier": "symbol:crates/ael-lang-python/tests/python.rs#python_rejects_out_of_repo_relative_imports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-python",
+        "target": "test:python",
+        "test": "suite::python_rejects_out_of_repo_relative_imports"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -189,12 +234,12 @@
       "claim": "invariant.import_resolution_confined_to_repo",
       "obligation": "members",
       "scope": "cargo_workspace",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#cargo_workspace_crate_imports_stay_isolated_per_member",
+      "verifier": "symbol:crates/ael-lang-rust/tests/cargo.rs#cargo_workspace_crate_isolation_and_cross_crate_imports",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "cargo_workspace_crate_imports_stay_isolated_per_member"
+        "package": "ael-lang-rust",
+        "target": "test:cargo",
+        "test": "suite::cargo_workspace_crate_isolation_and_cross_crate_imports"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -590,12 +635,12 @@
       "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
       "obligation": "hashes",
       "scope": "symbols_and_labels",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_labels_across_languages_and_ignores_strings",
+      "verifier": "symbol:crates/ael-lang-c/tests/c.rs#c_labels_ignore_strings_and_scope_hash_tracks_tokens",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "extracts_labels_across_languages_and_ignores_strings"
+        "package": "ael-lang-c",
+        "target": "test:c",
+        "test": "suite::c_labels_ignore_strings_and_scope_hash_tracks_tokens"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -604,12 +649,68 @@
       "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
       "obligation": "hashes",
       "scope": "symbols_and_labels",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes",
+      "verifier": "symbol:crates/ael-lang-go/tests/go.rs#go_labels_and_body_hash_track_tokens",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes"
+        "package": "ael-lang-go",
+        "target": "test:go",
+        "test": "suite::go_labels_and_body_hash_track_tokens"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+      "obligation": "hashes",
+      "scope": "symbols_and_labels",
+      "verifier": "symbol:crates/ael-lang-python/tests/python.rs#python_labels_and_body_hash",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-python",
+        "target": "test:python",
+        "test": "suite::python_labels_and_body_hash"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+      "obligation": "hashes",
+      "scope": "symbols_and_labels",
+      "verifier": "symbol:crates/ael-lang-rust/tests/cargo.rs#rust_labels_body_hash_and_notes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-rust",
+        "target": "test:cargo",
+        "test": "suite::rust_labels_body_hash_and_notes"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+      "obligation": "hashes",
+      "scope": "symbols_and_labels",
+      "verifier": "symbol:crates/ael-lang-typescript/tests/typescript.rs#ts_labels_and_body_hash_track_tokens",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-typescript",
+        "target": "test:typescript",
+        "test": "suite::ts_labels_and_body_hash_track_tokens"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.structural_hash_ignores_formatting_catches_tokens",
+      "obligation": "hashes",
+      "scope": "symbols_and_labels",
+      "verifier": "symbol:crates/ael-lang-c/tests/c.rs#c_body_hash_tracks_tokens",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-c",
+        "target": "test:c",
+        "test": "suite::c_body_hash_tracks_tokens"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -705,12 +806,12 @@
       "claim": "invariant.closed_derived_wire_schemas",
       "obligation": "registry",
       "scope": "workspace_rust",
-      "verifier": "symbol:crates/ael-engine/src/schema.rs#workspace_sources_contain_no_hand_written_schema_impls",
+      "verifier": "symbol:crates/ael-langs/tests/it/schema_guard.rs#workspace_sources_contain_no_hand_written_schema_impls",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-engine",
-        "target": "lib",
-        "test": "schema::tests::workspace_sources_contain_no_hand_written_schema_impls"
+        "package": "ael-langs",
+        "target": "test:it",
+        "test": "schema_guard::workspace_sources_contain_no_hand_written_schema_impls"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -757,10 +858,10 @@
       "claim": "invariant.deterministic_parallel_ast_indexing",
       "obligation": "merge",
       "scope": "one_two_four_threads",
-      "verifier": "symbol:crates/ael-ast/tests/assurance.rs#parallel_index_preserves_order_labels_hashes_and_test_postings",
+      "verifier": "symbol:crates/ael-langs/tests/assurance.rs#parallel_index_preserves_order_labels_hashes_and_test_postings",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
+        "package": "ael-langs",
         "target": "test:assurance",
         "test": "parallel_index_preserves_order_labels_hashes_and_test_postings"
       },
@@ -1228,12 +1329,12 @@
       "claim": "operation.ael_ast::extract_and_index",
       "obligation": "languages",
       "scope": "c_typescript_go_python",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_c_modules_functions_types_values_and_includes",
+      "verifier": "symbol:crates/ael-lang-c/tests/c.rs#extracts_c_modules_functions_types_values_and_includes",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "extracts_c_modules_functions_types_values_and_includes"
+        "package": "ael-lang-c",
+        "target": "test:c",
+        "test": "suite::extracts_c_modules_functions_types_values_and_includes"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -1241,23 +1342,51 @@
       "claim": "operation.ael_ast::extract_and_index",
       "obligation": "languages",
       "scope": "c_typescript_go_python",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_typescript_go_and_python_enriched_kinds",
+      "verifier": "symbol:crates/ael-lang-typescript/tests/typescript.rs#extracts_ts_enriched_kinds_classes_getters_and_vitest_names",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "extracts_typescript_go_and_python_enriched_kinds"
+        "package": "ael-lang-typescript",
+        "target": "test:typescript",
+        "test": "suite::extracts_ts_enriched_kinds_classes_getters_and_vitest_names"
       },
       "reuse_scope": "cargo_dependencies"
     },
     {
       "claim": "operation.ael_ast::extract_and_index",
-      "obligation": "partition",
-      "scope": "production_and_tests",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#verification_index_and_scoped_labels_work_across_ignored_paths",
+      "obligation": "languages",
+      "scope": "c_typescript_go_python",
+      "verifier": "symbol:crates/ael-lang-go/tests/go.rs#extracts_go_enriched_kinds_and_blocks",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
+        "package": "ael-lang-go",
+        "target": "test:go",
+        "test": "suite::extracts_go_enriched_kinds_and_blocks"
+      },
+      "reuse_scope": "cargo_dependencies",
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_ast::extract_and_index",
+      "obligation": "languages",
+      "scope": "c_typescript_go_python",
+      "verifier": "symbol:crates/ael-lang-python/tests/python.rs#extracts_python_enriched_kinds_and_relative_imports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-python",
+        "target": "test:python",
+        "test": "suite::extracts_python_enriched_kinds_and_relative_imports"
+      },
+      "reuse_scope": "cargo_dependencies",
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_ast::extract_and_index",
+      "obligation": "partition",
+      "scope": "production_and_tests",
+      "verifier": "symbol:crates/ael-langs/tests/ast_suite.rs#verification_index_and_scoped_labels_work_across_ignored_paths",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-langs",
         "target": "test:ast_suite",
         "test": "verification_index_and_scoped_labels_work_across_ignored_paths"
       },
@@ -1267,10 +1396,10 @@
       "claim": "operation.ael_ast::extract_and_index",
       "obligation": "partition",
       "scope": "production_and_tests",
-      "verifier": "symbol:crates/ael-ast/tests/assurance.rs#parallel_index_preserves_order_labels_hashes_and_test_postings",
+      "verifier": "symbol:crates/ael-langs/tests/assurance.rs#parallel_index_preserves_order_labels_hashes_and_test_postings",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
+        "package": "ael-langs",
         "target": "test:assurance",
         "test": "parallel_index_preserves_order_labels_hashes_and_test_postings"
       },
@@ -1281,12 +1410,12 @@
       "claim": "operation.ael_ast::extract_labels_and_symbols",
       "obligation": "token_hash",
       "scope": "labels_and_rust_signatures",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#extracts_labels_across_languages_and_ignores_strings",
+      "verifier": "symbol:crates/ael-lang-c/tests/c.rs#c_labels_ignore_strings_and_scope_hash_tracks_tokens",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "extracts_labels_across_languages_and_ignores_strings"
+        "package": "ael-lang-c",
+        "target": "test:c",
+        "test": "suite::c_labels_ignore_strings_and_scope_hash_tracks_tokens"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -1295,11 +1424,67 @@
       "claim": "operation.ael_ast::extract_labels_and_symbols",
       "obligation": "token_hash",
       "scope": "labels_and_rust_signatures",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#rust_signature_strips_by_value_mut_bindings_but_preserves_ref_and_pointer_mut",
+      "verifier": "symbol:crates/ael-lang-go/tests/go.rs#go_labels_and_body_hash_track_tokens",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
+        "package": "ael-lang-go",
+        "target": "test:go",
+        "test": "suite::go_labels_and_body_hash_track_tokens"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_labels_and_symbols",
+      "obligation": "token_hash",
+      "scope": "labels_and_rust_signatures",
+      "verifier": "symbol:crates/ael-lang-python/tests/python.rs#python_labels_and_body_hash",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-python",
+        "target": "test:python",
+        "test": "suite::python_labels_and_body_hash"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_labels_and_symbols",
+      "obligation": "token_hash",
+      "scope": "labels_and_rust_signatures",
+      "verifier": "symbol:crates/ael-lang-rust/tests/cargo.rs#rust_labels_body_hash_and_notes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-rust",
+        "target": "test:cargo",
+        "test": "suite::rust_labels_body_hash_and_notes"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_labels_and_symbols",
+      "obligation": "token_hash",
+      "scope": "labels_and_rust_signatures",
+      "verifier": "symbol:crates/ael-lang-typescript/tests/typescript.rs#ts_labels_and_body_hash_track_tokens",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-typescript",
+        "target": "test:typescript",
+        "test": "suite::ts_labels_and_body_hash_track_tokens"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::extract_labels_and_symbols",
+      "obligation": "token_hash",
+      "scope": "labels_and_rust_signatures",
+      "verifier": "symbol:crates/ael-langs/tests/assurance.rs#rust_signature_strips_by_value_mut_bindings_but_preserves_ref_and_pointer_mut",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-langs",
+        "target": "test:assurance",
         "test": "rust_signature_strips_by_value_mut_bindings_but_preserves_ref_and_pointer_mut"
       },
       "reuse_scope": "cargo_dependencies"
@@ -1308,12 +1493,12 @@
       "claim": "operation.ael_ast::extract_labels_and_symbols",
       "obligation": "token_hash",
       "scope": "labels_and_rust_signatures",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes",
+      "verifier": "symbol:crates/ael-lang-c/tests/c.rs#c_body_hash_tracks_tokens",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes"
+        "package": "ael-lang-c",
+        "target": "test:c",
+        "test": "suite::c_body_hash_tracks_tokens"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -1322,12 +1507,12 @@
       "claim": "operation.ael_ast::resolve_language_imports",
       "obligation": "routing",
       "scope": "workspace_and_barrels",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#cargo_workspace_crate_imports_stay_isolated_per_member",
+      "verifier": "symbol:crates/ael-lang-rust/tests/cargo.rs#cargo_workspace_crate_isolation_and_cross_crate_imports",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "cargo_workspace_crate_imports_stay_isolated_per_member"
+        "package": "ael-lang-rust",
+        "target": "test:cargo",
+        "test": "suite::cargo_workspace_crate_isolation_and_cross_crate_imports"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -1336,12 +1521,12 @@
       "claim": "operation.ael_ast::resolve_language_imports",
       "obligation": "routing",
       "scope": "workspace_and_barrels",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#handles_barrel_reexports_go_blocks_py_relative_and_rust_inline_mod_imports",
+      "verifier": "symbol:crates/ael-lang-typescript/tests/typescript.rs#typescript_workspace_barrels_type_only_and_vitest_blocks",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "handles_barrel_reexports_go_blocks_py_relative_and_rust_inline_mod_imports"
+        "package": "ael-lang-typescript",
+        "target": "test:typescript",
+        "test": "typescript_workspace_barrels_type_only_and_vitest_blocks"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -1349,12 +1534,81 @@
       "claim": "operation.ael_ast::resolve_language_imports",
       "obligation": "routing",
       "scope": "workspace_and_barrels",
-      "verifier": "symbol:crates/ael-ast/tests/ast_suite.rs#rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index",
+      "verifier": "symbol:crates/ael-lang-go/tests/go.rs#extracts_go_enriched_kinds_and_blocks",
       "runner": {
         "tool": "cargo_test",
-        "package": "ael-ast",
-        "target": "test:ast_suite",
-        "test": "rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index"
+        "package": "ael-lang-go",
+        "target": "test:go",
+        "test": "suite::extracts_go_enriched_kinds_and_blocks"
+      },
+      "reuse_scope": "cargo_dependencies",
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-lang-python/tests/python.rs#extracts_python_enriched_kinds_and_relative_imports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-python",
+        "target": "test:python",
+        "test": "suite::extracts_python_enriched_kinds_and_relative_imports"
+      },
+      "reuse_scope": "cargo_dependencies",
+      "share_execution": true
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-lang-rust/tests/cargo.rs#rust_inline_mod_imports_and_cfg_test_isolation",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-rust",
+        "target": "test:cargo",
+        "test": "suite::rust_inline_mod_imports_and_cfg_test_isolation"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-lang-typescript/tests/typescript.rs#ts_rejects_out_of_repo_imports_and_resolves_root_and_dot_barrel",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-typescript",
+        "target": "test:typescript",
+        "test": "suite::ts_rejects_out_of_repo_imports_and_resolves_root_and_dot_barrel"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-lang-c/tests/c.rs#c_rejects_out_of_repo_relative_includes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-c",
+        "target": "test:c",
+        "test": "suite::c_rejects_out_of_repo_relative_includes"
+      },
+      "share_execution": true,
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_ast::resolve_language_imports",
+      "obligation": "routing",
+      "scope": "workspace_and_barrels",
+      "verifier": "symbol:crates/ael-lang-python/tests/python.rs#python_rejects_out_of_repo_relative_imports",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-lang-python",
+        "target": "test:python",
+        "test": "suite::python_rejects_out_of_repo_relative_imports"
       },
       "share_execution": true,
       "reuse_scope": "cargo_dependencies"
@@ -2600,12 +2854,12 @@
       "claim": "requirement.author_workspace",
       "obligation": "scan",
       "scope": "source_and_history",
-      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#scan_makes_each_nested_go_module_and_named_python_project_a_build_unit",
+      "verifier": "symbol:crates/ael-engine/tests/it/context_history_scan.rs#scan_makes_each_nested_go_module_and_python_project_a_build_unit",
       "runner": {
         "tool": "cargo_test",
         "package": "ael-engine",
         "target": "test:it",
-        "test": "context_history_scan::scan_makes_each_nested_go_module_and_named_python_project_a_build_unit"
+        "test": "context_history_scan::scan_makes_each_nested_go_module_and_python_project_a_build_unit"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -2941,12 +3195,12 @@
       "claim": "flow.evidence_review",
       "obligation": "relock",
       "scope": "signature_review",
-      "verifier": "symbol:crates/ael-cli/tests/doc_examples.rs#changed_signature_of_an_anchored_symbol_fails_until_it_is_pinned",
+      "verifier": "symbol:crates/ael-cli/tests/doc_examples.rs#workflow_guide_and_source_changes_require_updated_pins",
       "runner": {
         "tool": "cargo_test",
         "package": "ael-cli",
         "target": "test:doc_examples",
-        "test": "changed_signature_of_an_anchored_symbol_fails_until_it_is_pinned"
+        "test": "workflow_guide_and_source_changes_require_updated_pins"
       }
     },
     {
@@ -3741,6 +3995,30 @@
       },
       "reuse_scope": "cargo_dependencies",
       "share_execution": true
+    },
+    {
+      "claim": "invariant.language_pack_isolation",
+      "obligation": "pack_boundaries",
+      "scope": "production_rust_and_cargo_manifests",
+      "verifier": "symbol:crates/ael-langs/tests/architecture_guard.rs#language_boundaries_and_pack_crate_isolation",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-langs",
+        "target": "test:architecture_guard",
+        "test": "language_boundaries_and_pack_crate_isolation"
+      }
+    },
+    {
+      "claim": "config.ael_cli::worker_threads",
+      "obligation": "default_limits",
+      "scope": "sampled_cli_and_daemon_defaults",
+      "verifier": "symbol:crates/ael-cli/src/runtime.rs#default_rayon_threads_caps_cli_and_daemon_parallelism",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "runtime::tests::default_rayon_threads_caps_cli_and_daemon_parallelism"
+      }
     }
   ]
 }

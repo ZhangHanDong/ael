@@ -1,5 +1,6 @@
 use super::*;
-use ael_ast::SymbolIndex;
+
+use ael_model::views::ScopeLevel;
 use ael_testkit::middleware::{AUTH, AUTH_TEST, HMAC, middleware_repo};
 use ael_testkit::{TestRepo, kcl};
 
@@ -19,17 +20,9 @@ ael.Component("broken") { unknown_field = true }
 "#,
         ),
     );
-    let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
-    let index = SymbolIndex::build(repo.root(), &[]);
-    let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     let paths = [AUTH.to_owned()];
-    assert_eq!(
-        EditContractBatch::for_paths(&bound, None, &paths).corpus_status,
-        CorpusStatus::Complete
-    );
-    assert!(!workspace.compile_error_messages().is_empty());
-    let batch =
-        EditContractBatch::for_paths_with_status(&bound, None, &paths, CorpusStatus::Partial);
+    let mut engine = crate::Engine::new(crate::EngineConfig::new(repo.root())).unwrap();
+    let batch = engine.edit_contracts(&paths).unwrap();
     assert_eq!(batch.corpus_status, CorpusStatus::Partial);
     assert_eq!(
         serde_json::to_value(&batch).unwrap()["corpus_status"],
@@ -77,7 +70,7 @@ title = "Fixture", statement = "Buffer sizes are stable."
 scope = [ref.component("middleware")]
 }
 impl.Bind(ref.invariant("buffer_size")) {
-verified_by = [
+verifiers = [
     impl.symbol("checks_buffer"),
     impl.file("src/middleware/jwt/jwt.test.ts")
 ]
@@ -90,7 +83,7 @@ verified_by = [
         "{:?}",
         workspace.compile_error_summary()
     );
-    let index = SymbolIndex::build(repo.root(), effective_ignore_filter(&[]).patterns());
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     let contract = EditContract::for_path(&bound, None, file).unwrap();
     let [verifier] = contract.verifiers.as_slice() else {
@@ -106,10 +99,10 @@ verified_by = [
 fn contract_directory_uses_glob_ownership() {
     let repo = middleware_repo();
     let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     let paths = ["src/middleware/bearer-auth/", "src/middleware/bearer-auth"].map(str::to_owned);
-    let batch = EditContractBatch::for_paths(&bound, None, &paths);
+    let batch = EditContractBatch::for_paths(&bound, None, &paths, CorpusStatus::Complete);
     let [EditContractItem::Ok { contract, .. }] = batch.items.as_slice() else {
         panic!("expected one directory contract, got {:?}", batch.items);
     };
@@ -149,7 +142,7 @@ title = "Fixture", statement = "Call application services."
 forbids = [ref.component("callee")]
 }
 ael.Component("callee") { title = "Fixture", statement = "Provide an isolated service." }
-impl.Bind(ref.component("caller")) { owns = [impl.glob("src/*.ts")] }
+impl.Bind(ref.component("caller")) { code = [impl.glob("src/*.ts")] }
 "#),
         );
     let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
@@ -158,7 +151,7 @@ impl.Bind(ref.component("caller")) { owns = [impl.glob("src/*.ts")] }
         "{:?}",
         workspace.compile_errors()
     );
-    let index = SymbolIndex::default();
+    let index = ael_langs::builtins().new_index();
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     let contract = EditContract::for_path(&bound, None, "src").unwrap();
 
@@ -178,8 +171,7 @@ fn contract_predicts_indexed_kind_for_a_bench_prefixed_source_file() {
     let repo = middleware_repo();
     let file = "src/middleware/bearer-auth/bench_parser.ts";
     let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
-    let filter = effective_ignore_filter(&[]);
-    let before = SymbolIndex::build(repo.root(), filter.patterns());
+    let before = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &before);
     let prospective = EditContract::for_path(&bound, None, file).unwrap();
     assert!(!prospective.exists);
@@ -187,7 +179,7 @@ fn contract_predicts_indexed_kind_for_a_bench_prefixed_source_file() {
     assert!(prospective.boundaries_enforced);
 
     repo.write(file, "export function parse() {}");
-    let after = SymbolIndex::build(repo.root(), filter.patterns());
+    let after = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &after);
     let existing = EditContract::for_path(&bound, None, file).unwrap();
     assert!(after.contains_file(file));
@@ -234,10 +226,7 @@ fn contract_keeps_only_file_local_operations_and_verifiers() {
     if let Some(errors) = workspace.compile_error_summary() {
         panic!("invalid middleware fixture:\n{errors}");
     }
-    let index = SymbolIndex::build(
-        repo.root(),
-        crate::drift::effective_ignore_filter(&[]).patterns(),
-    );
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     let contract = EditContract::for_path(&bound, None, AUTH).unwrap();
     assert_eq!(contract.uses, ["component.crypto"]);
@@ -292,7 +281,7 @@ fn contract_projects_live_signature_and_pin_state() {
     let repo = middleware_repo();
     let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
     let graph = &workspace.graph;
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), graph, &index);
     let pin = bound.compute_pins();
     let contract = EditContract::for_path(&bound, Some(&pin), AUTH).unwrap();
@@ -311,7 +300,7 @@ fn contract_projects_live_signature_and_pin_state() {
         ),
     ] {
         repo.write(AUTH, source);
-        let index = SymbolIndex::build(repo.root(), &[]);
+        let index = ael_langs::builtins().build_index(repo.root(), &[]);
         let bound = BoundWorkspace::new(repo.root(), graph, &index);
         let edited = EditContract::for_path(&bound, Some(&pin), AUTH).unwrap();
         assert_eq!(edited.anchors[0].pin_state, expected);
@@ -322,12 +311,12 @@ fn contract_projects_live_signature_and_pin_state() {
 fn contract_batch_keeps_prospective_files_and_isolates_escapes() {
     let repo = middleware_repo();
     let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
-    let index = SymbolIndex::default();
+    let index = ael_langs::builtins().new_index();
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     let outside = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink(outside.path(), repo.path("escape")).unwrap();
     let paths = [HMAC, "/tmp/escape.ts", HMAC, "escape/future.ts", AUTH].map(str::to_owned);
-    let batch = EditContractBatch::for_paths(&bound, None, &paths);
+    let batch = EditContractBatch::for_paths(&bound, None, &paths, CorpusStatus::Complete);
     let [
         EditContractItem::Ok { file, contract },
         EditContractItem::Error { error, .. },
@@ -364,7 +353,7 @@ fn contract_batch_keeps_prospective_files_and_isolates_escapes() {
 fn scope_contract(repo: &TestRepo, path: &str) -> EditContract {
     let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
     assert_eq!(workspace.compile_error_messages(), Vec::<String>::new());
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     EditContract::for_path(&bound, None, path).unwrap()
 }
@@ -379,13 +368,12 @@ fn contract_groups_bodies_by_operation_and_purposes_by_symbol_and_owner() {
             &kcl(r#"
 ael.Component("queue") { title = "Queue", statement = "Accepts jobs." }
 impl.Bind(ref.component("queue")) {
-    owns = [impl.glob("src/**")]
-    code = [impl.symbol("route", purpose = "Public entry point.")]
+    code = [impl.glob("src/**"), impl.symbol("route", purpose = "Public entry point.")]
 }
 ael.Requirement("ticket") {
     title = "Submission receipt", statement = "Callers can track a submitted job."
 }
-impl.Bind(ref.requirement("ticket")) { verified_by = [impl.file("tests/ticket.rs")] }
+impl.Bind(ref.requirement("ticket")) { verifiers = [impl.file("tests/ticket.rs")] }
 ael.Operation(ref.component("queue"), "enqueue") {
     title = "Enqueue", statement = "Queue a job."
     description = "Retries reuse the same ticket."
@@ -473,10 +461,10 @@ fn contract_follows_code_bound_to_files_and_scoped_labels_without_fabricating_sy
             &kcl(r#"
 ael.Component("queue") { title = "Queue", statement = "Accepts jobs." }
 impl.Bind(ref.component("queue")) {
-    owns = [impl.glob("src/queue.rs", purpose = "Records job IDs.")]
+    code = [impl.glob("src/queue.rs", purpose = "Records job IDs.")]
 }
 ael.Component("other") { title = "Other", statement = "Serves reports." }
-impl.Bind(ref.component("other")) { owns = [impl.glob("src/other.rs")] }
+impl.Bind(ref.component("other")) { code = [impl.glob("src/other.rs")] }
 ael.Operation(ref.component("queue"), "submit") {
     title = "Submit", statement = "Return the original ticket on retry."
     preserves = [ref.invariant("recoverable")]
@@ -487,7 +475,7 @@ ael.Invariant("recoverable") {
 }
 impl.Bind(ref.component("queue").operation("submit")) {
     code = [impl.file("src/queue.rs", purpose = "Records job IDs.")]
-    verified_by = [impl.file("tests/queue.rs", purpose = "Resubmits a job.")]
+    verifiers = [impl.file("tests/queue.rs", purpose = "Resubmits a job.")]
 }
 ael.Operation(ref.component("queue"), "confirm") {
     title = "Confirm", statement = "Wait for commit."
@@ -499,7 +487,7 @@ impl.Bind(ref.component("queue").operation("confirm")) {
         );
     let workspace = ael_kcl::load_workspace(repo.root()).unwrap();
     assert!(workspace.compile_error_messages().is_empty());
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let bound = BoundWorkspace::new(repo.root(), &workspace.graph, &index);
     let entities: BTreeSet<_> = bound
         .entities_for_path("src/queue.rs")
@@ -550,14 +538,14 @@ fn contract_keeps_component_checks_when_the_same_rule_applies_through_a_file_bin
             "system.k",
             &kcl(r#"
 ael.Component("modules") { title = "Modules", statement = "Runs extensions." }
-impl.Bind(ref.component("modules")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("modules")) { code = [impl.glob("src/**")] }
 ael.Interface("abi") { title = "ABI", statement = "Loads modules.", mechanism = "plugin" }
 impl.Bind(ref.interface("abi")) { code = [impl.file("src/module.h")] }
 ael.Invariant("stable") {
     title = "Stable ABI", statement = "Older modules still load."
     scope = [ref.interface("abi"), ref.component("modules")]
 }
-impl.Bind(ref.invariant("stable")) { verified_by = [impl.file("tests/abi.rs")] }
+impl.Bind(ref.invariant("stable")) { verifiers = [impl.file("tests/abi.rs")] }
 "#),
         );
     let contract = scope_contract(&repo, "src/module.h");
@@ -587,7 +575,7 @@ ael.Interface("format") {
 }
 impl.Bind(ref.interface("format")) {
     code = [impl.file("wire.txt")]
-    verified_by = [impl.file("tests/compat.rs")]
+    verifiers = [impl.file("tests/compat.rs")]
 }
 "#),
         );
@@ -613,7 +601,7 @@ ael.Component("tasks") {
     title = "Tasks", statement = "Queue jobs."
     preserves = [ref.invariant("recoverable")]
 }
-impl.Bind(ref.component("tasks")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("tasks")) { code = [impl.glob("src/**")] }
 ael.Config(ref.component("tasks"), "mode") {
     title = "Mode", statement = "Select the delivery mode."
     values = ["offline", "local", "remote"]
@@ -644,7 +632,7 @@ ael.Invariant("unique_ticket") {
         ref.component("tasks").operation("deduplicate")
     ]
 }
-impl.Bind(ref.invariant("unique_ticket")) { verified_by = [impl.file("tests/ids.rs")] }
+impl.Bind(ref.invariant("unique_ticket")) { verifiers = [impl.file("tests/ids.rs")] }
 ael.Assumption("storage") {
     title = "Stable medium", statement = "The device honors a sync."
     status = "challenged", if_broken = "A confirmed job can disappear."
@@ -749,7 +737,7 @@ ael.Component("storage") {
     title = "Storage", statement = "Owns durable journal."
     implements = [ref.interface("jobs")]
 }
-impl.Bind(ref.component("storage")) { owns = [impl.glob("src/storage.rs")] }
+impl.Bind(ref.component("storage")) { code = [impl.glob("src/storage.rs")] }
 ael.State(ref.component("storage"), "journal") { title = "Journal", form = "log", access = "shared_read", statement = "Durable log." }
 ael.Config(ref.component("storage"), "retention") { title = "Retention", statement = "Keep window." }
 ael.Operation(ref.component("storage"), "put") { title = "Put", statement = "Append one job." }
@@ -784,7 +772,7 @@ ael.Component("api") {
         ]
     }]
 }
-impl.Bind(ref.component("api")) { owns = [impl.glob("src/api.rs")] }
+impl.Bind(ref.component("api")) { code = [impl.glob("src/api.rs")] }
 ael.Operation(ref.component("api"), "submit") {
     title = "Submit", statement = "Submit a job."
     calls = [ref.component("storage").operation("put")]

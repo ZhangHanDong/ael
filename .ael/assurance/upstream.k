@@ -282,3 +282,36 @@ impl.Bind(ref.requirement("review_changes")) {
         }
     ]
 }
+
+
+impl.Bind(ref.invariant("language_pack_isolation")) {
+    obligations = [
+        impl.Obligation("pack_boundaries") {
+            property = "The shared AST core stays grammar-free and language packs do not depend on sibling packs."
+            scopes = ["production_rust_and_cargo_manifests"]
+            requires = [
+                impl.Verify {
+                    verifier = impl.symbol("language_boundaries_and_pack_crate_isolation", file = "crates/ael-langs/tests/architecture_guard.rs")
+                    method = "cargo_test"
+                    argument = "Inspect production tokens and the dependency declarations of the core, registry, engine and each language pack."
+                }
+            ]
+        }
+    ]
+}
+
+impl.Bind(ref.component("ael_cli").config("worker_threads")) {
+    obligations = [
+        impl.Obligation("default_limits") {
+            property = "Without an override the CLI caps the pool at eight and the daemon uses half the available threads clamped to one through four."
+            scopes = ["sampled_cli_and_daemon_defaults"]
+            requires = [
+                impl.Verify {
+                    verifier = impl.symbol("default_rayon_threads_caps_cli_and_daemon_parallelism", file = "crates/ael-cli/src/runtime.rs")
+                    method = "cargo_test"
+                    argument = "Check the default thread counts at the lower bound, below each cap and on a 24-thread host. This does not exercise a user override."
+                }
+            ]
+        }
+    ]
+}

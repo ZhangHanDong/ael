@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 const SPEC: &str = r#"
 ael.Component("app") { title = "App", statement = "Enforce the limit." }
-impl.Bind(ref.component("app")) { owns = [impl.glob("**/src/**")] }
+impl.Bind(ref.component("app")) { code = [impl.glob("**/src/**")] }
 ael.Requirement("limit") { title = "Limit", statement = "No admission at eight." }
 impl.Bind(ref.requirement("limit")) {
     obligations = [
@@ -463,7 +463,7 @@ fn cargo_dependency_reuse_tracks_transitive_changes_and_preserves_origins() {
 #[test]
 fn bound_code_and_unscoped_checks_remain_conservative() {
     let spec=SPEC.replace("impl.Bind(ref.requirement(\"limit\")) {",
-        "impl.Bind(ref.requirement(\"limit\")) {\n    verified_by = [impl.symbol(\"ready\", file = \"probe/tests/status.rs\")]");
+        "impl.Bind(ref.requirement(\"limit\")) {\n    verifiers = [impl.symbol(\"ready\", file = \"probe/tests/status.rs\")]");
     let demo = Demo::new(&spec);
     let mut plan = demo.plan.clone();
     plan["checks"][0]["reuse_scope"] = json!("cargo_dependencies");

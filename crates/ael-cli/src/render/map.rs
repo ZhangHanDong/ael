@@ -1,5 +1,5 @@
 use crate::render::{code_list, md_cell};
-use ael_engine::map::{CorpusStatus, MapComponent, MapReport, MapRule};
+use ael_model::views::{CorpusStatus, MapComponent, MapReport, MapRule};
 use askama::Template;
 
 /// Render the map as Markdown. Its last lines tell an agent what to run next.
@@ -27,9 +27,9 @@ struct MapTemplate<'a> {
 
 #[cfg(test)]
 mod tests {
-    use ael_engine::map::MapPinStatus;
     use ael_model::Workspace;
-    use ael_model::{Diagnostic, Entity, GlobRef, Graph, ImplBinding, Rule};
+    use ael_model::views::MapPinStatus;
+    use ael_model::{CodeRef, Diagnostic, Entity, GlobRef, Graph, ImplBinding, Rule};
     use serde_json::{Value, json};
 
     use super::*;
@@ -108,12 +108,10 @@ mod tests {
             }));
             bindings.push(ImplBinding {
                 target: component.key.clone(),
-                owns: vec![GlobRef::new(glob)],
-                packages: None,
-                code: vec![],
-                verified_by: vec![],
-                obligations: vec![],
-                unverified: Vec::new(),
+                code: vec![CodeRef::Glob(GlobRef::new(glob))],
+                verifiers: Vec::new(),
+                obligations: Vec::new(),
+                gaps: Vec::new(),
                 loc: None,
             });
             entities.push(component);

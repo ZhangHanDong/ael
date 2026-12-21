@@ -63,7 +63,7 @@ test('independent release blocks unapproved changes, missing endorsements and a 
       'import ael.impl',
       'import ael.ref',
       'ael.Component("buyer") { title = "Buyer", statement = "Approve orders.", satisfies = [ref.requirement("order")] }',
-      'impl.Bind(ref.component("buyer")) { owns = [impl.glob("checks/**")] }',
+      'impl.Bind(ref.component("buyer")) { code = [impl.glob("checks/**")] }',
       'ael.Requirement("order") { title = "Total", statement = "Order 64." }',
       'impl.Bind(ref.requirement("order")) {',
       '  obligations = [impl.Obligation("total") {',

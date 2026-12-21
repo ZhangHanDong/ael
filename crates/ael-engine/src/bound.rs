@@ -1,22 +1,22 @@
 //! Language-agnostic [`BoundWorkspace`] joining [`ael_model::Graph`] entities with
 //! [`ael_ast::SymbolIndex`] spans and memoized ownership bindings.
 
+use crate::error::{EngineError, EngineResult};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::Arc;
 
-use ael_ast::langs::typescript::ts_import_candidates;
 use ael_ast::model::{ExternalImport, ImportResolution, ResolvedExternalImport};
 use ael_ast::{
-    CompiledGlobSet, IgnoreFilter, ImportRef, RepoFiles, ResolvedImportTarget, SymbolIndex,
+    CompiledGlobSet, IgnoreFilter, ImportFlags, RepoFiles, ResolvedImportTarget, SymbolIndex,
     SymbolSpan, glob_specificity, normalize_repo_path,
 };
 use ael_model::views::contract::{CodeLabelDto, FileBindings, SymbolBindings};
-use ael_model::{EdgeRel, Entity, EntityKey, EntityKind, Graph, SymbolRef, VerifierRef};
+use ael_model::{CodeRef, EdgeRel, Entity, EntityKey, EntityKind, Graph, SymbolRef, VerifierRef};
 
 use crate::drift::CoverageSummary;
-use crate::git::GitRepo;
+use crate::git::{GitRepo, SourceSnapshot};
 use crate::spec_fs::SpecDir;
 
 /// Outcome of resolving a single entity code anchor within its component scope.
@@ -40,7 +40,8 @@ impl<'a> AnchorResolution<'a> {
                     .collect();
                 match defs.as_slice() {
                     [single_def] => Self::Unique(single_def),
-                    _ => go_build_variant(&defs).map_or(Self::Ambiguous, Self::Unique),
+                    _ => SymbolSpan::collapse_build_variant(&defs)
+                        .map_or(Self::Ambiguous, Self::Unique),
                 }
             }
         }
@@ -63,8 +64,7 @@ impl<'a> AnchorResolution<'a> {
         (resolution, matches)
     }
 
-    /// Structurally resolve a [`SymbolRef`] scoped to `owned_files` without `file#name`
-    /// round-tripping.
+    /// Structurally resolve a [`SymbolRef`] without `file#name` round-tripping.
     #[must_use]
     pub fn resolve_scoped_ref(
         index: &'a SymbolIndex,
@@ -76,7 +76,7 @@ impl<'a> AnchorResolution<'a> {
         (resolution, matches)
     }
 
-    /// Structurally resolve a verification [`SymbolRef`] (`impl.Bind.verified_by`) repo-wide to a
+    /// Structurally resolve a verification [`SymbolRef`] (`impl.Bind.verifiers`) repo-wide to a
     /// unique callable declaration (`Function` or `Method`), classifying `Missing`, `Unique`,
     /// or `Ambiguous`.
     #[must_use]
@@ -87,12 +87,7 @@ impl<'a> AnchorResolution<'a> {
         let matches: Vec<&'a SymbolSpan> = index
             .resolve_verification_target_in(sym.file.as_deref(), &sym.name)
             .into_iter()
-            .filter(|span| span.kind().is_callable())
-            .filter(|span| {
-                span.is_test()
-                    || span.language() != Some(ael_ast::LanguageId::TypeScript)
-                    || !ael_ast::langs::typescript::ts_path_is_test(Path::new(span.file.as_str()))
-            })
+            .filter(|span| span.is_verifier_eligible())
             .collect();
         let resolution = Self::classify(&matches);
         (resolution, matches)
@@ -137,32 +132,6 @@ impl<'a> AnchorResolution<'a> {
     }
 }
 
-/// The declaration an anchor means when every match declares the same name in one Go package,
-/// one per file. A package declares a name once per build, so these are build-constrained
-/// variants (`binding.go` and `binding_nomsgpack.go`); the variant with the shortest file name
-/// stands for them.
-fn go_build_variant<'a>(matches: &[&'a SymbolSpan]) -> Option<&'a SymbolSpan> {
-    let first = matches.first()?;
-    let decl = first.as_decl()?;
-    let same_package = |span: &&SymbolSpan| {
-        span.language() == Some(ael_ast::LanguageId::Go)
-            && span.qualified == first.qualified
-            && span.kind() == first.kind()
-            && ael_ast::dir_of(span.file.as_str()) == ael_ast::dir_of(first.file.as_str())
-            && span
-                .as_decl()
-                .is_some_and(|other| other.package_paths == decl.package_paths)
-    };
-    let files: BTreeSet<&str> = matches.iter().map(|span| span.file.as_str()).collect();
-    if files.len() != matches.len() || !matches.iter().all(same_package) {
-        return None;
-    }
-    matches
-        .iter()
-        .copied()
-        .min_by_key(|span| (span.file.as_str().len(), span.file.as_str()))
-}
-
 /// Precedence of an import's resolved target component owner.
 ///
 /// All owners enforce `forbids`; positive `uses` checks target `Primary` owners so importing
@@ -181,57 +150,29 @@ impl ImportPrecedence {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BindingScope {
-    Module(usize),
-    Concrete,
-    Both { module_specificity: usize },
+/// Static empty file scope used when a component declares no ownership files.
+static EMPTY_FILES: BTreeSet<String> = BTreeSet::new();
+
+/// Resolve a `Component`'s `impl.symbol(...)` ownership claim against production declarations.
+///
+/// An explicit `file` scopes the lookup to that file; otherwise the lookup is repository-wide.
+fn resolve_component_symbol<'a>(
+    index: &'a SymbolIndex,
+    sym: &SymbolRef,
+) -> (AnchorResolution<'a>, Vec<&'a SymbolSpan>) {
+    let matches: Vec<&SymbolSpan> = index
+        .resolve_scoped_in(&EMPTY_FILES, sym.file.as_deref(), &sym.name)
+        .into_iter()
+        .filter(|span| span.is_production())
+        .collect();
+    let resolution = AnchorResolution::classify(&matches);
+    (resolution, matches)
 }
 
-impl BindingScope {
-    fn insert_module(map: &mut BTreeMap<EntityKey, Self>, key: EntityKey, spec: usize) {
-        map.entry(key)
-            .and_modify(|scope| {
-                *scope = match *scope {
-                    Self::Module(prev) => Self::Module(prev.max(spec)),
-                    Self::Concrete => Self::Both {
-                        module_specificity: spec,
-                    },
-                    Self::Both { module_specificity } => Self::Both {
-                        module_specificity: module_specificity.max(spec),
-                    },
-                };
-            })
-            .or_insert(Self::Module(spec));
-    }
-
-    fn insert_concrete(map: &mut BTreeMap<EntityKey, Self>, key: EntityKey) {
-        map.entry(key)
-            .and_modify(|scope| {
-                *scope = match *scope {
-                    Self::Concrete => Self::Concrete,
-                    Self::Module(spec) => Self::Both {
-                        module_specificity: spec,
-                    },
-                    Self::Both { module_specificity } => Self::Both { module_specificity },
-                };
-            })
-            .or_insert(Self::Concrete);
-    }
-
-    const fn is_concrete(self) -> bool {
-        matches!(self, Self::Concrete | Self::Both { .. })
-    }
-
-    const fn module_specificity(self) -> Option<usize> {
-        match self {
-            Self::Module(s)
-            | Self::Both {
-                module_specificity: s,
-            } => Some(s),
-            Self::Concrete => None,
-        }
-    }
+fn insert_scope(map: &mut BTreeMap<EntityKey, usize>, key: EntityKey, spec: usize) {
+    map.entry(key)
+        .and_modify(|existing| *existing = (*existing).max(spec))
+        .or_insert(spec);
 }
 
 /// Ownership tables depend on the graph and production paths. Source edits that preserve
@@ -239,8 +180,13 @@ impl BindingScope {
 #[derive(Debug, Clone)]
 pub(crate) struct ComponentOwnership {
     globs: Vec<(EntityKey, usize, CompiledGlobSet)>,
-    scopes: BTreeMap<String, BTreeMap<EntityKey, BindingScope>>,
-    component_files: BTreeMap<EntityKey, BTreeSet<String>>,
+    scopes: BTreeMap<String, BTreeMap<EntityKey, usize>>,
+    /// Normalized paths explicitly claimed through a component's `impl.file(...)`.
+    file_claims: BTreeMap<String, BTreeSet<EntityKey>>,
+    /// Files directly declared by each component through `impl.glob(...)` or `impl.file(...)`.
+    direct_files: BTreeMap<EntityKey, BTreeSet<String>>,
+    /// Components declaring at least one `Glob`, `File`, or `Symbol` code entry.
+    declares_ownership: BTreeSet<EntityKey>,
     all_globs_match: bool,
 }
 
@@ -254,74 +200,90 @@ impl ComponentOwnership {
         let globs: Vec<_> = components
             .iter()
             .flat_map(|&key| {
-                graph.owned_globs(key).iter().map(|pattern| {
+                graph.owned_globs(key).into_iter().map(move |pattern| {
                     (
                         key.clone(),
                         glob_specificity(pattern),
-                        CompiledGlobSet::compile(std::slice::from_ref(pattern)),
+                        CompiledGlobSet::compile(&[pattern.to_owned()]),
                     )
                 })
             })
             .collect();
+        let declares_ownership: BTreeSet<EntityKey> = components
+            .iter()
+            .filter(|&&key| {
+                graph.code_refs(key).iter().any(|item| {
+                    matches!(
+                        item,
+                        CodeRef::Glob(_) | CodeRef::File(_) | CodeRef::Symbol(_)
+                    )
+                })
+            })
+            .map(|&key| key.clone())
+            .collect();
+        let mut file_claims = BTreeMap::<String, BTreeSet<EntityKey>>::new();
+        let mut direct_files = BTreeMap::<EntityKey, BTreeSet<String>>::new();
+        for &key in &components {
+            for file_ref in graph.file_refs(key) {
+                let norm = normalize_repo_path(&file_ref.path).into_owned();
+                file_claims
+                    .entry(norm.clone())
+                    .or_default()
+                    .insert(key.clone());
+                direct_files.entry(key.clone()).or_default().insert(norm);
+            }
+        }
 
         let mut matched = vec![false; globs.len()];
-        let mut direct_files = BTreeMap::<&EntityKey, BTreeSet<String>>::new();
         let mut scopes = BTreeMap::new();
         for file in index.parsed_files() {
             let mut owners = BTreeMap::new();
             for (position, (key, specificity, glob)) in globs.iter().enumerate() {
                 if glob.is_match(file) {
                     matched[position] = true;
-                    direct_files.entry(key).or_default().insert(file.to_owned());
-                    BindingScope::insert_module(&mut owners, key.clone(), *specificity);
+                    direct_files
+                        .entry(key.clone())
+                        .or_default()
+                        .insert(file.to_owned());
+                    insert_scope(&mut owners, key.clone(), *specificity);
                 }
             }
             scopes.insert(file.to_owned(), owners);
         }
 
-        let component_files = components
-            .into_iter()
-            .map(|key| {
-                let files = graph
-                    .component_ancestors(key)
-                    .into_iter()
-                    .find(|ancestor| !graph.owned_globs(ancestor).is_empty())
-                    .and_then(|ancestor| direct_files.get(&ancestor))
-                    .cloned()
-                    .unwrap_or_default();
-                (key.clone(), files)
-            })
-            .collect();
-
         Self {
             globs,
             scopes,
-            component_files,
+            file_claims,
+            direct_files,
+            declares_ownership,
             all_globs_match: matched.into_iter().all(|matched| matched),
         }
     }
 
-    fn glob_scopes(&self, path: &str) -> BTreeMap<EntityKey, BindingScope> {
+    fn glob_scopes(&self, path: &str) -> BTreeMap<EntityKey, usize> {
         let mut scopes = BTreeMap::new();
         for (key, specificity, glob) in &self.globs {
             if glob.is_match(path) {
-                BindingScope::insert_module(&mut scopes, key.clone(), *specificity);
+                insert_scope(&mut scopes, key.clone(), *specificity);
             }
         }
         scopes
     }
 
-    fn component_files(&self, key: &EntityKey) -> &BTreeSet<String> {
-        static EMPTY: BTreeSet<String> = BTreeSet::new();
-        self.component_files.get(key).unwrap_or(&EMPTY)
+    fn direct_files(&self, key: &EntityKey) -> &BTreeSet<String> {
+        self.direct_files.get(key).unwrap_or(&EMPTY_FILES)
+    }
+
+    fn declares_ownership(&self, key: &EntityKey) -> bool {
+        self.declares_ownership.contains(key)
     }
 }
 
-/// Positive checks for the current graph and source index. Unindexed path probes are
-/// revalidated before reusing a result, since the source index need not see those files.
+/// Positive checks for a generation, invalidated on source or probe changes.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CleanSources {
-    pub(crate) import_paths: Option<BTreeMap<String, bool>>,
+    pub(crate) imports: bool,
     pub(crate) base_drift: Option<(crate::git::GitRev, Option<ael_model::Pinfile>)>,
 }
 
@@ -329,40 +291,65 @@ pub(crate) struct CleanSources {
 /// repository root) with memoized component ownership and concrete anchor tables.
 pub struct BoundWorkspace<'a> {
     repo_root: Option<&'a Path>,
-    snapshot_files: Option<BTreeSet<String>>,
     path_ignore: Option<&'a IgnoreFilter>,
     graph: &'a Graph,
     index: &'a SymbolIndex,
     ownership: Cow<'a, ComponentOwnership>,
-    /// Lazily computed by [`Self::repo_files`]. Kept out of [`ComponentOwnership`], which is cached
-    /// across checks keyed only by parsed production paths.
-    repo_files: OnceLock<RepoFiles>,
+    pub(crate) snapshot: Arc<SourceSnapshot>,
     concrete_bindings: BTreeMap<&'a SymbolSpan, SymbolBindings<'a>>,
     file_bindings: BTreeMap<Cow<'a, str>, FileBindings<'a>>,
-    concrete_file_scopes: BTreeMap<&'a str, BTreeMap<EntityKey, BindingScope>>,
+    /// Explicit `Component` `impl.symbol` claims grouped by file and declaration span.
+    symbol_claims: BTreeMap<String, BTreeMap<SymbolSpan, BTreeSet<EntityKey>>>,
+    /// Resolved ownership files per component, including inherited and symbol-claimed files.
+    owned_files: BTreeMap<EntityKey, BTreeSet<String>>,
     symbol_anchors_resolve: bool,
 }
 
 impl<'a> BoundWorkspace<'a> {
-    /// Bind `graph` and `index` for live/repository-backed operations rooted at `repo_root`.
+    /// Bind a known-readable fixture. Use [Self::try_new] for fallible discovery.
+    ///
+    /// # Panics
+    /// Panics if discovery fails or indexed files no longer match the checkout.
     #[must_use]
+    #[cfg(any(test, feature = "testkit"))]
     pub fn new(repo_root: &'a Path, graph: &'a Graph, index: &'a SymbolIndex) -> Self {
+        Self::try_new(repo_root, graph, index).expect("enumerating repository files")
+    }
+
+    /// Bind a live repository only after its complete inventory is available.
+    pub fn try_new(
+        repo_root: &'a Path,
+        graph: &'a Graph,
+        index: &'a SymbolIndex,
+    ) -> EngineResult<Self> {
+        let snapshot = GitRepo::new(repo_root)
+            .snapshot_for(index, graph)
+            .map_err(EngineError::Io)?;
+        Ok(Self::for_worktree(repo_root, graph, index, snapshot))
+    }
+
+    pub(crate) fn for_worktree(
+        repo_root: &'a Path,
+        graph: &'a Graph,
+        index: &'a SymbolIndex,
+        snapshot: Arc<SourceSnapshot>,
+    ) -> Self {
         Self::build_internal(
             Some(repo_root),
             graph,
             index,
             Cow::Owned(ComponentOwnership::new(graph, index)),
+            snapshot,
         )
     }
 
-    /// Bind `graph` and `index` without a backing repository directory (e.g. in-memory tests).
+    /// Bind without a repository. Only parsed files are available.
     #[must_use]
     pub fn in_memory(graph: &'a Graph, index: &'a SymbolIndex) -> Self {
-        Self::build_internal(
-            None,
+        Self::for_revision_snapshot(
             graph,
             index,
-            Cow::Owned(ComponentOwnership::new(graph, index)),
+            RepoFiles::from_paths(index.parsed_files().map(str::to_owned)),
         )
     }
 
@@ -371,19 +358,29 @@ impl<'a> BoundWorkspace<'a> {
         graph: &'a Graph,
         index: &'a SymbolIndex,
         ownership: &'a ComponentOwnership,
+        snapshot: Arc<SourceSnapshot>,
     ) -> Self {
-        Self::build_internal(Some(repo_root), graph, index, Cow::Borrowed(ownership))
+        Self::build_internal(
+            Some(repo_root),
+            graph,
+            index,
+            Cow::Borrowed(ownership),
+            snapshot,
+        )
     }
 
     pub(crate) fn for_revision_snapshot(
         graph: &'a Graph,
         index: &'a SymbolIndex,
-        snapshot_files: BTreeSet<String>,
+        files: RepoFiles,
     ) -> Self {
-        Self {
-            snapshot_files: Some(snapshot_files),
-            ..Self::in_memory(graph, index)
-        }
+        Self::build_internal(
+            None,
+            graph,
+            index,
+            Cow::Owned(ComponentOwnership::new(graph, index)),
+            Arc::new(files.into()),
+        )
     }
 
     pub(crate) const fn with_path_ignore(mut self, ignore: &'a IgnoreFilter) -> Self {
@@ -396,12 +393,66 @@ impl<'a> BoundWorkspace<'a> {
         graph: &'a Graph,
         index: &'a SymbolIndex,
         ownership: Cow<'a, ComponentOwnership>,
+        snapshot: Arc<SourceSnapshot>,
     ) -> Self {
+        let mut symbol_anchors_resolve = true;
+        let mut symbol_claims: BTreeMap<String, BTreeMap<SymbolSpan, BTreeSet<EntityKey>>> =
+            BTreeMap::new();
+        let mut symbol_files: BTreeMap<EntityKey, BTreeSet<String>> = BTreeMap::new();
         let mut concrete_bindings = BTreeMap::<&SymbolSpan, SymbolBindings>::new();
         let mut file_bindings = BTreeMap::<_, FileBindings>::new();
-        let mut concrete_file_scopes = BTreeMap::<&str, BTreeMap<EntityKey, BindingScope>>::new();
-        let mut symbol_anchors_resolve = true;
-        let empty_files = BTreeSet::new();
+        for entity in graph
+            .entities
+            .values()
+            .filter(|entity| entity.key.kind == EntityKind::Component)
+        {
+            let Some(binding) = graph.impl_bindings.get(&entity.key) else {
+                continue;
+            };
+            for sym in binding.symbol_refs() {
+                let (resolution, _) = resolve_component_symbol(index, sym);
+                let AnchorResolution::Unique(span) = resolution else {
+                    symbol_anchors_resolve = false;
+                    continue;
+                };
+                symbol_claims
+                    .entry(span.file.as_str().to_owned())
+                    .or_default()
+                    .entry(span.clone())
+                    .or_default()
+                    .insert(entity.key.clone());
+                symbol_files
+                    .entry(entity.key.clone())
+                    .or_default()
+                    .insert(span.file.as_str().to_owned());
+                concrete_bindings
+                    .entry(span)
+                    .or_default()
+                    .bind(&entity.key, sym.purpose.as_deref());
+            }
+        }
+
+        let mut owned_files = BTreeMap::<EntityKey, BTreeSet<String>>::new();
+        for key in graph
+            .entities
+            .keys()
+            .filter(|key| key.kind == EntityKind::Component)
+        {
+            let files = graph
+                .component_ancestors(key)
+                .into_iter()
+                .find(|ancestor| ownership.declares_ownership(ancestor))
+                .map(|ancestor| {
+                    let mut files = ownership.direct_files(&ancestor).clone();
+                    if let Some(symbols) = symbol_files.get(&ancestor) {
+                        files.extend(symbols.iter().cloned());
+                    }
+                    files
+                })
+                .unwrap_or_default();
+            owned_files.insert(key.clone(), files);
+        }
+
         for entity in graph
             .entities
             .values()
@@ -410,12 +461,10 @@ impl<'a> BoundWorkspace<'a> {
             let Some(binding) = graph.impl_bindings.get(&entity.key) else {
                 continue;
             };
-            let owning_cmp = graph
+            let owned_files = graph
                 .owning_component(&entity.key)
-                .and_then(|key| graph.entities.get_key_value(&key).map(|(k, _)| k));
-            let owned_files = owning_cmp
-                .map(|cmp| ownership.component_files(cmp))
-                .unwrap_or(&empty_files);
+                .and_then(|key| owned_files.get(&key))
+                .unwrap_or(&EMPTY_FILES);
 
             for file in binding.file_refs() {
                 file_bindings
@@ -435,43 +484,33 @@ impl<'a> BoundWorkspace<'a> {
                         .bind(&entity.key, Some(location), label.purpose.as_deref());
                 }
             }
-            for sym in binding.symbol_refs() {
-                let (AnchorResolution::Unique(span), _) =
-                    AnchorResolution::resolve_scoped_ref(index, owned_files, sym)
-                else {
-                    symbol_anchors_resolve = false;
-                    continue;
-                };
-                concrete_bindings
-                    .entry(span)
-                    .or_default()
-                    .bind(&entity.key, sym.purpose.as_deref());
-                if let Some(cmp_key) = owning_cmp {
-                    let file = span.file.as_str();
-                    let scopes = ownership.scopes.get(file);
-                    // A cross-file anchor cannot reassign ownership established by a glob.
-                    if scopes.is_none_or(|scopes| scopes.is_empty() || scopes.contains_key(cmp_key))
-                    {
-                        let scopes = concrete_file_scopes
-                            .entry(file)
-                            .or_insert_with(|| scopes.cloned().unwrap_or_default());
-                        BindingScope::insert_concrete(scopes, cmp_key.clone());
-                    }
+            if entity.key.kind != EntityKind::Component {
+                for sym in binding.symbol_refs() {
+                    let AnchorResolution::Unique(span) =
+                        AnchorResolution::resolve_scoped_ref(index, owned_files, sym).0
+                    else {
+                        symbol_anchors_resolve = false;
+                        continue;
+                    };
+                    concrete_bindings
+                        .entry(span)
+                        .or_default()
+                        .bind(&entity.key, sym.purpose.as_deref());
                 }
             }
         }
 
         Self {
             repo_root,
-            snapshot_files: None,
             path_ignore: None,
             graph,
             index,
             ownership,
-            repo_files: OnceLock::new(),
+            snapshot,
             concrete_bindings,
             file_bindings,
-            concrete_file_scopes,
+            symbol_claims,
+            owned_files,
             symbol_anchors_resolve,
         }
     }
@@ -504,15 +543,28 @@ impl<'a> BoundWorkspace<'a> {
     /// signatures, imports, and labels use [`SymbolIndex::parsed_files`].
     #[must_use]
     pub fn repo_files(&self) -> &RepoFiles {
-        self.repo_files.get_or_init(|| {
-            if let Some(files) = &self.snapshot_files {
-                return RepoFiles::from_paths(files.iter().cloned());
-            }
-            match self.repo_root {
-                Some(root) => ael_ast::repo_files(root),
-                None => RepoFiles::from_paths(self.index.parsed_files().map(str::to_owned)),
-            }
-        })
+        &self.snapshot.files
+    }
+
+    /// Non-AST repository files matching `[ael] track_assets` and not excluded by `ignore`.
+    pub(crate) fn tracked_asset_files<'b>(
+        &'b self,
+        track_assets: &[String],
+        ignore: &IgnoreFilter,
+    ) -> EngineResult<Vec<&'b str>> {
+        if track_assets.is_empty() {
+            return Ok(Vec::new());
+        }
+        let tracked = crate::features::asset_matcher(track_assets)?;
+        Ok(self
+            .repo_files()
+            .paths()
+            .filter(|file| {
+                !self.index.contains_file(file)
+                    && !ignore.is_ignored(file)
+                    && tracked.is_match(file)
+            })
+            .collect())
     }
 
     /// Whether every component ownership glob matches at least one repository file.
@@ -542,19 +594,20 @@ impl<'a> BoundWorkspace<'a> {
         self.repo_root.map(SpecDir::new)
     }
 
-    /// Memoized owned files for `cmp_key` (inheriting from `parent` when `owns` is empty).
+    /// Files owned by `cmp_key`, including glob matches, `impl.file` claims, symbol-claimed files,
+    /// and inheritance from the nearest ancestor declaring ownership code when this component
+    /// declares none.
     #[must_use]
     pub fn owned_files_for_component(&self, cmp_key: &EntityKey) -> &BTreeSet<String> {
-        self.ownership.component_files(cmp_key)
+        self.owned_files.get(cmp_key).unwrap_or(&EMPTY_FILES)
     }
 
     /// Memoized owned files for `entity_key`'s owning component (or empty if unowned).
     #[must_use]
     pub fn owned_files_for_entity(&self, entity_key: &EntityKey) -> &BTreeSet<String> {
-        static EMPTY: BTreeSet<String> = BTreeSet::new();
         self.graph
             .owning_component(entity_key)
-            .map_or(&EMPTY, |cmp| self.owned_files_for_component(&cmp))
+            .map_or(&EMPTY_FILES, |cmp| self.owned_files_for_component(&cmp))
     }
 
     /// Resolve a [`SymbolRef`] scoped to `owned_files`.
@@ -579,13 +632,22 @@ impl<'a> BoundWorkspace<'a> {
         AnchorResolution::resolve_scoped_ref(self.index, owned_files, sym)
     }
 
-    /// Resolve a verification [`SymbolRef`] (`impl.Bind.verified_by`) repo-wide.
+    /// Resolve a verification [`SymbolRef`] (`impl.Bind.verifiers`) repo-wide.
     #[must_use]
     pub fn resolve_verification_symbol(
         &self,
         sym: &SymbolRef,
     ) -> (AnchorResolution<'a>, Vec<&'a SymbolSpan>) {
         AnchorResolution::resolve_verification(self.index, sym)
+    }
+
+    /// Resolve a `Component`'s `impl.symbol(...)` ownership claim against production declarations.
+    #[must_use]
+    pub(crate) fn resolve_component_symbol(
+        &self,
+        sym: &SymbolRef,
+    ) -> (AnchorResolution<'a>, Vec<&'a SymbolSpan>) {
+        resolve_component_symbol(self.index, sym)
     }
 
     pub(crate) fn anchors_resolve(&self) -> bool {
@@ -605,16 +667,15 @@ impl<'a> BoundWorkspace<'a> {
     #[must_use]
     pub fn coverage(&self) -> CoverageSummary {
         let mut coverage = CoverageSummary::default();
-        for (file, scopes) in &self.ownership.scopes {
-            let module_owned = !scopes.is_empty();
+        for file in self.index.parsed_files() {
             for span in self
                 .index
                 .file(file)
                 .iter()
-                .filter(|span| span.is_public_declaration())
+                .filter(|span| span.is_production() && span.is_public_declaration())
             {
                 coverage.total_public_symbols += 1;
-                if module_owned || self.has_concrete_owner(span) {
+                if !self.symbol_owners(span).is_empty() || self.has_concrete_owner(span) {
                     coverage.modeled_public_symbols += 1;
                 }
             }
@@ -627,6 +688,24 @@ impl<'a> BoundWorkspace<'a> {
     }
 
     fn file_anchors_resolve(&self) -> bool {
+        if !self.snapshot.missing_verifiers.is_empty() {
+            return false;
+        }
+        let component_files_ok = self
+            .graph
+            .entities
+            .values()
+            .filter(|entity| entity.key.kind == EntityKind::Component)
+            .all(|entity| {
+                self.graph.file_refs(&entity.key).iter().all(|file| {
+                    let norm = normalize_repo_path(&file.path);
+                    SpecDir::is_safe_relative_path(norm.as_ref())
+                        && self.repo_files().contains(norm.as_ref())
+                })
+            });
+        if !component_files_ok {
+            return false;
+        }
         let Some(spec) = self.spec_dir() else {
             return false;
         };
@@ -639,7 +718,7 @@ impl<'a> BoundWorkspace<'a> {
             .flat_map(|binding| {
                 binding
                     .file_refs()
-                    .chain(binding.verified_by.iter().filter_map(|check| {
+                    .chain(binding.verifiers.iter().filter_map(|check| {
                         if let VerifierRef::File(file) = check {
                             Some(file)
                         } else {
@@ -656,17 +735,17 @@ impl<'a> BoundWorkspace<'a> {
     /// Entities with a binding covering this declaration.
     pub fn owners(&self, span: &SymbolSpan) -> impl Iterator<Item = &'a EntityKey> + '_ {
         let file = span.file.as_str();
-        let module_owners = self
+        let mut owners: BTreeSet<&'a EntityKey> = self
             .ownership
             .scopes
             .get(file)
             .filter(|scopes| !scopes.is_empty() && self.index.file(file).contains(span))
             .into_iter()
-            .flat_map(|scopes| scopes.keys().map(|key| self.graph_key(key)));
-        module_owners
-            .chain(self.concrete_owners(span))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+            .flat_map(|scopes| scopes.keys().map(|key| self.graph_key(key)))
+            .collect();
+        owners.extend(self.concrete_owners(span));
+        owners.extend(self.symbol_owners(span));
+        owners.into_iter()
     }
 
     /// Whether `span` has at least one concrete anchor binding (`Operation`/`Interface`/`State`/`Config`).
@@ -719,51 +798,123 @@ impl<'a> BoundWorkspace<'a> {
             .collect()
     }
 
-    fn scopes_for_path(&self, path: &str) -> Cow<'_, BTreeMap<EntityKey, BindingScope>> {
+    fn scopes_for_path(&self, path: &str) -> Cow<'_, BTreeMap<EntityKey, usize>> {
         let norm = normalize_repo_path(path);
-        self.concrete_file_scopes
-            .get(norm.as_ref())
-            .or_else(|| self.ownership.scopes.get(norm.as_ref()))
-            .map_or_else(
-                || Cow::Owned(self.ownership.glob_scopes(norm.as_ref())),
-                Cow::Borrowed,
-            )
+        self.ownership.scopes.get(norm.as_ref()).map_or_else(
+            || Cow::Owned(self.ownership.glob_scopes(norm.as_ref())),
+            Cow::Borrowed,
+        )
     }
 
-    /// All components owning a repository-relative source file.
+    /// All components claiming a repository-relative path through `Glob`, `File`, or a
+    /// `Symbol` claim on at least one declaration in that file.
     ///
-    /// An explicit glob takes precedence over cross-file anchors. For unindexed paths, ownership
-    /// comes directly from glob matches.
+    /// For unindexed paths, ownership comes directly from glob and file matches.
     #[must_use]
     pub fn file_components(&self, path: &str) -> BTreeSet<&'a EntityKey> {
-        self.scopes_for_path(path)
+        let norm = normalize_repo_path(path);
+        let mut owners: BTreeSet<&'a EntityKey> = self
+            .scopes_for_path(norm.as_ref())
             .keys()
             .map(|key| self.graph_key(key))
+            .collect();
+        if let Some(file_owners) = self.ownership.file_claims.get(norm.as_ref()) {
+            owners.extend(file_owners.iter().map(|key| self.graph_key(key)));
+        }
+        owners.extend(self.file_all_symbol_owners(norm.as_ref()));
+        owners
+    }
+
+    /// Most-specific (primary) component owner(s) for a repository-relative path:
+    /// `file_default_owners(path)` union every component with an explicit `Symbol` claim in
+    /// `path`.
+    ///
+    /// Mirrors [`ImportPrecedence::Primary`] for file-level ownership: `File` claims outrank all
+    /// globs, and narrower globs outrank broader ones. Multiple owners are returned on ties or
+    /// mixed-owner files.
+    #[must_use]
+    pub fn primary_file_components(&self, path: &str) -> BTreeSet<&'a EntityKey> {
+        let mut owners = self.file_default_owners(path);
+        owners.extend(self.file_all_symbol_owners(path));
+        owners
+    }
+
+    /// Highest-precedence file-level owner(s) for `path`: explicit `impl.file(...)` claims on a
+    /// component outrank every glob, and the narrowest matching `Glob` wins over broader ones.
+    /// Equal-precedence ties return all tied owners.
+    ///
+    /// This never consults symbol claims; use [`Self::symbol_owners`] for declaration queries and
+    /// [`Self::file_all_symbol_owners`] for mixed-owner detection.
+    #[must_use]
+    pub fn file_default_owners(&self, path: &str) -> BTreeSet<&'a EntityKey> {
+        let norm = normalize_repo_path(path);
+        if let Some(owners) = self.ownership.file_claims.get(norm.as_ref()) {
+            return owners.iter().map(|key| self.graph_key(key)).collect();
+        }
+        let scopes = self.scopes_for_path(norm.as_ref());
+        let nearest = scopes.values().copied().max();
+        scopes
+            .iter()
+            .filter(|(_, specificity)| Some(**specificity) == nearest)
+            .map(|(key, _)| self.graph_key(key))
             .collect()
     }
 
-    /// Most-specific (primary) component owner(s) for a repository-relative source file.
-    ///
-    /// Mirrors [`ImportPrecedence::Primary`]: when a parent owns `src/core/**` and a child owns
-    /// `src/core/sub/**`, only the child is returned. Multiple owners are returned only when two
-    /// components match at equal specificity.
+    /// All components with an explicit `impl.symbol(...)` ownership claim on a production
+    /// declaration in `path`. Used together with [`Self::file_default_owners`] to detect
+    /// mixed-owner files in O(1) per path.
     #[must_use]
-    pub fn primary_file_components(&self, path: &str) -> BTreeSet<&'a EntityKey> {
-        let scopes = self.scopes_for_path(path);
-        let nearest = scopes
-            .values()
-            .filter_map(|scope| scope.module_specificity())
-            .max();
-        scopes
-            .iter()
-            .filter(|(_, scope)| {
-                scope.is_concrete()
-                    || scope
-                        .module_specificity()
-                        .is_some_and(|module| Some(module) == nearest)
+    pub fn file_all_symbol_owners(&self, path: &str) -> BTreeSet<&'a EntityKey> {
+        let norm = normalize_repo_path(path);
+        self.symbol_claims
+            .get(norm.as_ref())
+            .map(|claims| {
+                claims
+                    .values()
+                    .flatten()
+                    .map(|key| self.graph_key(key))
+                    .collect()
             })
-            .map(|(key, _)| self.graph_key(key))
-            .collect()
+            .unwrap_or_default()
+    }
+
+    /// Highest-precedence owning component(s) for a specific declaration `span`:
+    /// explicit `Symbol` claim (including inherited enclosing-declaration claims within the same
+    /// file) > `File` > narrowest `Glob`. Equal-precedence ties return all tied owners.
+    #[must_use]
+    pub fn symbol_owners(&self, span: &SymbolSpan) -> BTreeSet<&'a EntityKey> {
+        if let Some(claims) = self.symbol_claims.get(span.file.as_str()) {
+            if let Some(owners) = claims.get(span) {
+                return owners.iter().map(|key| self.graph_key(key)).collect();
+            }
+            let mut inherited: Option<(usize, BTreeSet<&'a EntityKey>)> = None;
+            for (outer, owners) in claims {
+                if !outer.contains_member(span) {
+                    continue;
+                }
+                let width = outer.end_line().saturating_sub(outer.start_line());
+                match &mut inherited {
+                    Some((best, set)) if width < *best => {
+                        *best = width;
+                        *set = owners.iter().map(|key| self.graph_key(key)).collect();
+                    }
+                    Some((best, set)) if width == *best => {
+                        set.extend(owners.iter().map(|key| self.graph_key(key)));
+                    }
+                    Some(_) => {}
+                    None => {
+                        inherited = Some((
+                            width,
+                            owners.iter().map(|key| self.graph_key(key)).collect(),
+                        ));
+                    }
+                }
+            }
+            if let Some((_, owners)) = inherited {
+                return owners;
+            }
+        }
+        self.file_default_owners(span.file.as_str())
     }
 }
 
@@ -782,24 +933,33 @@ pub(crate) struct ImportComponentHit {
     pub route: Option<ReexportRoute>,
 }
 
-fn external_import_matches(import: &ExternalImport, name: &str) -> bool {
-    match import {
-        ExternalImport::RustCrate(root) => root.split(['-', '_']).eq(name.split(['-', '_'])),
-        ExternalImport::TypeScriptPackage(path) | ExternalImport::GoPackage(path) => path
-            .strip_prefix(name)
-            .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/')),
-        ExternalImport::PythonModule { path, member } => {
-            let mut module = path.split('/').chain(member.iter().map(String::as_str));
-            name.split(['.', '/'])
-                .all(|part| module.next() == Some(part))
-        }
-        ExternalImport::CHeader(path) => {
-            name.strip_prefix('<')
-                .and_then(|name| name.strip_suffix('>'))
-                .unwrap_or(name)
-                == path
-        }
+fn declaration_matches_symbol(span: &SymbolSpan, name: &str) -> bool {
+    if span.name == name || span.qualified == name || span.canonical_name().as_ref() == name {
+        return true;
     }
+    span.qualified
+        .strip_suffix(name)
+        .is_some_and(|prefix| prefix.ends_with("::") || prefix.ends_with('.'))
+}
+
+fn merge_import_hit<'a>(
+    components: &mut BTreeMap<&'a EntityKey, ImportComponentHit>,
+    owner: &'a EntityKey,
+    precedence: ImportPrecedence,
+    route: Option<&ReexportRoute>,
+) {
+    components
+        .entry(owner)
+        .and_modify(|prev| {
+            prev.precedence = prev.precedence.max(precedence);
+            if prev.route.is_none() {
+                prev.route = route.cloned();
+            }
+        })
+        .or_insert_with(|| ImportComponentHit {
+            precedence,
+            route: route.cloned(),
+        });
 }
 
 impl<'a> BoundWorkspace<'a> {
@@ -809,74 +969,169 @@ impl<'a> BoundWorkspace<'a> {
         &self,
         span: &SymbolSpan,
     ) -> BTreeMap<&'a EntityKey, ImportPrecedence> {
-        self.import_components_with_paths(span, None)
+        self.project_import(span, self.index.resolve_import(span), None)
             .into_iter()
             .map(|(k, hit)| (k, hit.precedence))
             .collect()
     }
 
-    pub(crate) fn import_components_with_paths(
-        &self,
-        span: &SymbolSpan,
-        paths: Option<&mut BTreeMap<String, bool>>,
-    ) -> BTreeMap<&'a EntityKey, ImportComponentHit> {
-        self.project_import(span, self.index.resolve_import(span), paths)
-    }
-
-    fn project_import(
+    pub(crate) fn project_import(
         &self,
         span: &SymbolSpan,
         mut resolution: ImportResolution,
-        paths: Option<&mut BTreeMap<String, bool>>,
+        unavailable: Option<&mut BTreeSet<String>>,
     ) -> BTreeMap<&'a EntityKey, ImportComponentHit> {
         if resolution.files.is_empty()
             && resolution.external.is_empty()
-            && let Some(target) = self.unindexed_relative_import_target(span, paths)
+            && let Some(target) = self.unindexed_relative_import_target(span, unavailable)
         {
             resolution.files.push(target);
         }
 
+        let named_symbols = self.import_named_symbols(span);
         let mut components = self.project_external_imports(&resolution.external);
         for target in resolution.files {
             let norm = normalize_repo_path(&target.file);
-            let route = target
-                .via_reexport
-                .map(|(reexport_file, reexport_line)| ReexportRoute {
-                    reexport_file,
-                    reexport_line,
-                    origin_file: norm.as_ref().to_string(),
-                });
+            let route = target.via_reexport.map(|hop| ReexportRoute {
+                reexport_file: hop.file,
+                reexport_line: hop.line,
+                origin_file: norm.as_ref().to_string(),
+            });
+            let symbol_owners = self.file_all_symbol_owners(norm.as_ref());
             let scopes = self.scopes_for_path(norm.as_ref());
-            let nearest = scopes
-                .values()
-                .filter_map(|scope| scope.module_specificity())
-                .max();
-            for (key, scope) in scopes.iter() {
-                let cmp_key = self.graph_key(key);
-                let precedence = if scope.is_concrete()
-                    || scope
-                        .module_specificity()
-                        .is_some_and(|module| Some(module) == nearest)
-                {
-                    ImportPrecedence::Primary
-                } else {
-                    ImportPrecedence::Secondary
-                };
-                components
-                    .entry(cmp_key)
-                    .and_modify(|prev| {
-                        prev.precedence = prev.precedence.max(precedence);
-                        if prev.route.is_none() {
-                            prev.route = route.clone();
+            let defaults = self.file_default_owners(norm.as_ref());
+            if !symbol_owners.is_empty() && !named_symbols.is_empty() {
+                let mut unresolved = false;
+                let mut owner_hit = false;
+                for name in &named_symbols {
+                    let matches: Vec<&SymbolSpan> = self
+                        .index
+                        .file(norm.as_ref())
+                        .iter()
+                        .filter(|decl| decl.as_decl().is_some())
+                        .filter(|decl| declaration_matches_symbol(decl, name))
+                        .collect();
+                    if matches.is_empty() {
+                        unresolved = true;
+                        continue;
+                    }
+                    for decl in matches {
+                        for owner in self.symbol_owners(decl) {
+                            owner_hit = true;
+                            merge_import_hit(
+                                &mut components,
+                                owner,
+                                ImportPrecedence::Primary,
+                                route.as_ref(),
+                            );
                         }
-                    })
-                    .or_insert_with(|| ImportComponentHit {
-                        precedence,
-                        route: route.clone(),
-                    });
+                    }
+                }
+                if unresolved || !owner_hit {
+                    let added = self.add_import_owners(
+                        &mut components,
+                        route.as_ref(),
+                        defaults.iter().copied(),
+                        &scopes,
+                    );
+                    if !owner_hit && added == 0 {
+                        for owner in &symbol_owners {
+                            merge_import_hit(
+                                &mut components,
+                                owner,
+                                ImportPrecedence::Primary,
+                                route.as_ref(),
+                            );
+                        }
+                    }
+                }
+                continue;
             }
+
+            // Module, wildcard, header, or single-owner file imports resolve to the union of
+            // default and explicit-symbol owners, plus broader outer ancestors as Secondary.
+            self.add_import_owners(
+                &mut components,
+                route.as_ref(),
+                defaults.into_iter().chain(symbol_owners),
+                &scopes,
+            );
         }
         components
+    }
+
+    /// Names read through a language-resolved dynamic import binding (`ImportFlags::DYNAMIC_NAMES`).
+    pub(crate) fn dynamic_import_names(&self, span: &SymbolSpan) -> Option<BTreeSet<String>> {
+        let import = span.import_ref()?;
+        if !import.flags.contains(ImportFlags::DYNAMIC_NAMES) {
+            return None;
+        }
+        self.index.import_names(span)
+    }
+
+    pub(crate) fn import_named_symbols(&self, span: &SymbolSpan) -> Vec<String> {
+        let Some(import) = span.import_ref() else {
+            return Vec::new();
+        };
+        if !import.named_symbols.is_empty() {
+            return import
+                .named_symbols
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+        }
+        if import.display_module.is_some()
+            && let Some(names) = self.dynamic_import_names(span)
+        {
+            return names.into_iter().collect();
+        }
+        Vec::new()
+    }
+
+    fn add_import_owners(
+        &self,
+        components: &mut BTreeMap<&'a EntityKey, ImportComponentHit>,
+        route: Option<&ReexportRoute>,
+        primary: impl IntoIterator<Item = &'a EntityKey>,
+        scopes: &BTreeMap<EntityKey, usize>,
+    ) -> usize {
+        let mut added = 0;
+        for owner in primary {
+            added += 1;
+            merge_import_hit(components, owner, ImportPrecedence::Primary, route);
+        }
+        for key in scopes.keys() {
+            let owner = self.graph_key(key);
+            if !components
+                .get(owner)
+                .is_some_and(|hit| hit.precedence == ImportPrecedence::Primary)
+            {
+                added += 1;
+                merge_import_hit(components, owner, ImportPrecedence::Secondary, route);
+            }
+        }
+        added
+    }
+
+    pub(crate) fn external_components(
+        &self,
+        import: &ExternalImport,
+    ) -> impl Iterator<Item = &'a EntityKey> {
+        self.graph
+            .entities
+            .values()
+            .filter(move |entity| {
+                entity
+                    .as_component()
+                    .is_some_and(|component| component.external)
+                    && (import.matches_declared(entity.key.id.as_str())
+                        || self
+                            .graph
+                            .packages(&entity.key)
+                            .iter()
+                            .any(|package| import.matches_declared(package.name.as_str())))
+            })
+            .map(|entity| &entity.key)
     }
 
     pub(crate) fn project_external_imports<'b>(
@@ -885,31 +1140,14 @@ impl<'a> BoundWorkspace<'a> {
     ) -> BTreeMap<&'a EntityKey, ImportComponentHit> {
         let mut components = BTreeMap::new();
         for target in targets {
-            let route = target
-                .via_reexport
-                .as_ref()
-                .map(|(reexport_file, reexport_line)| ReexportRoute {
-                    reexport_file: reexport_file.clone(),
-                    reexport_line: *reexport_line,
-                    origin_file: target.import.specifier().to_owned(),
-                });
-            for entity in self.graph.entities.values().filter(|entity| {
-                entity
-                    .as_component()
-                    .is_some_and(|component| component.external)
-                    && (external_import_matches(&target.import, entity.key.id.as_str())
-                        || self
-                            .graph
-                            .impl_bindings
-                            .get(&entity.key)
-                            .is_some_and(|bind| {
-                                bind.packages
-                                    .iter()
-                                    .any(|package| external_import_matches(&target.import, package))
-                            }))
-            }) {
+            let route = target.via_reexport.as_ref().map(|hop| ReexportRoute {
+                reexport_file: hop.file.clone(),
+                reexport_line: hop.line,
+                origin_file: target.import.specifier().to_owned(),
+            });
+            for component in self.external_components(&target.import) {
                 components
-                    .entry(&entity.key)
+                    .entry(component)
                     .or_insert_with(|| ImportComponentHit {
                         precedence: ImportPrecedence::Primary,
                         route: route.clone(),
@@ -920,65 +1158,32 @@ impl<'a> BoundWorkspace<'a> {
         components
     }
 
-    pub(crate) fn import_paths_match(&self, paths: &BTreeMap<String, bool>) -> bool {
-        if paths.is_empty() {
-            return true;
-        }
-        let Some(spec) = self.spec_dir() else {
-            return false;
-        };
-        let Ok(root) = spec.repo_root().canonicalize() else {
-            return false;
-        };
-        paths
-            .iter()
-            .all(|(path, prior)| spec.resolve_local_file_with_canon(&root, path).is_ok() == *prior)
-    }
-
     fn unindexed_relative_import_target(
         &self,
         span: &SymbolSpan,
-        mut paths: Option<&mut BTreeMap<String, bool>>,
+        mut unavailable: Option<&mut BTreeSet<String>>,
     ) -> Option<ResolvedImportTarget> {
-        let path = match span.import_ref()? {
-            ImportRef::RelativePath {
-                normalized: Some(path),
-                ..
+        use ael_ast::ProbeStatus;
+        for path in span.unindexed_import_candidates() {
+            if path == span.file.as_str() {
+                continue;
             }
-            | ImportRef::TypeScriptPath {
-                normalized: Some(path),
-                ..
-            } => path,
-            _ => return None,
-        };
-        let spec = self
-            .snapshot_files
-            .is_none()
-            .then(|| self.spec_dir())
-            .flatten();
-        ts_import_candidates(path.as_str())
-            .into_iter()
-            .find(|path| {
-                path != span.file.as_str()
-                    && match &self.snapshot_files {
-                        Some(files) => files.contains(path),
-                        None => {
-                            let exists = || {
-                                spec.as_ref()
-                                    .is_some_and(|spec| spec.resolve_local_file(path).is_ok())
-                            };
-                            if let Some(paths) = paths.as_deref_mut() {
-                                *paths.entry(path.clone()).or_insert_with(exists)
-                            } else {
-                                exists()
-                            }
-                        }
+            match self.index.probe(&path) {
+                ProbeStatus::Enumerated | ProbeStatus::ProbeOnly => {
+                    return Some(ResolvedImportTarget {
+                        file: path,
+                        via_reexport: None,
+                    });
+                }
+                ProbeStatus::Unavailable => {
+                    if let Some(paths) = unavailable.as_deref_mut() {
+                        paths.insert(path);
                     }
-            })
-            .map(|file| ResolvedImportTarget {
-                file,
-                via_reexport: None,
-            })
+                }
+                ProbeStatus::Absent => {}
+            }
+        }
+        None
     }
 
     fn path_root_keys(&self, path: &str) -> BTreeSet<&'a EntityKey> {
@@ -1067,7 +1272,7 @@ impl<'a> BoundWorkspace<'a> {
             .collect()
     }
 
-    /// Find entities whose `impl.Bind.verified_by` reference `path` via an exact `File` path, a
+    /// Find entities whose `impl.Bind.verifiers` reference `path` via an exact `File` path, a
     /// `Symbol` resolved in `verification_index`, or an `@ael-label` found in `path`.
     #[must_use]
     pub fn entities_for_verifier_path(
@@ -1084,7 +1289,7 @@ impl<'a> BoundWorkspace<'a> {
                 continue;
             }
             let mut matched = false;
-            for check in &bind.verified_by {
+            for check in &bind.verifiers {
                 match check {
                     VerifierRef::File(file_ref) => {
                         if normalize_repo_path(&file_ref.path).as_ref() == norm_str {
@@ -1142,7 +1347,7 @@ impl<'a> BoundWorkspace<'a> {
         {
             format!(
                 "public {} symbols covered by component ownership or explicit anchors",
-                lang.display_name()
+                ael_langs::builtins().meta_expect(lang).display_name
             )
         } else {
             "public source symbols covered by component ownership or explicit anchors".to_string()

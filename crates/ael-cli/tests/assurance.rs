@@ -18,7 +18,7 @@ ael.Component("pool") {
     statement = "Admit workers."
     satisfies = [ref.requirement("bounded")]
 }
-impl.Bind(ref.component("pool")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("pool")) { code = [impl.glob("src/**")] }
 impl.Bind(ref.requirement("bounded")) {
     obligations = [
         impl.Obligation("cap") {
@@ -81,7 +81,7 @@ fn fixture_for(spec: &str) -> TestRepo {
 fn a_passing_scope_keeps_declared_gaps_visible() {
     let spec = SYSTEM.replace(
         "    obligations = [",
-        r#"    unverified = [impl.Gap {reason = "Recovery after a worker crash is untested."}]
+        r#"    gaps = [impl.Gap {reason = "Recovery after a worker crash is untested."}]
     obligations = ["#,
     );
     let repo = fixture_for(&spec);
@@ -204,7 +204,7 @@ fn binding_is_structural_and_support_expires_on_context_or_body_changes() {
     let binding = &context.impl_bindings[&context.roots[0]];
     assert_eq!(binding.obligations.len(), 1);
     assert_eq!(binding.obligations[0].requires[0].mutations, ["allow_nine"]);
-    assert_eq!(binding.verified_by.len(), 1);
+    assert_eq!(binding.verifiers.len(), 1);
     let initial = report(&repo, &["assurance", "--json"], 1);
     let plan = initial.evaluated().unwrap().assurance.as_ref().unwrap();
     assert_eq!(plan.coverage.critical_gaps, 1);

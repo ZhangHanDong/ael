@@ -112,9 +112,19 @@ impl.Bind(ref.invariant("import_resolution_confined_to_repo")) {
             scopes = ["ts_c_python"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("rejects_out_of_repo_relative_imports_and_resolves_repo_root_ts_index", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("ts_rejects_out_of_repo_imports_and_resolves_root_and_dot_barrel", file = "crates/ael-lang-typescript/tests/typescript.rs")
                     method = "cargo_test"
-                    argument = "Compare resolved destinations for valid and over-deep imports in TypeScript, C and Python."
+                    argument = "Resolve the in-repository TypeScript index and reject traversal above the root."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("c_rejects_out_of_repo_relative_includes", file = "crates/ael-lang-c/tests/c.rs")
+                    method = "cargo_test"
+                    argument = "Reject C includes above the root while resolving the local header."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("python_rejects_out_of_repo_relative_imports", file = "crates/ael-lang-python/tests/python.rs")
+                    method = "cargo_test"
+                    argument = "Reject Python relative imports above the root while resolving the local package."
                 }
             ]
         }
@@ -123,7 +133,7 @@ impl.Bind(ref.invariant("import_resolution_confined_to_repo")) {
             scopes = ["cargo_workspace"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("cargo_workspace_crate_imports_stay_isolated_per_member", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("cargo_workspace_crate_isolation_and_cross_crate_imports", file = "crates/ael-lang-rust/tests/cargo.rs")
                     method = "cargo_test"
                     argument = "Resolve identical module paths from adjacent Cargo workspace members and compare target files."
                 }
@@ -424,14 +434,34 @@ impl.Bind(ref.invariant("structural_hash_ignores_formatting_catches_tokens")) {
             scopes = ["symbols_and_labels"]
             requires = [
                 impl.Verify {
-                    verifier = impl.symbol("extracts_labels_across_languages_and_ignores_strings", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("c_labels_ignore_strings_and_scope_hash_tracks_tokens", file = "crates/ael-lang-c/tests/c.rs")
                     method = "cargo_test"
-                    argument = "Compare label scope hashes before and after formatting and wrapping edits in the language fixtures."
+                    argument = "Check C labels against string decoys, formatting and changes to the tagged scope."
                 }
                 impl.Verify {
-                    verifier = impl.symbol("symbol_span_body_hash_ignores_comments_and_whitespace_but_detects_token_changes", file = "crates/ael-ast/tests/ast_suite.rs")
+                    verifier = impl.symbol("go_labels_and_body_hash_track_tokens", file = "crates/ael-lang-go/tests/go.rs")
                     method = "cargo_test"
-                    argument = "Compare body digests for comments, whitespace and actual token changes in bound symbols."
+                    argument = "Check Go labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("python_labels_and_body_hash", file = "crates/ael-lang-python/tests/python.rs")
+                    method = "cargo_test"
+                    argument = "Check Python labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("rust_labels_body_hash_and_notes", file = "crates/ael-lang-rust/tests/cargo.rs")
+                    method = "cargo_test"
+                    argument = "Check Rust labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("ts_labels_and_body_hash_track_tokens", file = "crates/ael-lang-typescript/tests/typescript.rs")
+                    method = "cargo_test"
+                    argument = "Check TypeScript labels and compare scope and body hashes after formatting and token edits."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("c_body_hash_tracks_tokens", file = "crates/ael-lang-c/tests/c.rs")
+                    method = "cargo_test"
+                    argument = "Compare C body hashes across comment, whitespace and semantic token edits."
                 }
             ]
         }

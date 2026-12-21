@@ -1,11 +1,9 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use ael_ast::SymbolIndex;
-use ael_engine::context::ContextBuilder;
 use ael_engine::{
-    BoundWorkspace, ContextEnvelope, ContextOptions, ContextScope, RepoScan, SnippetOptions,
-    UnresolvedAnchor, effective_ignore_filter, init_workspace_with_auto_ignores,
+    BoundWorkspace, ContextBuilder, ContextEnvelope, ContextOptions, ContextScope, RepoScan,
+    SnippetOptions, UnresolvedAnchor, init_workspace_with_auto_ignores,
 };
 use ael_model::{
     CodeRef, Effect, EntityKey, EntityKind, FileRef, GlobRef, Graph, ImplBinding, Privilege,
@@ -14,7 +12,7 @@ use ael_model::{
 use ael_testkit::TestRepo;
 use serde_json::json;
 
-use crate::{bind_owns, empty_bind, entity, graph as build_graph, impl_bind};
+use crate::{bind_code, empty_bind, entity, graph as build_graph, impl_bind};
 
 /// Shorthand [`EntityKey`] construction inside assertions.
 fn key(kind: EntityKind, id: &str) -> EntityKey {
@@ -66,7 +64,7 @@ fn context_builds_transitive_footprints_snippets() {
     long_fn.push_str("}\npub fn leaf_fn() {}\n");
     repo.write("src/lib.rs", &long_fn);
 
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let graph = Graph::build_with_overlays(
         vec![
             entity(json!({"kind": "component", "id": "core", "statement": "Core component."})),
@@ -185,7 +183,7 @@ fn context_builds_transitive_footprints_snippets() {
         BTreeSet::new(),
         Vec::new(),
     );
-    let empty_idx = SymbolIndex::default();
+    let empty_idx = ael_langs::builtins().new_index();
     let env_missing = build_context(
         &BoundWorkspace::new(repo.root(), &broken_graph, &empty_idx),
         &["operation.none::missing_op".into()],
@@ -202,7 +200,7 @@ fn context_builds_transitive_footprints_snippets() {
 
 #[test]
 fn scan_escapes_globs_and_emits_file_anchors() {
-    let make_cmp = |id: &str, owns: &[String]| {
+    let make_cmp = |id: &str, code: &[String]| {
         (
             entity(json!({
                 "kind": "component",
@@ -210,7 +208,10 @@ fn scan_escapes_globs_and_emits_file_anchors() {
                 "statement": format!("Component {id}.")
             })),
             ImplBinding {
-                owns: owns.iter().map(GlobRef::new).collect(),
+                code: code
+                    .iter()
+                    .map(|s| CodeRef::Glob(GlobRef::new(s.clone())))
+                    .collect(),
                 ..empty_bind(EntityKind::Component, id)
             },
         )
@@ -224,7 +225,7 @@ fn scan_escapes_globs_and_emits_file_anchors() {
         .write("src/routes/[id].ts", "export function flatId() {}\n")
         .write("src/routes/i.ts", "export function flatI() {}\n");
 
-    let glob_index = SymbolIndex::build(glob_repo.root(), &[]);
+    let glob_index = ael_langs::builtins().build_index(glob_repo.root(), &[]);
     let glob_scan = RepoScan::from_index(&glob_index);
     assert!(
         glob_scan
@@ -293,7 +294,7 @@ fn context_projection_preserves_roots_and_invariants() {
         BTreeSet::new(),
         Vec::new(),
     );
-    let index = SymbolIndex::default();
+    let index = ael_langs::builtins().new_index();
 
     let bound = BoundWorkspace::new(repo.root(), &graph, &index);
     let roots = ["component.root".into(), "state.root::state_01".into()];
@@ -342,7 +343,7 @@ fn hub_context_skips_uses_peer_internals_and_protects_root_owned_states() {
         entity(json!({
             "kind": "decision",
             "id": "dispatch_dec",
-            "governs": [{ "kind": "component", "id": "dispatch" }],
+            "affects": [{ "kind": "component", "id": "dispatch" }],
             "statement": "Single-threaded dispatch loop",
             "rationale": "Avoids lock contention on the command hot path."
         })),
@@ -352,7 +353,7 @@ fn hub_context_skips_uses_peer_internals_and_protects_root_owned_states() {
         entity(json!({
             "kind": "decision",
             "id": "peer_a_internal_dec",
-            "governs": [{ "kind": "component", "id": "peer_a" }],
+            "affects": [{ "kind": "component", "id": "peer_a" }],
             "statement": "Dedicated IO threads for socket reads",
             "rationale": "Peer-internal design decision."
         })),
@@ -377,7 +378,7 @@ fn hub_context_skips_uses_peer_internals_and_protects_root_owned_states() {
         })));
     }
     let graph = Graph::build(entities, Vec::new());
-    let index = SymbolIndex::default();
+    let index = ael_langs::builtins().new_index();
 
     let bound = BoundWorkspace::new(repo.root(), &graph, &index);
     // Full scope: peer_a's internal decision and private invariant are NOT pulled.
@@ -462,7 +463,7 @@ fn context_projects_bounds_without_dangling_bindings() {
         Privilege::Privileged,
     )];
     let measured = |metric: &str, bench: String| ImplBinding {
-        verified_by: vec![VerifierRef::File(FileRef::new(bench))],
+        verifiers: vec![VerifierRef::File(FileRef::new(bench))],
         ..empty_bind(EntityKind::Measure, metric)
     };
 
@@ -495,7 +496,7 @@ fn context_projects_bounds_without_dangling_bindings() {
             })),
         ]);
         impl_bindings.push(measured(&metric, format!("benches/m_{i:02}.rs")));
-        impl_bindings.push(bind_owns(&peer, &[&format!("src/{peer}.rs")]));
+        impl_bindings.push(bind_code(&peer, &[&format!("src/{peer}.rs")]));
         security_bindings.push(security_bind(
             key(EntityKind::Component, &peer),
             Privilege::Untrusted,
@@ -509,7 +510,7 @@ fn context_projects_bounds_without_dangling_bindings() {
         BTreeSet::new(),
         Vec::new(),
     );
-    let index = SymbolIndex::default();
+    let index = ael_langs::builtins().new_index();
     let bound = BoundWorkspace::new(repo.root(), &graph, &index);
 
     // A targeted Requirement keeps its bounds; a targeted Interface keeps its file anchor.
@@ -556,7 +557,7 @@ fn snippet_byte_truncation_matches_end_line_and_respects_tiny_budget() {
         "src/lib.rs",
         "pub fn demo() {\n    let alpha = 1;\n    let beta = 2;\n    let gamma = 3;\n    let delta = 4;\n}\n",
     );
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let graph = build_graph(
         vec![
             entity(json!({"kind": "component", "id": "core", "statement": "Core component."})),
@@ -651,11 +652,13 @@ fn init_seeds_fixture_generated_and_extra_ignores_but_keeps_barrels_owned() {
     assert!(!report.created_files.iter().any(|p| p.ends_with("system.k")));
 
     let ignores = ael_kcl::load_ignore_patterns(&repo.path(".ael")).unwrap();
-    let filter = effective_ignore_filter(&ignores);
+    let filter = ael_ast::IgnoreFilter::new(ignores.clone());
     for kept in [
         "src/app.ts",
         "src/adapter/bun/index.ts",
         "src/adapter/types.ts",
+        // Tool configs are classified as Role::Irrelevant instead of auto-ignored.
+        "vite.config.ts",
     ] {
         assert!(!filter.is_ignored(kept), "{kept} in {ignores:?}");
     }
@@ -664,7 +667,6 @@ fn init_seeds_fixture_generated_and_extra_ignores_but_keeps_barrels_owned() {
         "src/adapter/fixtures/data.ts",
         "src/types.d.ts",
         "fixtures/sample.ts",
-        "vite.config.ts",
     ] {
         assert!(filter.is_ignored(ignored), "{ignored} in {ignores:?}");
     }
@@ -674,7 +676,7 @@ fn init_seeds_fixture_generated_and_extra_ignores_but_keeps_barrels_owned() {
 }
 
 #[test]
-fn scan_makes_each_nested_go_module_and_named_python_project_a_build_unit() {
+fn scan_makes_each_nested_go_module_and_python_project_a_build_unit() {
     let repo = TestRepo::new();
     repo.write("go.mod", "module example.com/root\n\ngo 1.22\n")
         .write("cmd/main.go", "package main\n\nfunc main() {}\n")
@@ -704,24 +706,22 @@ fn scan_makes_each_nested_go_module_and_named_python_project_a_build_unit() {
     let scan = engine
         .scan_report(&ael_engine::ScanOptions::default())
         .unwrap();
-    let units: Vec<(ael_engine::BuildUnitKind, &str, &str)> = scan
+    let units: Vec<(&str, &str, &str)> = scan
         .build_units
         .items
         .iter()
-        .map(|unit| (unit.kind, unit.root.as_str(), unit.name.as_str()))
+        .map(|unit| (unit.kind.as_str(), unit.root.as_str(), unit.name.as_str()))
         .collect();
     assert_eq!(
         units,
         [
-            (ael_engine::BuildUnitKind::Go, ".", "example.com/root"),
-            (ael_engine::BuildUnitKind::Python, "libs/core", "acme-core"),
-            (
-                ael_engine::BuildUnitKind::Go,
-                "server",
-                "example.com/root/server"
-            ),
+            ("go", ".", "example.com/root"),
+            ("go", "examples/demo", "example.com/demo"),
+            ("python", "libs/core", "acme-core"),
+            ("python", "libs/tools", "tools"),
+            ("go", "server", "example.com/root/server"),
         ],
-        "a module under an ignored directory and a project without a name are not units"
+        "nested Go modules and Python projects become build units, and unnamed projects use their directory name"
     );
     assert_eq!(scan.group_by, "unit");
     let groups: Vec<(&str, usize)> = scan
@@ -865,7 +865,7 @@ fn scan_leaves_generated_go_symbols_out_of_counts_and_lists_but_indexes_them() {
         .unwrap();
     assert!(!jsonl.contains("\"symbol\":\"KVServer\""), "{jsonl}");
 
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     assert!(index.is_generated("api/rpc.pb.go"));
     assert!(
         index
@@ -878,7 +878,7 @@ fn scan_leaves_generated_go_symbols_out_of_counts_and_lists_but_indexes_them() {
 
 #[test]
 fn contract_batches_preserve_shared_owner_rules_and_refresh_between_requests() {
-    use ael_engine::contract::{EditContract, EditContractBatch, EditContractItem};
+    use ael_engine::{EditContract, EditContractBatch, EditContractItem};
 
     let repo = TestRepo::non_git();
     let mut paths = Vec::new();
@@ -890,7 +890,7 @@ fn contract_batches_preserve_shared_owner_rules_and_refresh_between_requests() {
         }
     }
     paths.extend([".".into(), paths[0].clone()]);
-    let index = SymbolIndex::build(repo.root(), &[]);
+    let index = ael_langs::builtins().build_index(repo.root(), &[]);
     let make_graph = |reason: &str| {
         build_graph(
             vec![
@@ -913,10 +913,10 @@ fn contract_batches_preserve_shared_owner_rules_and_refresh_between_requests() {
                 ),
             ],
             vec![
-                bind_owns("caller", &["app/**"]),
-                bind_owns("other", &["other/**"]),
-                bind_owns("sparse", &["sparse/**"]),
-                bind_owns("self_only", &["self-only/**"]),
+                bind_code("caller", &["app/**"]),
+                bind_code("other", &["other/**"]),
+                bind_code("sparse", &["sparse/**"]),
+                bind_code("self_only", &["self-only/**"]),
             ],
         )
     };
@@ -924,7 +924,8 @@ fn contract_batches_preserve_shared_owner_rules_and_refresh_between_requests() {
     for reason in ["Original rule", "Updated rule"] {
         let graph = make_graph(reason);
         let bound = BoundWorkspace::new(repo.root(), &graph, &index);
-        let batch = EditContractBatch::for_paths(&bound, None, &paths);
+        let batch =
+            EditContractBatch::for_paths(&bound, None, &paths, ael_model::CorpusStatus::Complete);
         assert_eq!(
             batch.items.len(),
             paths.len() - 1,

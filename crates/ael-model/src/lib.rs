@@ -5,7 +5,10 @@ pub mod change;
 pub mod diagnostics;
 pub mod diff;
 pub mod entity;
+mod features;
+pub use features::{FeatureGate, FeatureKind, FeatureSpec, Maturity};
 pub mod graph;
+pub mod paths;
 pub mod pin;
 pub mod rule;
 mod rules;
@@ -24,15 +27,18 @@ pub use entity::{
     DataIntegrity, Effect, EffectSpec, Entity, EntityBody, EntityId, EntityKey, EntityKind,
     FileRef, FlowMode, FlowRef, ForbidRule, GlobRef, ImplBinding, InvariantCategory, InvariantRef,
     LabelRef, Mechanism, MergedImplBinding, MergedSecurityBinding, OperationRef, PackId,
-    Persistence, Privilege, SecurityBinding, SourceAnchor, StateAccess, StateForm, Step,
-    StepTarget, SymbolRef, TradeoffDirection, TradeoffSide, Transition, VerifierAnchor,
+    PackageRef, Persistence, Privilege, SecurityBinding, SourceAnchor, StateAccess, StateForm,
+    Step, StepTarget, SymbolRef, TradeoffDirection, TradeoffSide, Transition, VerifierAnchor,
     VerifierKind, VerifierRef, Visibility, entity_key_map,
 };
 pub use graph::{
     ConfigGateSpec, Edge, EdgeRel, ForbiddenOrigin, Graph, OpTransitiveClosure, ParsedBound,
     ParsedTradeoff, ResolveEntityError,
 };
-pub use pin::{Pinfile, PinnedEntity, PinnedFile, PinnedLabel, PinnedSignature, PinnedSymbol};
+pub use pin::{
+    CURRENT_PIN_SCHEME, LEGACY_PIN_SCHEME, PinScheme, Pinfile, PinnedEntity, PinnedFile,
+    PinnedLabel, PinnedSignature, PinnedSymbol,
+};
 pub use rule::{Rule, RuleCategory};
 pub use rules::FlowTraversal;
 pub use strum::VariantArray;
@@ -45,8 +51,8 @@ pub use views::{
     GitRevisions, GitState, HistoryAssumption, HistoryBatch, HistoryBatchItem, HistoryChange,
     HistoryGitProvenance, HistoryReport, ItemError, ItemErrorCode, MIN_SHALLOW_COMMITS,
     MapComponent, MapEffectForbid, MapPinStatus, MapReport, MapRule, OperationContractDto,
-    OperationFootprint, OwnerRef, OwnershipOutcome, PhaseState, PinState, ProvenanceCommit,
-    ProvenanceEvent, RenderedContext, ResolvedAnchor, ScopeLevel, ScopedRuleDto, ShowEntityDetail,
-    UnresolvedAnchor,
+    OperationFootprint, OwnerClaim, OwnerRef, OwnershipOutcome, PhaseState, PinState,
+    ProvenanceCommit, ProvenanceEvent, RenderedContext, ResolvedAnchor, ScopeLevel, ScopedRuleDto,
+    ShowEntityDetail, SymbolOwnerDto, UnresolvedAnchor,
 };
-pub use workspace::{Change, Waiver, WaiverRule, Workspace};
+pub use workspace::{Change, IndexSettings, Waiver, WaiverRule, Workspace};

@@ -17,7 +17,7 @@ fn auto_start_releases_extra_output_descriptors_before_the_client_exits() {
             "model.k",
             &kcl(r#"
 ael.Component("demo") { title = "Demo", statement = "Run a check." }
-impl.Bind(ref.component("demo")) { owns = [impl.glob("src/**")] }
+impl.Bind(ref.component("demo")) { code = [impl.glob("src/**")] }
 "#),
         );
     let runtime = tempfile::tempdir_in("/tmp").unwrap();

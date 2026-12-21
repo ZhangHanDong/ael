@@ -52,4 +52,6 @@ for (const [repository, { upstreamSha, overlay, showcaseId }] of selected)
   if [[ -f "$dest/$id/.ael/ael.lock" && ! -f "$dest/$id/.ael/ael.pins" ]]; then
     mv "$dest/$id/.ael/ael.lock" "$dest/$id/.ael/ael.pins"
   fi
+  # Patches address the original text. Translate only the fresh copy after applying them.
+  node "${registry%/*}/showcase/bindings.mjs" "$dest/$id/.ael"
 done

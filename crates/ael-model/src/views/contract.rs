@@ -1,7 +1,11 @@
 //! Pure-Rust file-local edit contract wire DTOs shared between `ael-engine` and `ael-wasm`.
 
+mod obligations;
 mod scope;
 
+pub use obligations::{
+    ContractEvidence, ContractObligations, EditContractFrame, FileObligationInputs,
+};
 pub use scope::{OwnerScope, ScopedRules};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -87,7 +91,7 @@ impl UnverifiedGap {
         let mut gaps = Vec::new();
         for key in subjects {
             if let Some(binding) = graph.impl_bindings.get(key) {
-                gaps.extend(binding.unverified.iter().map(|gap| Self {
+                gaps.extend(binding.gaps.iter().map(|gap| Self {
                     entity: key.to_string(),
                     reason: gap.reason.clone(),
                     partial: binding.has_verifiers(),
@@ -107,6 +111,7 @@ pub enum OwnershipOutcome {
     UnownedWillFail,
     Ignored,
     Test,
+    Irrelevant,
     NonSource,
     Directory,
     SourceUnavailable,
@@ -120,6 +125,9 @@ pub struct EditContract {
     pub ownership: OwnershipOutcome,
     pub exists: bool,
     pub owners: Vec<OwnerRef>,
+    /// Per-symbol ownership for files with explicit `impl.symbol(...)` claims.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_owners: Vec<SymbolOwnerDto>,
     pub boundaries_enforced: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forbids: Vec<ForbidRuleDto>,
@@ -208,7 +216,26 @@ pub enum FileKind {
     Directory,
     Source,
     Test,
+    Irrelevant,
     Other,
+}
+
+/// How a component claims a file in an [`EditContract`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub enum OwnerClaim {
+    #[default]
+    Glob,
+    File,
+    Symbol,
+}
+
+impl OwnerClaim {
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn is_glob(&self) -> bool {
+        matches!(self, Self::Glob)
+    }
 }
 
 /// Owning component metadata for a file in an [`EditContract`].
@@ -216,8 +243,17 @@ pub enum FileKind {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OwnerRef {
     pub entity: String,
-    /// The most specific matching glob. Empty for anchor-only ownership.
+    /// The most specific matching glob. Empty for exact file or symbol ownership.
     pub glob: String,
+    /// Explicit claim precedence when it is not a matching glob.
+    #[serde(default, skip_serializing_if = "OwnerClaim::is_glob")]
+    pub claim: OwnerClaim,
+    /// Exact `impl.file(...)` path when this component claims the file directly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// Declarations in this file explicitly claimed via `impl.symbol(...)`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbols: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub purpose: Option<String>,
     pub primary: bool,
@@ -225,6 +261,41 @@ pub struct OwnerRef {
     pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl OwnerRef {
+    /// Compact Markdown label describing the component's ownership claim.
+    #[must_use]
+    pub fn claim_label(&self) -> String {
+        match self.claim {
+            OwnerClaim::Glob if self.glob.is_empty() => "anchor binding".to_owned(),
+            OwnerClaim::Glob => format!("`{}`", self.glob),
+            OwnerClaim::File => {
+                let path = self.file.as_deref().unwrap_or(&self.glob);
+                format!("file `{path}`")
+            }
+            OwnerClaim::Symbol => {
+                let symbols = self
+                    .symbols
+                    .iter()
+                    .map(|symbol| format!("`{symbol}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("symbols {symbols}")
+            }
+        }
+    }
+}
+
+/// Ownership of one declaration in a file with explicit `impl.symbol(...)` claims.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SymbolOwnerDto {
+    pub symbol: String,
+    pub lines: [usize; 2],
+    pub owners: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub purpose: Option<String>,
 }
 
 /// Forbidden dependency rule projected onto a file's edit contract.
@@ -355,6 +426,13 @@ impl<'a> SymbolBindings<'a> {
         self.by_owner.keys().copied()
     }
 
+    /// Distinct declared purposes for one owner, joined for compact display.
+    #[must_use]
+    pub fn purpose_for(&self, owner: &EntityKey) -> Option<String> {
+        let texts = self.by_owner.get(owner)?;
+        (!texts.is_empty()).then(|| texts.join("; "))
+    }
+
     /// Project declared bindings. A source index supplies the span, signature and pin state.
     #[must_use]
     pub fn anchor(&self, symbol: String) -> AnchoredSymbolDto {
@@ -459,7 +537,7 @@ impl OperationContractDto {
         local
             .into_iter()
             .filter_map(|key| {
-                let entity = &graph.entities[key];
+                let entity = graph.entities.get(key)?;
                 let operation = entity.as_operation()?;
                 Some((
                     key.to_string(),
@@ -530,6 +608,51 @@ pub struct BoundVerifierDto {
     pub purpose: Option<String>,
 }
 
+impl BoundVerifierDto {
+    /// Source contracts list checks on local code. A test or proof can itself be
+    /// a verifier, even without any code anchors.
+    #[must_use]
+    pub fn for_file(
+        kind: FileKind,
+        direct: impl FnOnce() -> Vec<Self>,
+        at_path: impl FnOnce() -> Vec<Self>,
+    ) -> Vec<Self> {
+        let mut attached = if matches!(kind, FileKind::Test | FileKind::Irrelevant) {
+            Vec::new()
+        } else {
+            direct()
+        };
+        if matches!(kind, FileKind::Test | FileKind::Other) {
+            for verifier in at_path() {
+                if !attached
+                    .iter()
+                    .any(|known| known.identity() == verifier.identity())
+                {
+                    attached.push(verifier);
+                }
+            }
+        }
+        attached
+    }
+
+    fn identity(&self) -> (&str, &str, Option<&str>, Option<usize>) {
+        (&self.entity, &self.target, self.file.as_deref(), self.line)
+    }
+
+    /// Preserve the authored target even when the index resolves a different location.
+    #[must_use]
+    pub fn declared(owner: &EntityKey, verifier: &crate::VerifierRef) -> Self {
+        Self {
+            entity: owner.to_string(),
+            kind: verifier.kind().to_string(),
+            target: verifier.display_target(),
+            file: verifier.file_path().map(str::to_owned),
+            line: None,
+            purpose: verifier.purpose().map(str::to_owned),
+        }
+    }
+}
+
 /// Governing decision reference projected onto a file's edit contract.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -554,6 +677,8 @@ pub enum ContractNoteCode {
     Unowned,
     SourceUnavailable,
     TestsNotBoundaryChecked,
+    IrrelevantFile,
     SiblingComponentNotMatched,
     IgnoredFile,
+    UnboundSymbols,
 }

@@ -15,10 +15,8 @@ use crate::render::{
     format_component_use_inline, format_config_gates, format_direct_and_transitive,
     format_measure_bound_inline, kind_label, tradeoff_details,
 };
-use ael_engine::context::{
-    AnchorPinKind, CodeSnippet, ContextEnvelope, EntityConfigGate, OperationFootprint,
-    ResolvedAnchor, UnresolvedAnchor,
-};
+use ael_engine::{AnchorPinKind, ContextEnvelope, UnresolvedAnchor};
+use ael_model::views::{CodeSnippet, EntityConfigGate, OperationFootprint, ResolvedAnchor};
 
 struct PendingGates<'a> {
     entries: &'a [EntityConfigGate],
@@ -229,7 +227,7 @@ fn render_context(env: &ContextEnvelope, neighborhood: Option<Neighborhood<'_>>)
     };
     let row = |entity: &Entity, tag: &str, mut details: Vec<DetailItem>| {
         let is_root = root_set.contains(&entity.key);
-        let normalized_title = normalize_inline(&entity.title);
+        let normalized_title = ael_model::views::one_line(&entity.title);
         let statement = entity.headline().unwrap_or("");
         if is_root {
             if !is_single_root
@@ -240,10 +238,14 @@ fn render_context(env: &ContextEnvelope, neighborhood: Option<Neighborhood<'_>>)
                 details.insert(0, DetailItem::line(format!("title: {normalized_title}")));
             }
             if let Some(binding) = env.impl_bindings.get(&entity.key) {
-                if !binding.packages.is_empty() {
+                let packages: Vec<_> = binding
+                    .package_refs()
+                    .map(|package| package.name.as_str())
+                    .collect();
+                if !packages.is_empty() {
                     details.push(DetailItem::line(format!(
                         "packages: {}",
-                        binding.packages.join(", ")
+                        packages.join(", ")
                     )));
                 }
                 for anchor in &binding.code {
@@ -256,8 +258,8 @@ fn render_context(env: &ContextEnvelope, neighborhood: Option<Neighborhood<'_>>)
                         details.push(DetailItem::line(format!("file: `{file}`{purpose}")));
                     }
                 }
-                for gap in &binding.unverified {
-                    let label = if binding.verified_by.is_empty() {
+                for gap in &binding.gaps {
+                    let label = if binding.verifiers.is_empty() {
                         "unverified gap"
                     } else {
                         "partial gap"
@@ -392,19 +394,20 @@ fn render_context(env: &ContextEnvelope, neighborhood: Option<Neighborhood<'_>>)
                     details.push(DetailItem::line("external: true"));
                 }
             }
-            if let Some(bind) = env.impl_bindings.get(&cmp.key)
-                && !bind.owns.is_empty()
-            {
-                details.push(DetailItem::line(format!(
-                    "owns: {}",
-                    bind.owns
-                        .iter()
-                        .map(|path| match bind.own_purposes.get(path) {
-                            Some(purpose) => format!("{path} ({purpose})"),
-                            None => path.clone(),
-                        })
-                        .join(", ")
-                )));
+            if let Some(bind) = env.impl_bindings.get(&cmp.key) {
+                let globs: Vec<_> = bind.glob_refs().collect();
+                if !globs.is_empty() {
+                    details.push(DetailItem::line(format!(
+                        "code: {}",
+                        globs
+                            .iter()
+                            .map(|glob| match glob.purpose.as_deref() {
+                                Some(purpose) => format!("{} ({purpose})", glob.pattern),
+                                None => glob.pattern.clone(),
+                            })
+                            .join(", ")
+                    )));
+                }
             }
             if let Some(sec) = env.security_bindings.get(&cmp.key)
                 && let Some(privilege) = sec.privilege
@@ -980,7 +983,7 @@ fn collect_verifiers(env: &ContextEnvelope, root_set: &BTreeSet<&EntityKey>) -> 
             3
         };
 
-        for verifier in &bind.verified_by {
+        for verifier in &bind.verifiers {
             let target_key = verifier.to_string();
             let lookup_name = if verifier.kind() == ael_model::VerifierKind::Label {
                 format!("@ael-label {}", verifier.display_target())
@@ -1188,8 +1191,4 @@ impl EntitySectionItem {
             details: self.details,
         }
     }
-}
-
-fn normalize_inline(text: &str) -> String {
-    text.split_whitespace().join(" ")
 }

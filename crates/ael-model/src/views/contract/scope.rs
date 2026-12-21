@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    AlsoInScopeDto, CodeBindingDto, DecisionRefDto, EditContract, OwnerRef, ScopeLevel,
+    AlsoInScopeDto, CodeBindingDto, DecisionRefDto, EditContract, OwnerClaim, OwnerRef, ScopeLevel,
     ScopedRuleDto, UnverifiedGap, reference_ids,
 };
 use crate::entity::{EntityBody, EntityKey, EntityKind};
@@ -50,12 +50,15 @@ impl<'a> OwnerScope<'a> {
 
     /// Describe a matching component, including anchor-only owners without a glob.
     #[must_use]
-    pub fn owner(&self, graph: &Graph, key: &EntityKey, glob: Option<&str>) -> OwnerRef {
-        let entity = &graph.entities[key];
-        let component = entity.as_component().expect("component owner");
-        OwnerRef {
+    pub fn owner(&self, graph: &Graph, key: &EntityKey, glob: Option<&str>) -> Option<OwnerRef> {
+        let entity = graph.entities.get(key)?;
+        let component = entity.as_component()?;
+        Some(OwnerRef {
             entity: key.to_string(),
             glob: glob.unwrap_or_default().to_owned(),
+            claim: OwnerClaim::Glob,
+            file: None,
+            symbols: Vec::new(),
             purpose: glob
                 .and_then(|pattern| graph.owned_glob_purpose(key, pattern))
                 .map(str::to_owned),
@@ -65,7 +68,7 @@ impl<'a> OwnerScope<'a> {
                 .as_ref()
                 .map(|parent| parent.key().to_string()),
             extra: entity.extra.clone(),
-        }
+        })
     }
 }
 
@@ -110,7 +113,7 @@ impl<'a> ScopedRules<'a> {
                     _ => continue,
                 };
                 rules.entry(&entity.key).or_insert_with(|| {
-                    assumptions.extend(premises.iter().map(|item| item.key()));
+                    assumptions.extend(premises.iter().map(crate::entity::TypedRef::key));
                     let via = via.to_string();
                     let scope = if scope == ScopeLevel::Symbol
                         && code_bindings.iter().any(|site| site.entity == via)
@@ -148,17 +151,17 @@ impl<'a> ScopedRules<'a> {
     /// Show each governing decision once. Prefer its direct owner over a motivating invariant.
     #[must_use]
     pub fn decisions(&self, graph: &Graph, primary: &BTreeSet<&EntityKey>) -> Vec<DecisionRefDto> {
-        let governs = primary
+        let affects = primary
             .iter()
             .flat_map(|key| graph.incoming(key))
-            .filter(|edge| edge.rel == EdgeRel::Governs);
+            .filter(|edge| edge.rel == EdgeRel::Affects);
         let motivated = self
             .invariants
             .keys()
             .flat_map(|key| graph.incoming(key))
             .filter(|edge| edge.rel == EdgeRel::MotivatedBy);
         let mut decisions = BTreeMap::new();
-        for edge in governs
+        for edge in affects
             .chain(motivated)
             .filter(|edge| edge.src.kind == EntityKind::Decision)
         {
@@ -327,7 +330,7 @@ impl EditContract {
             .chain(&rules)
             .flat_map(|key| graph.incoming(key))
             .filter(|edge| {
-                matches!(edge.rel, EdgeRel::Governs | EdgeRel::MotivatedBy)
+                matches!(edge.rel, EdgeRel::Affects | EdgeRel::MotivatedBy)
                     && edge.src.kind == EntityKind::Decision
             })
             .map(|edge| &edge.src)
