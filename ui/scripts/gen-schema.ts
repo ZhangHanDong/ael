@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { closeSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { repoRoot, runAel } from './engine.ts';
+import { privateRuntimeDir, repoRoot, runAel } from './engine.ts';
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Schema = boolean | Shape;
@@ -228,11 +228,25 @@ function renderSchema(schema: Schema, dependency: (name: string) => string): str
 
 function format(path: string, input: string): string {
   const biome = createRequire(import.meta.url).resolve('@biomejs/biome/bin/biome');
-  return execFileSync(process.execPath, [biome, 'format', `--stdin-file-path=${path}`], {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    input,
-    encoding: 'utf8',
-  });
+  // In a macOS Vitest worker the synchronous pipe can stall waiting for EOF
+  // on a large schema. Feed Biome the same bytes from a finite input file.
+  const dir = privateRuntimeDir('ael-schema-');
+  const source = resolve(dir, 'input');
+  try {
+    writeFileSync(source, input);
+    const fd = openSync(source, 'r');
+    try {
+      return execFileSync(process.execPath, [biome, 'format', `--stdin-file-path=${path}`], {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        stdio: [fd, 'pipe', 'pipe'],
+        encoding: 'utf8',
+      });
+    } finally {
+      closeSync(fd);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export function generateSchemas(stdout: string): { json: string; typescript: string } {
