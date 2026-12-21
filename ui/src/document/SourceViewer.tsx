@@ -21,10 +21,11 @@ import {
 import {
   ApiError,
   anchorsQuery,
+  checkQuery,
   contractQuery,
   fullSourceQuery,
   NO_SNAPSHOT_SOURCE,
-  useCheckReport,
+  staticDemo,
   usePendingAssurance,
 } from '../ael/api';
 import { anchoredKeys } from '../ael/graph';
@@ -160,9 +161,11 @@ function Loaded({
 }: SourceViewerProps & { lines: readonly string[] }) {
   'use no memo';
   const { graph } = useScope();
-  // Show source immediately. Its docked annotations can wait for the foreground report.
+  // The shell starts the default check after the first paint. Keep source readable,
+  // but avoid queuing workspace-wide context scans for a pane the reader may leave.
+  const { data: check, isPending } = useQuery({ ...checkQuery(ws), enabled: false });
   const pendingAssurance = usePendingAssurance(ws);
-  const annotate = !embedded || !pendingAssurance;
+  const annotate = !embedded || staticDemo || (!isPending && !pendingAssurance);
   const contract = useQuery({ ...contractQuery(ws, file), enabled: annotate }).data;
   const item = contract?.items[0];
   const terms = item?.status === 'ok' ? item.contract : undefined;
@@ -173,7 +176,6 @@ function Loaded({
     ...anchorsQuery(ws, keys),
     enabled: annotate && keys.length > 0,
   }).data;
-  const check = useCheckReport(ws);
   const lines = useMemo(() => displayLines(all), [all]);
   const anchors = useMemo(
     () => sourceAnchors(file, resolved?.resolved ?? [], terms?.anchors ?? [], (k) => graph.get(k)),

@@ -45,3 +45,37 @@ for (const outcome of ['pass', 'error'] as const) {
     await expect.poll(() => [...background].sort()).toEqual(['check', 'context', 'contract']);
   });
 }
+
+test('the docked source stays readable while the first health check is pending', async ({
+  page,
+}) => {
+  const gate = Promise.withResolvers<void>();
+  const checking = Promise.withResolvers<void>();
+  const annotations = new Set<string>();
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === '/api/w/self/contract' || pathname === '/api/w/self/context') {
+      annotations.add(pathname);
+    }
+  });
+  await page.route('**/api/w/self/check', async (route) => {
+    checking.resolve();
+    await gate.promise;
+    await route.fulfill({
+      status: 500,
+      json: { error: { code: 'engine_error', message: 'Check unavailable' } },
+    });
+  });
+  try {
+    await page.goto('/w/self?view=overview');
+    await checking.promise;
+    const source = page.getByRole('region', { name: 'Source of .ael/system.k' });
+    await expect(source.getByRole('button', { name: 'Line 1', exact: true })).toBeVisible();
+    expect([...annotations]).toEqual([]);
+  } finally {
+    gate.resolve();
+  }
+  await expect
+    .poll(() => [...annotations].sort())
+    .toEqual(['/api/w/self/context', '/api/w/self/contract']);
+});
