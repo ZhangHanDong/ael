@@ -342,8 +342,13 @@ impl<'a> PinVerifier<'a> {
             let entity_key = &entity.key;
             let pinned = pin.entities.get(entity_key);
 
+            // Component symbols now describe ownership. V1 workspaces can still
+            // carry signature commitments from before this change. Verify those
+            // records until the owner explicitly retires them.
+            let legacy_component = self.scheme == ael_model::LEGACY_PIN_SCHEME
+                && pinned.is_some_and(|entry| !entry.signatures.is_empty());
             if entity_key.kind.is_anchorable()
-                && entity_key.kind != EntityKind::Component
+                && (entity_key.kind != EntityKind::Component || legacy_component)
                 && has_source
             {
                 for sym in graph.symbol_refs(entity_key) {
@@ -526,6 +531,10 @@ impl<'a> PinVerifier<'a> {
         let Some((pinned_key, pinned)) =
             pinned_signatures.and_then(|sigs| find_pinned_symbol(sigs, &canonical, span))
         else {
+            // Additional ownership hints do not create new pin obligations.
+            if entity_key.kind == EntityKind::Component {
+                return;
+            }
             self.unpinned_signatures
                 .entry((span.file.as_str().to_string(), canonical))
                 .or_default()

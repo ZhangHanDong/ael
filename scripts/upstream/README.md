@@ -59,6 +59,8 @@ The migration preserves all 127 earlier scopes. Of the 242 earlier checks, 224 r
 
 CI saves both snapshots and every moved selection in `ael-review/pack-migration.json`. It then compares later edits with the checked merge. Future pushes follow the ordinary base comparison.
 
+The showcase snapshots still include scheme 1 pins. The reader checks each previously recorded component signature against the corresponding symbol. New component symbols describe ownership and do not add signature pins. Removing a recorded binding still triggers a diagnostic. Before moving a snapshot to scheme 2, review these commitments and attach any required signatures to behavioral entities. `ael pin --migrate` refuses a migration that would drop a recorded signature.
+
 ## Keep future merges small
 
 The [delivery perspective](../../ui/src/delivery/) uses the Workbench's public `definePerspective` API. Registration lives in [main.tsx](../../ui/src/main.tsx). Both this view and the [matrix](../../ui/src/delivery/AssurancePanel.tsx) use the Workbench's navigation and controls. They share [snapshot parsing](../../ui/src/review/inspection.ts) in the reader. The reader has no dependency on host navigation. The public examples live under [site/delivery](../../ui/scripts/site/delivery/). The task envelope wraps a normal run at the edge, leaving the engine's report format intact.

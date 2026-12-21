@@ -77,6 +77,50 @@ fn changed(e: &mut Engine, expected: &[u64]) {
     assert_eq!(lines.sorted().collect_vec(), expected);
 }
 #[test]
+fn legacy_component_signatures_remain_checked_until_explicitly_replaced() {
+    let (mut r, mut engine) = fixture();
+    legacy(&mut r, true);
+    let mut data: Value = serde_json::from_str(&pins(&r)).unwrap();
+    let entities = data["entities"].as_object_mut().unwrap();
+    let service = entities.remove("operation.api::bind_target").unwrap();
+    entities.insert("component.api".into(), service);
+    r.write(PINS, &data.to_string());
+    r.write(API, &format!("{SERVICE}pub struct Extra;\n"));
+    let model = |symbols: &str| {
+        kcl(&format!(
+            r#"ael.Component("api") {{ title = "API", statement = "Service API." }}
+impl.Bind(ref.component("api")) {{ code = [impl.glob("src/**"){symbols}] }}"#
+        ))
+    };
+    r.spec(
+        "system.k",
+        &model(r#", impl.symbol("Service"), impl.symbol("Extra")"#),
+    );
+    r.commit("legacy component with an additional ownership claim");
+
+    let accepted = pins(&r);
+    let clean = engine.check(&accepted_opts()).unwrap();
+    assert!(clean.diagnostics().is_empty(), "{:?}", clean.diagnostics());
+    // A migration must not silently erase an old signature when computing V2 ownership.
+    assert!(matches!(engine.migrate_pins(), Err(InvalidInput(_))));
+    assert_eq!(pins(&r), accepted);
+
+    r.write(
+        API,
+        &format!(
+            "{}pub struct Extra;\n",
+            SERVICE.replace("trait Service", "trait Service: Send")
+        ),
+    );
+    changed(&mut engine, &[1]);
+    r.spec("system.k", &model(""));
+    r.commit("ownership only");
+    let stale = engine.check(&accepted_opts()).unwrap();
+    assert!(stale.diagnostics().iter().any(|d| d.rule == PinNeedsUpdate));
+    assert_eq!(pins(&r), accepted);
+}
+
+#[test]
 fn trait_contract() {
     let (r, mut e) = fixture();
     let args = [
