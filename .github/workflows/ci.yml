@@ -262,7 +262,9 @@ jobs:
       - name: Run browser tests
         env:
           AEL_ASSURANCE_REPORT: ${{ runner.temp }}/ael-assurance/report.json
-        run: bun run --cwd ui e2e
+        # All journeys share one daemon and its self workspace. Queue journeys
+        # here so background indexing from other workers cannot delay a page.
+        run: bun run --cwd ui e2e --workers=1
 
       - name: Publish AEL Semantic Diff
         if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork))
