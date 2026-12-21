@@ -32,7 +32,7 @@ describe('delivery report', () => {
       expect(review.outcome).toBe(key === 'ael' ? 'complete' : 'incomplete');
       expect(review.task?.supported).toBe(key === 'ael' ? 9 : key === 'tokio' ? 4 : 2);
       expect(review.task?.complete).toBe(key !== 'tokio-before');
-      expect(review.project.supported).toBe(key === 'ael' ? 127 : key === 'tokio' ? 4 : 2);
+      expect(review.project.supported).toBe(key === 'ael' ? 129 : key === 'tokio' ? 4 : 2);
       expect(outstanding(run, review, zh).find(([, label]) => label === '关键缺口')?.[0] ?? 0).toBe(
         key === 'ael' ? 0 : key === 'tokio' ? 20 : 21,
       );
@@ -50,15 +50,24 @@ describe('delivery report', () => {
     const review = assess(report, true);
     expect(review.outcome).toBe('complete');
     expect(report.coverage.critical_gaps).toBe(0);
+    expect(report.coverage).toMatchObject({
+      claims: 97,
+      scopes: 129,
+      supported_scopes: 129,
+      undeclared_claims: 0,
+    });
+    expect(report.observations).toHaveLength(261);
+    expect(new Set(report.observations.map(({ record }) => record.artifact)).size).toBe(174);
     const open = visibleClaims(report, undefined, 'attention', '', (claim) => claim.statement);
+    expect(open.map(({ claim }) => claim)).toContain('invariant.language_pack_isolation');
     const limits = open.flatMap((claim) => claim.declared_gaps ?? []);
-    expect(limits).toHaveLength(28);
+    expect(limits).toHaveLength(29);
     expect(open.every((claim) => claim.status === 'verified_within_scope')).toBe(true);
     const first = limits[0];
     if (!first) throw new Error('Missing declared limits');
     expect(visibleClaims(report, undefined, 'attention', first, () => '')).toContain(open[0]);
     const summary = summaryText(report, review, undefined, 'ael', en);
-    expect(summary).toContain('Declared limits · 28');
+    expect(summary).toContain('Declared limits · 29');
     expect(summary).toContain(first);
   });
 

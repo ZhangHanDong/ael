@@ -15,8 +15,8 @@ test('the Chinese reader opens on demand, follows a case and keeps archived evid
   await expect(page.getByText('声明的场景全部通过')).toBeVisible();
   await expect(page.getByText('历史示例 · AEL · macOS')).toBeVisible();
   await expect(page.getByText('任务内场景全部通过 · 9 / 9')).toBeVisible();
-  await expect(page.getByText('127 / 127', { exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: '仍需关注' })).toContainText('28 已知未覆盖项');
+  await expect(page.getByText('129 / 129', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '仍需关注' })).toContainText('29 已知未覆盖项');
   expect(archives).toHaveLength(1);
   const reader = page.getByRole('region', { name: '逐项核对' });
   await reader.getByRole('button', { name: '待处理', exact: true }).click();

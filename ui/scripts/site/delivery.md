@@ -6,9 +6,9 @@
 
 Read the whole-project verdict first. A counterexample calls for reproducing the failure. Missing or outdated results call for another check. A complete run still needs a comparison with the original request and separate release approval.
 
-In the AEL example, all 127 declared cases have support in a saved macOS run. The report still shows 28 explicit limits. Expand a requirement under **Needs attention** to see what its checks leave open. The question about blocking unsupported deliveries uses nine of those cases. Selecting a task leaves the project verdict intact.
+In the AEL example, all 129 declared cases have support in a saved macOS run. The report still shows 29 explicit limits. For example, the language pack checks inspect dependencies and source code. Runtime downcasts still need separate evidence. Expand a requirement under **Needs attention** to see what its checks leave open. The question about blocking unsupported deliveries uses nine of those cases. Selecting a task leaves the project verdict intact.
 
-Open **Basis and limits** for the run fingerprint and reviewer information. This example has 242 observations from 163 executions. The other 79 observations share a log with another check. Count a single test that supports two requirements only once when comparing how many tests actually ran.
+Open **Basis and limits** for the run fingerprint and reviewer information. This example has 261 observations from 174 executions. The other 87 observations share a log with another check. Count a single test that supports two requirements only once when comparing how many tests actually ran.
 
 ## Compare two runs of one task
 
