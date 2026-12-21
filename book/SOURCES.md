@@ -3,11 +3,12 @@
 The implementation baseline is [ZhangHanDong/ael at aeaf71f][baseline].
 The `up-` rows cite [0xff-ai/ael at ef0849c][original], the upstream parent of that merge.
 The `pack-` rows cite the language-pack revision 4601933 used by the current lab.
+The reading guide, archive and checklist (`reader`, `buttons`, `older`, `selection`, `archive` and `checklist`) cite the report update at `64cec35`. The self-check ran on `cedf818`.
 Each **Verified** row has been checked at the indicated revision.
 That label applies to the cited passage only. Archived runs have their own
 source revisions and environments. They do not certify this checkout.
 
-键名以 `up-` 开头的引用指向历史上游版本，`pack-` 指向实验采用的上游版本 4601933，其余源码行指向本书的 fork 基线。
+键名以 `up-` 开头的引用指向历史上游版本，`pack-` 指向实验采用的上游版本 4601933，读者导览、归档和清单的六段引用取自 `64cec35`，对应的自检运行基于 `cedf818`。其余源码行指向本书的 fork 基线。
 本表的 **Verified** 表示已核对所引版本的原文。归档实验保留自己的版本和运行环境。
 [采购练习][kit]和交互算例是本书新写的教学材料，随本书交付。
 操作建议与读者练习不代表项目的强制政策。
@@ -243,13 +244,13 @@ page routes separately. Published examples can change as the site changes.
 [logs]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/crates/ael-cli/src/evidence/history.rs#L110-L150
 [before]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/skills/ael-code/SKILL.md#L14-L26
 [handoff]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/skills/ael-code/SKILL.md#L28-L43
-[reader]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/zh.md#L9-L17
-[buttons]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/zh.md#L50-L57
-[older]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/zh.md#L77-L91
-[selection]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery.md#L5-L12
+[reader]: https://github.com/ZhangHanDong/ael/blob/64cec35a1bf48a89de4899681abcbec7a9f609eb/ui/scripts/site/zh.md#L9-L17
+[buttons]: https://github.com/ZhangHanDong/ael/blob/64cec35a1bf48a89de4899681abcbec7a9f609eb/ui/scripts/site/zh.md#L50-L57
+[older]: https://github.com/ZhangHanDong/ael/blob/64cec35a1bf48a89de4899681abcbec7a9f609eb/ui/scripts/site/zh.md#L77-L91
+[selection]: https://github.com/ZhangHanDong/ael/blob/64cec35a1bf48a89de4899681abcbec7a9f609eb/ui/scripts/site/delivery.md#L5-L12
 [cancel]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery.md#L13-L23
 [reload]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery.md#L24-L32
-[archive]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/site/delivery/README.md#L3-L15
+[archive]: https://github.com/ZhangHanDong/ael/blob/64cec35a1bf48a89de4899681abcbec7a9f609eb/ui/scripts/site/delivery/README.md#L3-L15
 [overlay]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/README.md#L3-L7
 [tokio-plan]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/README.md#L22-L37
 [bytes]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/ui/scripts/showcase/tokio/README.md#L39-L45
@@ -268,7 +269,7 @@ page routes separately. Published examples can change as the site changes.
 [admission]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.ael/assurance/protocol.k#L50-L69
 [self]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L1-L9
 [delivery]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L11-L24
-[checklist]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L28-L39
+[checklist]: https://github.com/ZhangHanDong/ael/blob/64cec35a1bf48a89de4899681abcbec7a9f609eb/scripts/assurance/README.md#L28-L39
 [control]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L41-L52
 [receipts]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L54-L71
 [roles]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/assurance/README.md#L73-L85

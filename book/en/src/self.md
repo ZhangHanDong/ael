@@ -56,7 +56,7 @@ ael assurance intent --plan scripts/assurance/plan.json \
   --intents scripts/assurance/intents.json --require-complete
 ```
 
-At the book's baseline, the first checklist preserves 14 test selections. Three lie outside the critical obligations. The second register covers 32 critical obligations under 21 claims, linking 60 checks. The inventories overlap and guard against different omissions.
+The first checklist preserves 14 test selections. Three lie outside the critical obligations. In the [self-check example][archive], the register links 66 checks to 32 critical obligations under 21 claims. The book's original baseline linked 60 checks. The inventories overlap and guard against different omissions.
 
 Notice the `RepeatedSelection` warning (`repeated_selection` in JSON) on `operation.ael_wasm::compile_bundle`. [Node invokes Vitest][wasm-run] to run one [browser WASI compiler test][wasm-test] that checks both bundle parsing and the initial absence of evidence. Read its assertions to see whether each can fail separately. The checklist also calls for a different test on a separate two-scope fixture.
 

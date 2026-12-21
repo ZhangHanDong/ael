@@ -56,7 +56,7 @@ ael assurance intent --plan scripts/assurance/plan.json \
   --intents scripts/assurance/intents.json --require-complete
 ```
 
-在本书基线，第一份清单保留了 14 个重点选择。其中三项在关键义务以外。第二份登记表覆盖 21 项主张下的 32 项关键义务，关联 60 项检查。两者有交集，各自防范的问题不同。
+第一份清单保留了 14 个重点选择，其中三项在关键义务以外。在[自检示例][archive]中，登记表覆盖 21 项主张下的 32 项关键义务，关联 66 项检查。本书原始基线关联了 60 项检查。两份清单有交集，各自防范的问题不同。
 
 留意审计中 `operation.ael_wasm::compile_bundle` 的 `RepeatedSelection` 提示，JSON 里写作 `repeated_selection`。[Node 调用 Vitest][wasm-run] 执行的同一项[浏览器版 WASI 编译器测试][wasm-test]既检查包能否解析，也检查尚无证据的状态。读到这条提示，应该核对两处断言能否分别失败。清单还为另一份双场景样例指定了不同的测试。
 

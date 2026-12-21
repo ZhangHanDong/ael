@@ -2,6 +2,18 @@
 
 [中文目录](zh/src/SUMMARY.md) · [English contents](en/src/SUMMARY.md) · [Sources](SOURCES.md)
 
+## Workbench self-check · 自检示例
+
+本轮同步保留了第二章中的历史对照。第三章改用 [`cedf818` 的自检结果](https://github.com/ZhangHanDong/ael/commit/cedf818e3cd69dcd26fe5e38798d0b168eed792e)，
+并单独固定[归档说明](../ui/scripts/site/delivery/README.md)和读者导览的版本。
+97 项主张覆盖 129 个声明场景，另有 29 项已知限制。两套验证器重放的报告逐字节一致。
+报告未附发布签名。
+
+The walkthrough uses the self-check collected at `cedf818`. Its 261 observations
+refer to 174 distinct executions. The remaining 87 observations share an execution.
+The implementation chapter retains its historical comparison. Review the [source
+registry](SOURCES.md) for each passage's revision.
+
 ## Chapter 2 · AEL 与 fork 的分工
 
 新增[中文第 2 章](zh/src/overview.md)与[对应英文版](en/src/overview.md)，比较

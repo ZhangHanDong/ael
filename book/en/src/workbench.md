@@ -6,22 +6,22 @@
 
 Open the [delivery report][self-en] and pause before choosing an example. The page knows what the project expects to check. It has yet to load observations from that run. Think of a blank medical chart with a space for blood pressure and no reading.
 
-Choose **Open self-check example**. This is an [archived macOS run][archive] of AEL checking itself at `1b02605`. Read [**Project cases verified**][labels] first, then **Task**. This task selects nine cases to ask which checks block delivery when evidence is missing. You can follow one through to a [model test](self.md#critical).
+Choose **Open self-check example**. This is an [archived macOS run][archive] of AEL checking itself at `cedf818`. Read [**Project cases verified**][labels] first, then **Task**. This task selects nine cases to ask which checks block delivery when evidence is missing. You can follow one through to a [model test](self.md#critical).
 
 | What you see | What it answers |
 | --- | --- |
-| 127 / 127 | How many cases declared in this specification received all required support? |
+| 129 / 129 | How many cases declared in this specification received all required support? |
 | 9 / 9 | Which cases in the task author's selection received support? |
-| 28 [Declared limits][risks] | What else did the authors explicitly leave open? |
+| 29 [Declared limits][risks] | What else did the authors explicitly leave open? |
 
-The project already includes those nine cases. Adding the two fractions would count them twice. Another tempting answer is `127 / 155`. A limit could say “other platforms have yet to be tried.” Nobody has decided how many platforms to add or which configurations to use. A limit and a case with a defined acceptance condition have different units.
+The project already includes those nine cases. Adding the two fractions would count them twice. Another tempting answer is `129 / 158`. A limit could say “other platforms have yet to be tried.” Nobody has decided how many platforms to add or which configurations to use. A limit and a case with a defined acceptance condition have different units.
 
 ```mermaid
 flowchart TD
-  accTitle: Nine task cases are part of the 127 project cases. There are 28 separate limits.
-  A["One archived run"] --> B["Project 127 / 127"]
+  accTitle: Nine task cases are part of the 129 project cases. There are 29 separate limits.
+  A["One archived run"] --> B["Project 129 / 129"]
   B --> C["Task subset 9 / 9"]
-  A --> D["28 separate limits"]
+  A --> D["29 separate limits"]
 ```
 
 ## Trace a sentence to a record {#drill}
@@ -30,13 +30,13 @@ Choose **Needs attention**. Expand a requirement marked **Not covered**. Read th
 
 Expand a case with a result. Under **Check and records**, find the verifier name and why that check was chosen. Use **Inspect in matrix** to follow the same data to the claim, obligation and check. For a passing check ask, “If the error really happened, which assertion would fail?”
 
-Back in the report, open **Basis and limits**. The page lists 242 records current at evaluation and 163 distinct artifact references. To count executions, consult the [archived receipt summary][archive]. Of 242 observations, 163 correspond to distinct executions. The remaining 79 share existing executions. Keep both references when one test supports two requirements and count that execution once.
+Back in the report, open **Basis and limits**. The page lists 261 records current at evaluation and 174 distinct artifact references. To count executions, consult the [archived receipt summary][archive]. Of 261 observations, 174 correspond to distinct executions. The remaining 87 share existing executions. Keep both references when one test supports two requirements and count that execution once.
 
 ## Why a different page gives a different number {#which-run}
 
 Open the [matrix][matrixlive] in another tab. Look for **Declared plan** or **Imported snapshot**. The first can list obligations with no observations at all. The second displays a saved result. Viewing a report cannot establish that the files you just edited match its source.
 
-You may also see 112 scopes in an [earlier self-check experiment][older]. Its 80 claims and the 95 in the report above belong to different inventories. Both versions can reach full coverage of their own declarations. Before drawing a trend, compare the entries added, removed and rewritten.
+You may also see 112 scopes in an [earlier self-check experiment][older]. Its 80 claims and the 97 in the report above belong to different inventories. Both versions can reach full coverage of their own declarations. Before drawing a trend, compare the entries added, removed and rewritten.
 
 ## Leave a reviewable handoff {#save}
 
@@ -48,7 +48,7 @@ Once you have [your own result](evidence.md#artifacts), run `ael serve` in the m
 
 ---
 
-**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. The self-check example uses [a separate run at `cedf818`][archive]. Recheck these passages after an upgrade.
 
 [ui/scripts/site/zh.md:9][reader] · [ui/scripts/site/delivery.md:5][selection] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/site/zh.md:50][buttons] · [ui/scripts/site/zh.md:77][older]
 

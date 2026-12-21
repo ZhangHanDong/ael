@@ -10,6 +10,9 @@ const upstream = 'ef0849c288663d8b48f5d5e0448cccb51a74fe92';
 const packs = '4601933ebd962638d8a6786d136166516876c675';
 const packSource = `https://github.com/0xff-ai/ael/blob/${packs}/`;
 const source = `https://github.com/ZhangHanDong/ael/blob/${baseline}/`;
+const reportRevision = '64cec35a1bf48a89de4899681abcbec7a9f609eb';
+const reportSource = `https://github.com/ZhangHanDong/ael/blob/${reportRevision}/`;
+const reportRows = new Set(['reader', 'buttons', 'older', 'selection', 'archive', 'checklist']);
 const original = `https://github.com/0xff-ai/ael/blob/${upstream}/`;
 const rows = (text) => [
   ...text.matchAll(
@@ -17,6 +20,13 @@ const rows = (text) => [
   ),
 ];
 const files = new Map();
+
+function sourceFor(id) {
+  if (id.startsWith('pack-')) return [packSource, packs];
+  if (id.startsWith('up-')) return [original, upstream];
+  if (reportRows.has(id)) return [reportSource, reportRevision];
+  return [source, baseline];
+}
 
 function registry(text) {
   const urls = new Map();
@@ -31,11 +41,7 @@ function registry(text) {
     assert.equal(id, key);
     assert.equal(tier, 'Verified', 'unknown evidence tier');
     assert(!cited.has(id), `duplicate source ${id}`);
-    const [prefix, revision] = id.startsWith('pack-')
-      ? [packSource, packs]
-      : id.startsWith('up-')
-        ? [original, upstream]
-        : [source, baseline];
+    const [prefix, revision] = sourceFor(id);
     const object = `${revision}:${file}`;
     assert.equal(urls.get(id), `${prefix}${file}#L${lo}-L${hi}`, `misattributed source ${id}`);
     if (!files.has(object)) {
@@ -52,8 +58,8 @@ function registry(text) {
     cited.set(id, `${file}:${lo}`);
   }
   assert.equal(
-    [...urls.values()].filter(
-      (u) => u.startsWith(source) || u.startsWith(original) || u.startsWith(packSource),
+    [...urls.values()].filter((url) =>
+      [source, original, packSource, reportSource].some((prefix) => url.startsWith(prefix)),
     ).length,
     cited.size,
     'every citation needs a registered range',
@@ -121,6 +127,7 @@ function controls(text, refs, sample) {
   assert.throws(() => registry(text.replace('| Verified |', '| Assumed |')), /evidence tier/);
   assert.throws(() => registry(text.replace(original, source)), /misattributed source/);
   assert.throws(() => registry(text.replace(packSource, original)), /misattributed source/);
+  assert.throws(() => registry(text.replace(reportSource, source)), /misattributed source/);
   const verify = (md) => chapter(md, 'zh', 'intent', refs);
   for (const [from, to] of [
     ['> **定位**', ''],
