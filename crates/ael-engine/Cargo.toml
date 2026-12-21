@@ -51,6 +51,9 @@ libtest-mimic.workspace = true
 rstest.workspace = true
 toml.workspace = true
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+rustix.workspace = true
+
 [[test]]
 name = "rule_fixtures"
 harness = false

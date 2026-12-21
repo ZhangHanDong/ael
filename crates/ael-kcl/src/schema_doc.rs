@@ -377,14 +377,14 @@ impl OntologyReference {
         let mut out = String::new();
         out.push_str("# AEL ontology schema index\n");
         out.push_str(
-            "\nUse `ael doc <Topic>` (or multiple topics) for compact KCL templates, or pass `--full` for field tables and examples. All 13 core entities inherit `Documented` (`statement` required, `description`, `rationale`).\n",
+            "\nUse `ael doc <Topic>...` for KCL templates or `--full` for field tables and examples. All 13 core entities inherit `Documented` (`statement` required, `description`, `rationale`).\n",
         );
 
         for module in &self.modules {
             let _ = writeln!(out, "\n## `{}`", module.module);
 
             if !module.schemas.is_empty() {
-                out.push_str("\n**Schemas:**\n");
+                out.push('\n');
                 let mut ref_subtypes = Vec::new();
                 for schema in &module.schemas {
                     let fields: Vec<&str> = schema

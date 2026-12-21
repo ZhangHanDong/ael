@@ -99,6 +99,7 @@ dependencies = [
  "rayon",
  "rstest",
  "rustc-hash 2.1.4",
+ "rustix",
  "schemars 1.2.3",
  "serde",
  "serde_json",

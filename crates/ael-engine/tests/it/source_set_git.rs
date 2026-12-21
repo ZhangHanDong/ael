@@ -147,7 +147,38 @@ fn unusual_paths(#[case] name: &[u8], #[case] valid: bool) -> anyhow::Result<()>
     e.refresh_if_stale()?;
     r.write("src/app.ts", "export const x=1;");
     let root = r.root();
-    fs::write(root.join(OsStr::from_bytes(name)), "fn hidden(){}")?;
+    let raw_name = OsStr::from_bytes(name);
+    let staged = match fs::write(root.join(raw_name), "fn hidden(){}") {
+        Ok(()) => false,
+        // APFS rejects invalid UTF-8 at creation. Stage the exact name through Git
+        // so the live inventory and the committed tree both see the bad bytes.
+        #[cfg(target_os = "macos")]
+        Err(err)
+            if std::str::from_utf8(name).is_err()
+                && err.raw_os_error() == Some(rustix::io::Errno::ILSEQ.raw_os_error()) =>
+        {
+            r.git(&["add", "-A"]);
+            let blob = String::from_utf8(r.git(&["rev-parse", ":src/lib.rs"]).stdout)?;
+            let output = std::process::Command::new("git")
+                .current_dir(root)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .args([
+                    "-c",
+                    "core.precomposeUnicode=false",
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    "100644",
+                    blob.trim(),
+                ])
+                .arg(raw_name)
+                .output()?;
+            assert!(output.status.success(), "{output:?}");
+            true
+        }
+        Err(err) => return Err(err.into()),
+    };
     let git = GitRepo::new(root);
     let cfg = ael_langs::builtins().config_from_exclude_patterns(&[]);
     assert_eq!(git.index_worktree(&cfg).is_ok(), valid);
@@ -158,8 +189,12 @@ fn unusual_paths(#[case] name: &[u8], #[case] valid: bool) -> anyhow::Result<()>
         assert!(e.check(&accepted_opts()).is_err());
         assert!(e.cached_index().unwrap().contains_file("src/lib.rs"));
     }
-    r.git(&["add", "-A"]);
+    if !staged {
+        r.git(&["add", "-A"]);
+    }
     r.git(&["commit", "-m", "special"]);
+    let paths = r.git(&["ls-tree", "-rz", "--name-only", "HEAD"]).stdout;
+    assert!(paths.split(|byte| *byte == 0).any(|path| path == name));
     for (dir, path) in [(root, "src/app.ts"), (&r.path("src"), "lib.rs")] {
         let g = GitRepo::new(dir);
         for idx in [g.index_worktree(&cfg), g.index_revision(&cfg, "HEAD")] {

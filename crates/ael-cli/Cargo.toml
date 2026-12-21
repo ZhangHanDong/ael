@@ -46,8 +46,15 @@ tokio = { workspace = true, features = ["rt-multi-thread", "net", "process", "sy
 
 [target.'cfg(unix)'.dependencies]
 close_fds.workspace = true
-mimalloc = { workspace = true, features = ["override", "v2"] }
 rustix.workspace = true
+
+# Keep Rust allocations on mimalloc. Interposing Apple's malloc also replaces
+# malloc-zone hooks that libSystem calls between fork and exec on daemon startup.
+[target.'cfg(target_os = "macos")'.dependencies]
+mimalloc = { workspace = true, features = ["v2"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+mimalloc = { workspace = true, features = ["override", "v2"] }
 
 [target.'cfg(windows)'.dependencies]
 getrandom = "0.4"
