@@ -243,6 +243,7 @@ fn extract(
     let ids = &*RUST_KINDS;
     let base_module = rust_module(path);
     let mut out = SpanBuilder::new(syntax, path, base_module.clone(), source);
+    let mut quotations = Vec::new();
 
     struct ContainerFrame<'tree> {
         children: ChildCursor<'tree>,
@@ -304,6 +305,12 @@ fn extract(
             if let Some(arg) = node.child_by_field_name("argument") {
                 let is_reexport = rust_visibility(node, source, ids.visibility_modifier).is_any_pub;
                 for imp in rust_imports_detailed(arg, source) {
+                    if !item_cfg_test
+                        && let Some(kind) = Quotation::from_path(&imp.raw_path)
+                        && let Some(alias) = &imp.local_name
+                    {
+                        quotations.push((Rc::clone(&frame.module_path), alias.clone(), kind));
+                    }
                     out.push_import_in(
                         imp.node,
                         frame.module_path.to_string(),
@@ -430,6 +437,7 @@ fn extract(
     }
 
     InlineImports {
+        quotations,
         out: &mut out,
         seen: BTreeSet::new(),
         ids,
@@ -620,7 +628,26 @@ fn attributes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
         })
 }
 
+// The quote crate emits paths for the caller of a procedural macro. Keep
+// the dependency on quote itself, and any executable span expression.
+#[derive(Clone, Copy)]
+enum Quotation {
+    Plain,
+    Spanned,
+}
+
+impl Quotation {
+    fn from_path(path: &str) -> Option<Self> {
+        match path.trim_start_matches("::") {
+            "quote::quote" => Some(Self::Plain),
+            "quote::quote_spanned" => Some(Self::Spanned),
+            _ => None,
+        }
+    }
+}
+
 struct InlineImports<'a, 'src> {
+    quotations: Vec<(Rc<str>, String, Quotation)>,
     out: &'a mut SpanBuilder<'src>,
     seen: BTreeSet<(String, String, usize, Role)>,
     ids: &'static RustKindIds,
@@ -812,9 +839,29 @@ impl InlineImports<'_, '_> {
 
     fn token_tree(&mut self, node: Node<'_>, module_path: &str, role: Role) {
         let src = self.out.source();
-        // Retain a resume position for each nested tree without recursing.
-        let mut stack = vec![(all_child_nodes(node), 0)];
         let text = |n: Node<'_>| n.text(src).trim();
+        let mut tokens = all_child_nodes(node);
+        if let Some(name) = node
+            .parent()
+            .and_then(|parent| parent.field_str("macro", src))
+        {
+            let quotation = Quotation::from_path(name).or_else(|| {
+                self.quotations.iter().find_map(|(module, alias, kind)| {
+                    (module.as_ref() == module_path && alias == name).then_some(*kind)
+                })
+            });
+            match quotation {
+                Some(Quotation::Plain) => return,
+                Some(Quotation::Spanned) => {
+                    if let Some(sep) = tokens.iter().position(|token| text(*token) == "=>") {
+                        tokens.truncate(sep);
+                    }
+                }
+                None => {}
+            }
+        }
+        // Retain a resume position for each nested tree without recursing.
+        let mut stack = vec![(tokens, 0)];
         while let Some((children, pos)) = stack.last_mut() {
             let i = *pos;
             let Some(&child) = children.get(i) else {

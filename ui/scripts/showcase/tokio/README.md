@@ -6,6 +6,13 @@ integration tests and pins their symbols. The hydration script moves the patched
 example's original pin data to `.ael/ael.pins`. It leaves Tokio's implementation
 unchanged. Recheck the patch when either pin moves.
 
+The patch assigns `tokio/src/runtime/tests/` and `tokio/src/sync/tests/` to
+the `runtime_sync_tests` component. Both parent modules declare `mod tests;`
+under `#[cfg(test)]` in the pinned source. This keeps `tokio_test` available
+to those unit tests while retaining the production dependency restrictions.
+The Rust pack distinguishes the paths emitted by `quote_spanned!` from the
+span expression executed by the macro crate.
+
 Run from the AEL repository root with the repository toolchain.
 
 ```sh

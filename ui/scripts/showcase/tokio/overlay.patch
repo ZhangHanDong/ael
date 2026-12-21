@@ -184,3 +184,26 @@ index 0000000..60aa3ed
 +        assert_eq!(std::fs::read(temp.path()).unwrap(), &input[..CHUNK]);
 +    });
 +}
+diff --git a/.ael/unit_tests.k b/.ael/unit_tests.k
+new file mode 100644
+--- /dev/null
++++ b/.ael/unit_tests.k
+@@ -0,0 +1,18 @@
++import ael
++import ael.impl
++import ael.ref
++
++ael.Component("runtime_sync_tests") {
++    title = "Runtime and synchronization unit tests"
++    statement = "Both parent modules declare the tests module under #[cfg(test)]. These unit tests use tokio-test helpers in test builds."
++    parent = ref.component("tokio")
++    uses = [ref.component("runtime"), ref.component("sync"), ref.component("tokio_test")]
++    satisfies = [ref.requirement("deterministic_testing")]
++}
++
++impl.Bind(ref.component("runtime_sync_tests")) {
++    code = [
++        impl.glob("tokio/src/runtime/tests/**")
++        impl.glob("tokio/src/sync/tests/**")
++    ]
++}
