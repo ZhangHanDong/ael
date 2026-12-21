@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { currentBindings } from './bindings.mjs';
 
@@ -77,4 +78,13 @@ test('only a unique component pin can supply a missing symbol path', () => {
   assert.ok(result.includes('impl.symbol("close")'));
   assert.ok(result.includes('impl.symbol("open")'));
   assert.equal(currentBindings(result, entities), result);
+});
+
+test('hydrating a local Relax overlay preserves every byte checked by its runner', () => {
+  for (const source of ['./relax/overlay/', './relax/lab/overlay/']) {
+    const base = new URL(source, import.meta.url);
+    const spec = readFileSync(new URL('system.k', base), 'utf8');
+    const { entities } = JSON.parse(readFileSync(new URL('ael.pins', base), 'utf8'));
+    assert.equal(currentBindings(spec, entities), spec, source);
+  }
 });

@@ -11,7 +11,7 @@ ael.Decision("published_version") {
     title = "Keep a usable running version"
     statement = "A save is a candidate. A successful patch publishes code for subsequent calls. A refusal or rollback keeps a usable prior version."
     rationale = "A call or a suspended future may still need an earlier body. A test verdict on restored code cannot approve the saved candidate."
-    governs = [ref.component("compiler"), ref.component("inspect")]
+    affects = [ref.component("compiler"), ref.component("inspect")]
     motivated_by = [ref.requirement("edit_and_check")]
 }
 
@@ -21,14 +21,14 @@ ael.Component("relax") {
     satisfies = [ref.requirement("edit_and_check")]
 }
 impl.Bind(ref.component("relax")) {
-    owns = [impl.glob("libs/relax/*.rs"), impl.glob("libs/relax/attr/**"), impl.glob("libs/relax/native_macros/**")]
+    code = [impl.glob("libs/relax/*.rs"), impl.glob("libs/relax/attr/**"), impl.glob("libs/relax/native_macros/**")]
 }
 
 ael.Component("tls") {
     title = "Thread-local storage"
     statement = "Hosts the thread-local primitives used on both sides of the native API."
 }
-impl.Bind(ref.component("tls")) {owns = [impl.glob("libs/thread_local/**")]}
+impl.Bind(ref.component("tls")) {code = [impl.glob("libs/thread_local/**")]}
 
 ael.Component("support") {
     title = "Makepad support libraries"
@@ -36,7 +36,7 @@ ael.Component("support") {
     uses = [ref.component("api"), ref.component("tls")]
 }
 impl.Bind(ref.component("support")) {
-    owns = [
+    code = [
         impl.glob("os/**"), impl.glob("platform/**"), impl.glob("tools/fuzz/**")
         impl.glob("libs/apple_sys/**"), impl.glob("libs/base64/**"), impl.glob("libs/civil_time/**")
         impl.glob("libs/core_util/**"), impl.glob("libs/cpu_budget/**"), impl.glob("libs/error_log/**")
@@ -53,7 +53,7 @@ ael.Component("api") {
     statement = "Connects native code to JIT calls, macros and per-thread heap routing."
     uses = [ref.component("tls")]
 }
-impl.Bind(ref.component("api")) {owns = [impl.glob("libs/relax_api/**")]}
+impl.Bind(ref.component("api")) {code = [impl.glob("libs/relax_api/**")]}
 
 ael.Component("session") {
     title = "Compilation inputs"
@@ -63,8 +63,7 @@ ael.Component("session") {
     forbids = [ael.Forbid(ref.component("compiler")) {reason = "Session keys must be available before the compiler creates a running unit."}]
 }
 impl.Bind(ref.component("session")) {
-    owns = [impl.glob("libs/relax/session/**")]
-    code = [impl.symbol("Options::fingerprint", file = "libs/relax/session/src/options.rs")]
+    code = [impl.glob("libs/relax/session/**")] + [impl.symbol("Options::fingerprint", file = "libs/relax/session/src/options.rs")]
 }
 
 ael.Component("base") {
@@ -73,7 +72,7 @@ ael.Component("base") {
     parent = ref.component("relax")
     uses = [ref.component("session"), ref.component("support")]
 }
-impl.Bind(ref.component("base")) {owns = [impl.glob("libs/relax/base/**"), impl.glob("libs/relax/lex/**")]}
+impl.Bind(ref.component("base")) {code = [impl.glob("libs/relax/base/**"), impl.glob("libs/relax/lex/**")]}
 
 ael.Component("front") {
     title = "Source to program graph"
@@ -81,7 +80,7 @@ ael.Component("front") {
     parent = ref.component("relax")
     uses = [ref.component("base"), ref.component("session"), ref.component("support")]
 }
-impl.Bind(ref.component("front")) {owns = [impl.glob("libs/relax/front/**")]}
+impl.Bind(ref.component("front")) {code = [impl.glob("libs/relax/front/**")]}
 
 ael.Component("backend") {
     title = "Native code and C ABI"
@@ -90,7 +89,7 @@ ael.Component("backend") {
     uses = [ref.component("base"), ref.component("session"), ref.component("support")]
     forbids = [ael.Forbid(ref.component("compiler")) {reason = "Machine code planning must work without an active JIT runtime."}]
 }
-impl.Bind(ref.component("backend")) {owns = [impl.glob("libs/relax/backend/**")]}
+impl.Bind(ref.component("backend")) {code = [impl.glob("libs/relax/backend/**")]}
 
 ael.Component("codegen") {
     title = "RIR execution and optimization"
@@ -98,7 +97,7 @@ ael.Component("codegen") {
     parent = ref.component("relax")
     uses = [ref.component("backend"), ref.component("base"), ref.component("session"), ref.component("support")]
 }
-impl.Bind(ref.component("codegen")) {owns = [impl.glob("libs/relax/codegen/**")]}
+impl.Bind(ref.component("codegen")) {code = [impl.glob("libs/relax/codegen/**")]}
 
 ael.Component("types") {
     title = "Type checks and layout"
@@ -106,7 +105,7 @@ ael.Component("types") {
     parent = ref.component("relax")
     uses = [ref.component("front"), ref.component("codegen"), ref.component("backend"), ref.component("session"), ref.component("support")]
 }
-impl.Bind(ref.component("types")) {owns = [impl.glob("libs/relax/types/**")]}
+impl.Bind(ref.component("types")) {code = [impl.glob("libs/relax/types/**")]}
 
 ael.Component("compiler") {
     title = "Live compiler and runtime"
@@ -118,7 +117,7 @@ ael.Component("compiler") {
     ]
     preserves = [ref.invariant("domain_statics")]
 }
-impl.Bind(ref.component("compiler")) {owns = [impl.glob("libs/relax/compiler/**")]}
+impl.Bind(ref.component("compiler")) {code = [impl.glob("libs/relax/compiler/**")]}
 
 ael.Component("inspect") {
     title = "Live inspection"
@@ -126,21 +125,21 @@ ael.Component("inspect") {
     parent = ref.component("relax")
     uses = [ref.component("compiler"), ref.component("backend"), ref.component("session"), ref.component("codegen"), ref.component("support")]
 }
-impl.Bind(ref.component("inspect")) {owns = [impl.glob("libs/relax/inspect/**")]}
+impl.Bind(ref.component("inspect")) {code = [impl.glob("libs/relax/inspect/**")]}
 
 ael.Component("runner") {
     title = "Relax CLI"
     statement = "Dispatches build, test, live and inspect commands."
     uses = [ref.component("compiler"), ref.component("inspect"), ref.component("api"), ref.component("base"), ref.component("support")]
 }
-impl.Bind(ref.component("runner")) {owns = [impl.glob("tools/run/**")]}
+impl.Bind(ref.component("runner")) {code = [impl.glob("tools/run/**")]}
 
 ael.Component("evidence") {
     title = "Showcase checks"
     statement = "Runs the pinned upstream harnesses and checks named results for this example."
     uses = [ref.component("runner")]
 }
-impl.Bind(ref.component("evidence")) {owns = [impl.glob("ael-checks/**")]}
+impl.Bind(ref.component("evidence")) {code = [impl.glob("ael-checks/**")]}
 
 ael.Operation(ref.component("compiler"), "live_update") {
     title = "Apply a live edit"
@@ -259,7 +258,7 @@ impl.Bind(ref.component("backend").operation("c_abi")) {
             argument = "Compare callbacks, struct returns, floating point, narrow arguments and variadic calls with the host rustc executable."
         }]
     }]
-    unverified = [impl.Gap {reason = "An agreement on one host cannot establish behavior on other OS and CPU combinations."}]
+    gaps = [impl.Gap {reason = "An agreement on one host cannot establish behavior on other OS and CPU combinations."}]
 }
 
 ael.Invariant("domain_statics") {
@@ -274,5 +273,5 @@ impl.Bind(ref.invariant("domain_statics")) {
         scopes = ["two_live_domains_during_reload"]
         critical = True
     }]
-    unverified = [impl.Gap {reason = "This example does not observe a second domain while the first reloads. A cross-domain write could go unnoticed."}]
+    gaps = [impl.Gap {reason = "This example does not observe a second domain while the first reloads. A cross-domain write could go unnoticed."}]
 }
