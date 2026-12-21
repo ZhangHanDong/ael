@@ -24,6 +24,7 @@ import {
   gitQuery,
   mapQuery,
   useGraph,
+  usePendingAssurance,
   workspaceChoices,
   workspacesQuery,
 } from '../ael/api';
@@ -304,7 +305,11 @@ export function Shell({ ws, search }: { ws: string; search: ShellSearch }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, ws]);
-  const check = useQuery({ ...checkQuery(ws), enabled: ready && paintedWorkspace === ws }).data;
+  const pendingAssurance = usePendingAssurance(ws);
+  const check = useQuery({
+    ...checkQuery(ws),
+    enabled: ready && paintedWorkspace === ws && !pendingAssurance,
+  }).data;
   const findings = check?.diagnostics.length;
 
   const keep = (prev: unknown) => carried(shellSearch.parse(prev));

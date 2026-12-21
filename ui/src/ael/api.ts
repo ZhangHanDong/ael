@@ -1,6 +1,6 @@
 // TanStack Query options for every `/api` endpoint: read through the workspace's backend, return
 // typed data. Query keys start with `['ael', ws]` so a workspace can be invalidated at once.
-import { queryOptions, useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { queryOptions, useIsFetching, useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { pagesSnapshot, type SnapshotChunks, wasmBundleChunks } from './chunks';
 import { ApiError, NetworkError } from './errors';
@@ -125,12 +125,13 @@ interface CheckRun {
   base?: string;
 }
 
+const checkKey = (ws: string) => ['ael', ws, 'check'] as const;
+
 export const checkQuery = (ws: string, run: CheckRun = {}) =>
   queryOptions({
+    meta: { assurance: run.assurance === true },
     queryKey: [
-      'ael',
-      ws,
-      'check',
+      ...checkKey(ws),
       run.strict ?? false,
       run.base ?? '',
       ...(run.assurance ? ['assurance'] : []),
@@ -143,6 +144,17 @@ export const checkQuery = (ws: string, run: CheckRun = {}) =>
         base: run.base,
       }),
   });
+
+/** Keep background indexing off the first live assurance request for this workspace.
+ * Cached reports, subsequent refreshes and completed errors don't block the side pane. */
+export function usePendingAssurance(ws: string): boolean {
+  return (
+    useIsFetching({
+      queryKey: checkKey(ws),
+      predicate: (query) => query.meta?.assurance === true && query.state.data === undefined,
+    }) > 0
+  );
+}
 
 /** Subscribe to the default report. The shell schedules its background fetch. */
 export const useCheckReport = (ws: string) => useQuery({ ...checkQuery(ws), enabled: false }).data;

@@ -25,6 +25,7 @@ import {
   fullSourceQuery,
   NO_SNAPSHOT_SOURCE,
   useCheckReport,
+  usePendingAssurance,
 } from '../ael/api';
 import { anchoredKeys } from '../ael/graph';
 import { layerOf, parseKey } from '../ael/keys';
@@ -159,13 +160,19 @@ function Loaded({
 }: SourceViewerProps & { lines: readonly string[] }) {
   'use no memo';
   const { graph } = useScope();
-  const contract = useQuery(contractQuery(ws, file)).data;
+  // Show source immediately. Its docked annotations can wait for the foreground report.
+  const pendingAssurance = usePendingAssurance(ws);
+  const annotate = !embedded || !pendingAssurance;
+  const contract = useQuery({ ...contractQuery(ws, file), enabled: annotate }).data;
   const item = contract?.items[0];
   const terms = item?.status === 'ok' ? item.contract : undefined;
   // Every anchored entity: a verifier bound by symbol name alone names no file until resolved. The
   // query is the one the pinned mark and the File explorer share.
   const keys = useMemo(() => anchoredKeys(graph), [graph]);
-  const resolved = useQuery({ ...anchorsQuery(ws, keys), enabled: keys.length > 0 }).data;
+  const resolved = useQuery({
+    ...anchorsQuery(ws, keys),
+    enabled: annotate && keys.length > 0,
+  }).data;
   const check = useCheckReport(ws);
   const lines = useMemo(() => displayLines(all), [all]);
   const anchors = useMemo(
