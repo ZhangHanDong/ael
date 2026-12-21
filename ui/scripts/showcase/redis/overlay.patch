@@ -1,0 +1,9 @@
+diff --git a/.ael/system.k b/.ael/system.k
+--- a/.ael/system.k
++++ b/.ael/system.k
+@@ -75,3 +75,4 @@
+ impl.Bind(ref.component("hiredis")) {
+-    packages = ["hiredis.h", "async.h", "hiredis_ssl.h", "sdscompat.h", "read.h"]
++    # The three CLI tools use <sds.h> from -I../deps/hiredis. Quoted includes still resolve beside the source file.
++    packages = ["hiredis.h", "async.h", "hiredis_ssl.h", "sdscompat.h", "read.h", "sds.h"]
+ }

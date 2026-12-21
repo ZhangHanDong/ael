@@ -1,0 +1,9 @@
+diff --git a/.ael/kcl.mod b/.ael/kcl.mod
+--- a/.ael/kcl.mod
++++ b/.ael/kcl.mod
+@@ -12 +12,5 @@
+ ignore = ["autosetup/**"]
++
++# main.mk adds -I$(TOP)/src for both core and extension builds.
++[ael.source_roots]
++c = ["src"]

@@ -1,8 +1,44 @@
 import { expect, test } from '@playwright/test';
-import { RepoScan } from '../src/ael/schema';
+import { CheckReport, GraphReport, RepoScan } from '../src/ael/schema';
 
 /** A middle dot, which no chrome or copy uses. */
 const DOT = '\u00b7';
+
+test('hydrated showcase checks keep every verifier and isolate Tokio unit tests', async ({
+  request,
+}) => {
+  for (const [id, count] of [
+    ['redis', 166],
+    ['tokio', 139],
+    ['relax', 8],
+    ['relax-lab', 4],
+    ['sqlite', 368],
+    ['preact', 80],
+  ] as const) {
+    const response = await request.get(`./demo-data/w/${id}/check.json`);
+    expect(response.ok(), id).toBe(true);
+    const check = CheckReport.parse(await response.json());
+    expect(check, id).toMatchObject({
+      status: 'evaluated',
+      resolved_verifiers: count,
+      total_verifiers: count,
+    });
+    // Preact deliberately includes dependency and ownership findings for review.
+    if (id === 'preact') {
+      expect(new Set(check.diagnostics.map(({ rule }) => rule))).toEqual(
+        new Set(['arch/forbidden-dep', 'bind/unbound-file']),
+      );
+    } else {
+      expect(check.diagnostics, id).toEqual([]);
+    }
+  }
+  const tokio = await request.get('./demo-data/w/tokio/graph.json');
+  const graph = GraphReport.parse(await tokio.json());
+  expect(graph.matches.map(({ entity }) => entity.key)).toContainEqual({
+    kind: 'component',
+    id: 'runtime_sync_tests',
+  });
+});
 
 test('the Pages Workbench loads and switches workspaces without a daemon', async ({ page }) => {
   const failures: string[] = [];
@@ -69,7 +105,7 @@ test('the Pages Workbench loads and switches workspaces without a daemon', async
   for (const [ws, count, component] of [
     ['self', undefined, 'component.ael_engine'],
     ['redis', 230, 'component.persistence'],
-    ['tokio', 239, 'component.tokio'],
+    ['tokio', 240, 'component.tokio'],
     ['preact', 128, 'component.core'],
     ['sqlite', 332, 'component.sqlite_core'],
   ] as const) {
