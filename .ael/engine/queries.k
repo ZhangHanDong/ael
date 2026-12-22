@@ -66,7 +66,6 @@ ael.Invariant("context_projection_preserves_roots_and_invariants") {
 
 impl.Bind(ref.invariant("context_projection_preserves_roots_and_invariants")) {
     verifiers = [impl.symbol("context_projection_preserves_roots_and_invariants")]
-    gaps = [impl.Gap {reason = "A component and state fixture does not establish retention for every root kind."}]
 }
 
 ael.Operation(ref.component("ael_engine"), "project_context") {

@@ -217,32 +217,43 @@ impl DaemonState {
     }
 }
 
-/// Build the Unix-domain-socket router (control + CLI RPC + read-only UI API).
-pub(crate) fn build_uds_router(state: Arc<DaemonState>) -> Router {
-    Router::new()
-        .route("/_daemon/health", get(daemon_health))
-        .route("/_daemon/shutdown", post(daemon_shutdown))
-        .route(CheckOptions::PATH, post(cli_rpc::<CheckOptions>))
-        .route(CliPinRequest::PATH, post(cli_rpc_unit::<CliPinRequest>))
-        .route(CliDiffRequest::PATH, post(cli_rpc::<CliDiffRequest>))
-        .route(CliShowRequest::PATH, post(cli_rpc::<CliShowRequest>))
-        .route(CliMapRequest::PATH, post(cli_rpc_unit::<CliMapRequest>))
-        .route(
+/// The complete set of local control handlers. Keep them out of api_router,
+/// which is shared with the browser. Boundary tests exercise every entry.
+fn control_routes() -> impl IntoIterator<Item = (&'static str, MethodRouter<Arc<DaemonState>>)> {
+    [
+        ("/_daemon/health", get(daemon_health)),
+        ("/_daemon/shutdown", post(daemon_shutdown)),
+        (CheckOptions::PATH, post(cli_rpc::<CheckOptions>)),
+        (CliPinRequest::PATH, post(cli_rpc_unit::<CliPinRequest>)),
+        (CliDiffRequest::PATH, post(cli_rpc::<CliDiffRequest>)),
+        (CliShowRequest::PATH, post(cli_rpc::<CliShowRequest>)),
+        (CliMapRequest::PATH, post(cli_rpc_unit::<CliMapRequest>)),
+        (
             CliContractsRequest::PATH,
             post(cli_rpc::<CliContractsRequest>),
-        )
-        .route(CliContextRequest::PATH, post(cli_rpc::<CliContextRequest>))
-        .route(CliHistoryRequest::PATH, post(cli_rpc::<CliHistoryRequest>))
-        .route(VetOptions::PATH, post(cli_rpc::<VetOptions>))
-        .route(CliScanRequest::PATH, post(cli_rpc::<CliScanRequest>))
-        .route(
+        ),
+        (CliContextRequest::PATH, post(cli_rpc::<CliContextRequest>)),
+        (CliHistoryRequest::PATH, post(cli_rpc::<CliHistoryRequest>)),
+        (VetOptions::PATH, post(cli_rpc::<VetOptions>)),
+        (CliScanRequest::PATH, post(cli_rpc::<CliScanRequest>)),
+        (
             CliScanJsonlRequest::PATH,
             post(cli_rpc::<CliScanJsonlRequest>),
-        )
-        .route(
+        ),
+        (
             CliAnchorScanRequest::PATH,
             post(cli_rpc::<CliAnchorScanRequest>),
-        )
+        ),
+    ]
+}
+
+/// Build the Unix-domain-socket router (control + CLI RPC + read-only UI API).
+pub(crate) fn build_uds_router(state: Arc<DaemonState>) -> Router {
+    control_routes()
+        .into_iter()
+        .fold(Router::new(), |router, (path, handler)| {
+            router.route(path, handler)
+        })
         .layer(DefaultBodyLimit::max(32 * 1024 * 1024))
         .merge(api_router())
         .with_state(state)
@@ -1115,6 +1126,8 @@ fn now_epoch_secs() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    mod boundaries;
+
     use super::*;
     use crate::daemon::client::DaemonClient;
     use ael_testkit::TestRepo;

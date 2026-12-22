@@ -148,7 +148,6 @@ ael.Invariant("read_only_http") {
 
 impl.Bind(ref.invariant("read_only_http")) {
     verifiers = [impl.symbol("ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries")]
-    gaps = [impl.Gap {reason = "Self-workspace requests leave cross-workspace isolation and accidental exposure of new control routes incompletely checked."}]
 }
 
 ael.Operation(ref.component("ael_cli"), "serve_workbench_http") {

@@ -4019,6 +4019,84 @@
         "target": "bin:ael",
         "test": "runtime::tests::default_rayon_threads_caps_cli_and_daemon_parallelism"
       }
+    },
+    {
+      "claim": "invariant.pin_preflight",
+      "obligation": "verifier_preflight",
+      "scope": "missing_file_and_symbol",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_pin.rs#missing_verifier_alone_preserves_pins_locally_and_over_uds",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_pin",
+        "test": "missing_verifier_alone_preserves_pins_locally_and_over_uds"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.protected_spec",
+      "obligation": "single_check_base",
+      "scope": "protection_and_drift",
+      "verifier": "symbol:crates/ael-engine/src/session/moving_base.rs#protection_and_drift_keep_the_same_commit_across_a_ref_move",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "session::moving_base::protection_and_drift_keep_the_same_commit_across_a_ref_move"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.protected_spec",
+      "obligation": "migration_base",
+      "scope": "moving_check_ref",
+      "verifier": "symbol:crates/ael-engine/src/session/moving_base.rs#a_migration_naming_the_check_base_observes_the_original_caller_set",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "lib",
+        "test": "session::moving_base::a_migration_naming_the_check_base_observes_the_original_caller_set"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.read_only_http",
+      "obligation": "workspace_isolation",
+      "scope": "named_and_default",
+      "verifier": "symbol:crates/ael-cli/src/daemon/router/tests/boundaries.rs#named_workspaces_keep_paths_and_check_caches_separate",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "daemon::router::tests::boundaries::named_workspaces_keep_paths_and_check_caches_separate"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.read_only_http",
+      "obligation": "local_controls",
+      "scope": "api_and_workbench",
+      "verifier": "symbol:crates/ael-cli/src/daemon/router/tests/boundaries.rs#every_control_route_is_local_only_in_api_and_workbench_modes",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "bin:ael",
+        "test": "daemon::router::tests::boundaries::every_control_route_is_local_only_in_api_and_workbench_modes"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.context_projection_preserves_roots_and_invariants",
+      "obligation": "root_kinds",
+      "scope": "each_kind_and_combined",
+      "verifier": "symbol:crates/ael-engine/tests/assurance_projection.rs#every_root_kind_keeps_its_direct_obligations_in_both_projections",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-engine",
+        "target": "test:assurance_projection",
+        "test": "every_root_kind_keeps_its_direct_obligations_in_both_projections"
+      },
+      "reuse_scope": "cargo_dependencies"
     }
   ]
 }

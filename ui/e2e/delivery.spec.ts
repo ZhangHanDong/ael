@@ -22,6 +22,14 @@ function run() {
     throw new Error('Missing self-verification');
   return { raw, report: parsed.assurance };
 }
+// The local fallback exercises an explicitly historical reader. CI supplies
+// its real newly collected run and always uses the live workspace declarations.
+async function useMatchingPlan(page: Page) {
+  if (process.env.AEL_ASSURANCE_REPORT) return;
+  const { raw } = run();
+  await page.route('**/api/w/self/check?assurance=true', (route) => route.fulfill({ json: raw }));
+}
+
 async function download(page: Page, name: string) {
   const result = page.waitForEvent('download');
   await page.getByRole('button', { name, exact: true }).click();
@@ -34,6 +42,7 @@ test('the built-in perspective keeps the original plan, matrix and local task di
 }) => {
   test.setTimeout(60_000);
   const { raw, report } = run();
+  await useMatchingPlan(page);
   await page.goto('/w/self?view=delivery');
   const view = page.getByRole('region', { name: 'Project verdict' });
   await expect(view).toContainText('No results loaded', { timeout: 20_000 });
@@ -103,6 +112,7 @@ test('an imported plan has no evidence and a failed structural check survives th
 }) => {
   test.setTimeout(60_000);
   const plan = await (await request.get('/api/w/self/check?assurance=true')).json();
+  await useMatchingPlan(page);
   await page.goto('/w/self?view=delivery');
   await page.getByLabel('Delivery file').setInputFiles(file(plan));
   await expect(page.getByText('No execution records in this report')).toBeVisible();
@@ -126,4 +136,16 @@ test('an imported plan has no evidence and a failed structural check survives th
   await expect(page.getByText('All declared cases passed')).toHaveCount(0);
   await page.reload();
   await expect(page.getByText('No results loaded')).toBeVisible({ timeout: 20_000 });
+});
+
+test('a previous plan cannot replace the current declarations by file import', async ({ page }) => {
+  const archived = JSON.parse(
+    gunzipSync(
+      readFileSync(new URL('../scripts/site/delivery/ael.json.gz', import.meta.url)),
+    ).toString(),
+  );
+  await page.goto('/w/self?view=delivery');
+  await page.getByLabel('Delivery file').setInputFiles(file(archived));
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByText('All declared cases passed')).toHaveCount(0);
 });

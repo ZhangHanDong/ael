@@ -62,7 +62,7 @@
     "requirement.deterministic_verification": {
       "verifier_files": {
         "scripts/assurance/plan.json": {
-          "content_hash": "187a87ee610eb0c666bce7b1b9df0d18368633bf6f2559b5aa80d645040ebd51"
+          "content_hash": "02b58372a77e6aaa44a0f56cbd39e64d5fa3e0a7bce1bed5cb92ad67df4168e6"
         }
       },
       "verifier_symbols": {
@@ -289,6 +289,11 @@
     },
     "invariant.context_projection_preserves_roots_and_invariants": {
       "verifier_symbols": {
+        "crates::ael-engine::tests::assurance_projection::every_root_kind_keeps_its_direct_obligations_in_both_projections": {
+          "file": "crates/ael-engine/tests/assurance_projection.rs",
+          "signature_hash": "8691d7b0e3ab149a9dbb1143d75e0ef010ba3a741ed26e1cf1ff7e977b8130b8",
+          "body_hash": "519dbb6d1fff32ad934c22c04328d6d41c0c2b733b320b61826aface397d49ab"
+        },
         "crates::ael-engine::tests::it::context_history_scan::context_projection_preserves_roots_and_invariants": {
           "file": "crates/ael-engine/tests/it/context_history_scan.rs",
           "signature_hash": "8e6d41bee7d50e074e8a5f189e16ace4806d82745559e5fbe2f0eadc3605b43b",
@@ -600,6 +605,11 @@
     },
     "invariant.pin_preflight": {
       "verifier_symbols": {
+        "crates::ael-cli::tests::assurance_pin::missing_verifier_alone_preserves_pins_locally_and_over_uds": {
+          "file": "crates/ael-cli/tests/assurance_pin.rs",
+          "signature_hash": "242980bd6255d0c0f37007bc21646547eddcf1b6ed7daf59f677ad9bb2911ac3",
+          "body_hash": "cfd7035be1fafc2c6307299ae2faf2b156317e8dfce9ce55b8106af3e0b56f85"
+        },
         "crates::ael-cli::tests::cli_e2e::refused_pin_exits_1_and_leaves_the_pin_alone": {
           "file": "crates/ael-cli/tests/cli_e2e.rs",
           "signature_hash": "a9e2d8246458aad97b0753d2bcf83255b5d1be87af8031ea28c108662d7317f5",
@@ -609,6 +619,16 @@
     },
     "invariant.protected_spec": {
       "verifier_symbols": {
+        "crates::ael-engine::src::session::moving_base::a_migration_naming_the_check_base_observes_the_original_caller_set": {
+          "file": "crates/ael-engine/src/session/moving_base.rs",
+          "signature_hash": "a5ccad7445680606e034b46d0da94033525ba0728ea2212c5ac3f63ec746604e",
+          "body_hash": "4e622831093b601e257777a803817accf54ce5150e26b2be6ec807d2d7469a3c"
+        },
+        "crates::ael-engine::src::session::moving_base::protection_and_drift_keep_the_same_commit_across_a_ref_move": {
+          "file": "crates/ael-engine/src/session/moving_base.rs",
+          "signature_hash": "7dc0511770f3b14c6c93e39fdfe0bacefb30efd9d0de2de33aff9ae8900f1d2c",
+          "body_hash": "3c468ca2eec3d8b4f9f8bc7c46d8fec7f28a84358bb70cec55b2a4f42d943d25"
+        },
         "crates::ael-engine::tests::it::session_and_security::accepting_a_spec_change_downgrades_nothing_else": {
           "file": "crates/ael-engine/tests/it/session_and_security.rs",
           "signature_hash": "1ac8209359bf22ac36a2fed3189e35debf2f7d7e5a0997346f2c2ed088423c43",
@@ -633,6 +653,16 @@
     },
     "invariant.read_only_http": {
       "verifier_symbols": {
+        "crates::ael-cli::src::daemon::router::tests::boundaries::every_control_route_is_local_only_in_api_and_workbench_modes": {
+          "file": "crates/ael-cli/src/daemon/router/tests/boundaries.rs",
+          "signature_hash": "df70f25874b9f0b66e0e0b218bcbf59e584853204fc3a6758262d3a1c272847b",
+          "body_hash": "a090b8b92039b4303632b521cd0d8449ef37f1c17e8bd81e57421a23654c352c"
+        },
+        "crates::ael-cli::src::daemon::router::tests::boundaries::named_workspaces_keep_paths_and_check_caches_separate": {
+          "file": "crates/ael-cli/src/daemon/router/tests/boundaries.rs",
+          "signature_hash": "30043ecc541fc85aacece1ad04871fe9758962c9c9d0c8c92342eb60650d0c43",
+          "body_hash": "03bf6319de3f4179fb5b59e70997e5321b091603f2a723e15e14be19812a5de1"
+        },
         "crates::ael-cli::tests::cli_e2e::ael_ui_http_api_serves_reports_relativizes_paths_and_enforces_boundaries": {
           "file": "crates/ael-cli/tests/cli_e2e.rs",
           "signature_hash": "f5803292621790dacf9cbd62ae394c6532547ebcdc3bb2d811554ba8ec53961c",

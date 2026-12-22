@@ -1182,6 +1182,150 @@
           "test": "http_serve_rejects_untrusted_hosts"
         }
       ]
+    },
+    {
+      "id": "verifier_preflight",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.pin_preflight",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "An incomplete workspace, broken anchor or missing verifier prevents replacement of the prior pin file.",
+        "claim": "invariant.pin_preflight"
+      },
+      "forbidden_outcome": "Replacing a pin succeeds after only the verifier vanishes.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "verifier_preflight_1",
+          "claim": "invariant.pin_preflight",
+          "obligation": "verifier_preflight",
+          "scope": "missing_file_and_symbol",
+          "property": "A missing verifier file or symbol alone prevents pin replacement in both CLI execution modes.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_pin.rs#missing_verifier_alone_preserves_pins_locally_and_over_uds",
+          "test": "missing_verifier_alone_preserves_pins_locally_and_over_uds"
+        }
+      ]
+    },
+    {
+      "id": "single_check_base",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.protected_spec",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "When the base contains a specification, unaccepted changes to protected files block a successful check.",
+        "claim": "invariant.protected_spec"
+      },
+      "forbidden_outcome": "Drift silently uses a later commit than the read-only decision.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "single_check_base_1",
+          "claim": "invariant.protected_spec",
+          "obligation": "single_check_base",
+          "scope": "protection_and_drift",
+          "property": "Protection and signature drift use the same commit when a branch moves mid-check.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/src/session/moving_base.rs#protection_and_drift_keep_the_same_commit_across_a_ref_move",
+          "test": "session::moving_base::protection_and_drift_keep_the_same_commit_across_a_ref_move"
+        }
+      ]
+    },
+    {
+      "id": "migration_base",
+      "source": {
+        "reference": ".ael/engine/engine.k#invariant.protected_spec",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "When the base contains a specification, unaccepted changes to protected files block a successful check.",
+        "claim": "invariant.protected_spec"
+      },
+      "forbidden_outcome": "Moving a branch during checking hides a newly introduced deprecated caller.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "migration_base_1",
+          "claim": "invariant.protected_spec",
+          "obligation": "migration_base",
+          "scope": "moving_check_ref",
+          "property": "An active migration naming the check base evaluates callers against the same resolved commit.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/src/session/moving_base.rs#a_migration_naming_the_check_base_observes_the_original_caller_set",
+          "test": "session::moving_base::a_migration_naming_the_check_base_observes_the_original_caller_set"
+        }
+      ]
+    },
+    {
+      "id": "workspace_isolation",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.read_only_http",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "Workbench HTTP requests cannot invoke local control operations or read source outside the selected workspace.",
+        "claim": "invariant.read_only_http"
+      },
+      "forbidden_outcome": "One workspace returns the source or cached check result of another.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "workspace_isolation_1",
+          "claim": "invariant.read_only_http",
+          "obligation": "workspace_isolation",
+          "scope": "named_and_default",
+          "property": "Named and default HTTP workspaces isolate source reads, check verdicts and refreshed state.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/src/daemon/router/tests/boundaries.rs#named_workspaces_keep_paths_and_check_caches_separate",
+          "test": "daemon::router::tests::boundaries::named_workspaces_keep_paths_and_check_caches_separate"
+        }
+      ]
+    },
+    {
+      "id": "local_controls",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.read_only_http",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "Workbench HTTP requests cannot invoke local control operations or read source outside the selected workspace.",
+        "claim": "invariant.read_only_http"
+      },
+      "forbidden_outcome": "A browser request invokes a daemon or CLI control handler.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "local_controls_1",
+          "claim": "invariant.read_only_http",
+          "obligation": "local_controls",
+          "scope": "api_and_workbench",
+          "property": "Every registered local control route stays unavailable over HTTP in API and Workbench modes.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/src/daemon/router/tests/boundaries.rs#every_control_route_is_local_only_in_api_and_workbench_modes",
+          "test": "daemon::router::tests::boundaries::every_control_route_is_local_only_in_api_and_workbench_modes"
+        }
+      ]
+    },
+    {
+      "id": "root_kinds",
+      "source": {
+        "reference": ".ael/engine/queries.k#invariant.context_projection_preserves_roots_and_invariants",
+        "revision": "0ee06248112b6f8848597217abcb0786a64885ff",
+        "excerpt": "Both essential and full context retain resolved roots and the invariants directly scoped to those roots.",
+        "claim": "invariant.context_projection_preserves_roots_and_invariants"
+      },
+      "forbidden_outcome": "A supported root kind loses its directly scoped requirements in one projection.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "root_kinds_1",
+          "claim": "invariant.context_projection_preserves_roots_and_invariants",
+          "obligation": "root_kinds",
+          "scope": "each_kind_and_combined",
+          "property": "Every root kind keeps its own directly scoped invariants and constraints in essential and full context.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-engine/tests/assurance_projection.rs#every_root_kind_keeps_its_direct_obligations_in_both_projections",
+          "test": "every_root_kind_keeps_its_direct_obligations_in_both_projections"
+        }
+      ]
     }
   ]
 }

@@ -7,6 +7,8 @@
 //! - Git snapshots use resolved object IDs, with a configuration fingerprint for each index.
 
 mod cache;
+#[cfg(test)]
+mod moving_base;
 mod reports;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -277,7 +279,7 @@ impl Engine {
             };
         let mut report = self.evaluate_check(opts, &base, pinned_base.as_ref(), None)?;
         if opts.incremental {
-            let baseline = self.check_baseline(opts, pinned_base.as_ref(), &report)?;
+            let baseline = self.check_baseline(opts, &base, pinned_base.as_ref(), &report)?;
             report.retain_new_diagnostics(&baseline);
         }
         Ok(report)
@@ -356,6 +358,7 @@ impl Engine {
     fn check_baseline(
         &mut self,
         opts: &CheckOptions,
+        base: &GitRev,
         pinned: Option<&GitRev>,
         report: &CheckReport,
     ) -> EngineResult<Vec<AgentDiagnostic>> {
@@ -385,7 +388,7 @@ impl Engine {
             let inputs = BaselineInputs {
                 change_bases: &mut change_bases,
             };
-            match baseline.evaluate_check(opts, pinned, Some(pinned), Some(inputs)) {
+            match baseline.evaluate_check(opts, base, Some(pinned), Some(inputs)) {
                 Ok(base_report) => base_report.into_diagnostics(),
                 Err(err) if err.code() == crate::error::ErrorCode::MissingSpec => Vec::new(),
                 Err(err) => return Err(err),
@@ -459,6 +462,9 @@ impl Engine {
             None => (Vec::new(), None),
         };
 
+        #[cfg(test)]
+        moving_base::after_protection(self.repo_root());
+
         // Borrow live caches immutably while mutably accessing `git_cache` — zero full clones.
         let CheckInputs {
             snapshot,
@@ -489,11 +495,20 @@ impl Engine {
         let mut root_warnings = Vec::new();
         let git_cache = &mut self.git_cache;
 
+        // Resolve both successful and failed lookups once per worktree evaluation.
+        // Only the exported tree keeps its resolutions for baseline revalidation.
+        let mut live_bases = BTreeMap::new();
+        let change_bases = baseline
+            .as_mut()
+            .map_or(&mut live_bases, |inputs| &mut *inputs.change_bases);
         let mut change_report = change::evaluate_changes_with_base_loader(ws, &mut diags, |rev| {
-            let workspace = if let Some(inputs) = baseline.as_mut()
-                && gix::ObjectId::from_hex(rev.as_str().as_bytes()).is_err()
-            {
-                let res = inputs.change_bases.entry(rev.clone()).or_insert_with(|| {
+            let workspace = if gix::ObjectId::from_hex(rev.as_str().as_bytes()).is_err() {
+                let res = change_bases.entry(rev.clone()).or_insert_with(|| {
+                    // A migration against the same ref must see the exact object
+                    // used for protection, even if that branch has since moved.
+                    if let Some(pinned) = pinned_base.filter(|_| rev == base) {
+                        return BaseResolution::Resolved(pinned.as_str().to_owned());
+                    }
                     match git.resolve_rev(rev) {
                         Ok(oid) => BaseResolution::Resolved(oid),
                         Err(err) => BaseResolution::Failed(format!("{err:#}")),

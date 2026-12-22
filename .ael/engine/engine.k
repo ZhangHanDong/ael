@@ -67,7 +67,6 @@ impl.Bind(ref.invariant("protected_spec")) {
         impl.symbol("spec_is_writable_when_the_base_has_no_ael")
         impl.symbol("readonly_spec_cannot_be_bypassed_by_git_index_flags_or_untracked_config")
     ]
-    gaps = [impl.Gap {reason = "A branch moving between the protection and drift stages is outside these single-revision cases."}]
 }
 
 ael.State(ref.component("ael_engine"), "pins") {
@@ -154,7 +153,6 @@ ael.Invariant("pin_preflight") {
 
 impl.Bind(ref.invariant("pin_preflight")) {
     verifiers = [impl.symbol("refused_pin_exits_1_and_leaves_the_pin_alone")]
-    gaps = [impl.Gap {reason = "The fixture compares bytes after compiler and anchor failures but omits a missing verifier."}]
 }
 
 ael.Operation(ref.component("ael_engine"), "record_pins") {
