@@ -18,6 +18,8 @@ import { type Example, useInspection } from '../review/inspection';
 import { Lane } from '../review/parts';
 import { assess } from './assessment';
 import { CaseList } from './CaseList';
+import { Comparison } from './Comparison';
+import { Current } from './Current';
 import {
   comparisons,
   exampleName,
@@ -167,6 +169,8 @@ function Reader({
   const {
     snapshot,
     report,
+    automatic,
+    local,
     task: note,
     source: original,
     errors,
@@ -175,7 +179,7 @@ function Reader({
     setSnapshot,
     update,
   } = useInspection(ws, current, true);
-  const loaded = snapshot !== null;
+  const loaded = snapshot !== null || !!automatic;
   const task = example ? exampleTask(example, report, words) : note;
   const review = assess(report, loaded, task, errors);
   const focus = report.claims.find((c) => c.claim === at)?.claim;
@@ -245,7 +249,7 @@ function Reader({
           <FileArrowUpIcon size={15} aria-hidden />
           {loading
             ? t('读取中…', 'Reading…')
-            : loaded
+            : snapshot
               ? t('更换报告', 'Replace report')
               : t('打开报告', 'Open report')}
         </button>
@@ -300,7 +304,7 @@ function Reader({
               className={`${SWITCH} py-1`}
               disabled={loading}
               onClick={() => {
-                const text = summaryText(report, review, task, example, words);
+                const text = summaryText(report, review, task, example, words, !!automatic);
                 download(
                   new Blob([text], { type: 'text/plain;charset=utf-8' }),
                   'ael-delivery.txt',
@@ -309,18 +313,20 @@ function Reader({
             >
               {t('导出摘要', 'Save summary')}
             </button>
-            <button
-              type="button"
-              className={actionLink}
-              disabled={loading}
-              onClick={() => {
-                setEditing(false);
-                setError(null);
-                setSnapshot(null);
-              }}
-            >
-              {t('关闭报告', 'Close report')}
-            </button>
+            {snapshot && (
+              <button
+                type="button"
+                className={actionLink}
+                disabled={loading}
+                onClick={() => {
+                  setEditing(false);
+                  setError(null);
+                  setSnapshot(null);
+                }}
+              >
+                {t('关闭报告', 'Close report')}
+              </button>
+            )}
           </>
         )}
       </div>
@@ -350,6 +356,7 @@ function Reader({
                 )}
         </p>
       )}
+      {!snapshot && <Current run={local} words={words} />}
       {loaded && (
         <div className="t-label flex flex-wrap items-center gap-x-2 gap-y-1.5">
           {example ? (
@@ -368,6 +375,8 @@ function Reader({
                 {examples[example].commit} ↗
               </a>
             </>
+          ) : automatic ? (
+            <strong>{t('本机采集的报告', 'Local run report')}</strong>
           ) : (
             <strong>{t('导入的报告', 'Imported report')}</strong>
           )}
@@ -377,7 +386,8 @@ function Reader({
         </div>
       )}
       <Verdict report={report} review={review} words={words} loaded={loaded} />
-      {loaded && !editing && (
+      <Comparison saved={snapshot ? null : local.latest?.comparison} words={words} />
+      {snapshot && !editing && (
         <section className="flex flex-col gap-2">
           {task && review.task && (
             <>
@@ -482,7 +492,7 @@ function Reader({
         )}
       </div>
       <CaseList
-        key={JSON.stringify([report.revision, focus, task?.claims, loaded])}
+        key={JSON.stringify([report.revision, focus, task?.claims, loaded, automatic?.generation])}
         ws={ws}
         focus={focus}
         task={task}
@@ -508,7 +518,14 @@ export function Delivery({ ws, at }: { ws: string; at?: string }) {
   });
   const words = copy(lang);
   const { phrase: t } = words;
-  const { data, error } = useQuery(checkQuery(ws, staticDemo ? {} : { assurance: true }));
+  const { data, error } = useQuery({
+    ...checkQuery(ws, staticDemo ? {} : { assurance: true }),
+    refetchInterval: (q) =>
+      !staticDemo &&
+      (q.state.error || q.state.data?.status !== 'evaluated' || !q.state.data.assurance)
+        ? 10_000
+        : false,
+  });
   const current =
     data?.status === 'evaluated' && !data.diagnostics.some((d) => d.severity === 'error')
       ? data.assurance

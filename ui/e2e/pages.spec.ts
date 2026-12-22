@@ -74,6 +74,9 @@ test('the Pages Workbench loads and switches workspaces without a daemon', async
   const map = page.getByTestId('graph');
   const doc = page.getByTestId('document');
   const perspectives = page.getByRole('navigation', { name: 'Perspectives' });
+  await expect(page).toHaveURL(/\/ael\/w\/self\?view=delivery/);
+  await expect(doc.getByRole('heading', { level: 1, name: 'Delivery report' })).toBeVisible();
+  await perspectives.getByRole('link', { name: 'System map', exact: true }).click();
   await expect(page).toHaveURL(/\/ael\/w\/self\?view=graph/);
   await expect(map).toBeVisible();
   await expect(explorer).toBeVisible();

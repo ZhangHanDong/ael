@@ -134,6 +134,12 @@ export function readSnapshot(value: unknown, current: AssuranceReport): Assuranc
     throw new Error('A required phase was blocked');
   const report = checked.status === 'evaluated' ? checked.assurance : undefined;
   if (!report || !identifier(report.revision)) throw new Error('Missing assurance data');
+  return validateReport(report, current);
+}
+
+/** The local delivery API supplies a typed assessment without a CheckReport wrapper. */
+export function validateReport(report: AssuranceReport, current: AssuranceReport): AssuranceReport {
+  if (!identifier(report.revision)) throw new Error('Invalid revision');
   if (declarations(current) !== declarations(report)) throw new Error('Different assurance plan');
   const c = report.coverage;
   const obligations = report.claims.flatMap((claim) => claim.obligations);

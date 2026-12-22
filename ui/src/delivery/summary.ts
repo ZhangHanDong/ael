@@ -34,6 +34,7 @@ export function summaryText(
   task: TaskNote | undefined,
   example: Example | undefined,
   words: Copy,
+  local = false,
 ) {
   const { phrase: t, state, verdict, action } = words;
   const limit = (text: string) => exampleLimit(example, text, words);
@@ -42,7 +43,9 @@ export function summaryText(
     t('交付报告', 'Delivery report'),
     example
       ? `${t('历史示例', 'Archived example')} · ${exampleName(example)} · ${examples[example].commit}`
-      : t('导入的报告', 'Imported report'),
+      : local
+        ? t('最近一次本机采集 · 工具链待复核', 'Last local run · toolchain not rechecked')
+        : t('导入的报告', 'Imported report'),
     `${t('运行指纹', 'Run fingerprint')} · ${report.revision}`,
     '',
     `${t('整个项目', 'Whole project')} · ${verdict[review.outcome]}`,

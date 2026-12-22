@@ -16,7 +16,7 @@ import {
   redirect,
   retainSearchParams,
 } from '@tanstack/react-router';
-import { ApiError, graphQuery } from '../ael/api';
+import { ApiError, deliveryQuery, graphQuery, staticDemo } from '../ael/api';
 import { formatGithubWorkspace, GithubFetchError, resolveGithubRef } from '../ael/github';
 import { registerViews, shellSearch, themeSearch } from '../ael/search';
 import { warmAtlas } from '../atlas/geometry';
@@ -24,6 +24,7 @@ import { ThemeSync } from '../theme/theme';
 import { findPerspective, type WorkbenchPerspective } from '../Workbench';
 import { queryClient } from './queryClient';
 import { Shell } from './Shell';
+import { chooseStartView, prefersMap } from './startView';
 import {
   PageError,
   PageNotFound,
@@ -54,8 +55,13 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/w/$ws', params: { ws: 'self' } });
+  beforeLoad: ({ location }) => {
+    throw redirect({
+      to: '/w/$ws',
+      params: { ws: 'self' },
+      search: shellSearch.parse(location.search),
+      hash: location.hash,
+    });
   },
 });
 
@@ -79,10 +85,25 @@ let activePerspectives: readonly WorkbenchPerspective[] | undefined;
 const systemRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/',
-  // A workspace opens on its System Map; every other system view names itself.
-  beforeLoad: ({ params, search }) => {
+  // Preserve explicit graph links, legacy context links and the language fragment.
+  beforeLoad: async ({ params, search, location, context }) => {
     if (search.view === undefined || search.view === 'context') {
-      throw redirect({ to: '/w/$ws', params, search: { ...search, view: 'graph' }, replace: true });
+      let view: 'graph' | 'delivery' = 'graph';
+      if (findPerspective(activePerspectives, 'delivery') && !prefersMap(search)) {
+        const graph = await context.queryClient.ensureQueryData(graphQuery(params.ws));
+        view = await chooseStartView(graph, async () =>
+          staticDemo
+            ? null
+            : context.queryClient.fetchQuery(deliveryQuery(params.ws)).catch(() => null),
+        );
+      }
+      throw redirect({
+        to: '/w/$ws',
+        params,
+        search: { ...search, view },
+        hash: location.hash,
+        replace: true,
+      });
     }
     if (
       search.view === 'graph' ||

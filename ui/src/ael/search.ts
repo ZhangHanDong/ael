@@ -81,7 +81,7 @@ export const shellSearch = themeSearch.extend({
    */
   at: entityKey.optional().catch(undefined),
 
-  // System: `graph` the atlas (where `/w/$ws` lands), `overview` the verdict and the system's
+  // System: `graph` the atlas, `overview` the verdict and the system's
   // parts, `read` the whole spec as one document, `spec` the full-screen `.ael` source browser;
   // entity: `context` is what `ael inspect` gives an agent.
   view: z

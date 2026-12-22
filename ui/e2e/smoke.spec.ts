@@ -43,5 +43,7 @@ test('entity URLs with a dotted key load directly, an unknown path says so', asy
   await page.goto('/nowhere');
   await expect(page.getByText('Nothing at /nowhere.')).toBeVisible();
   await page.goto('/');
+  await expect(page).toHaveURL(/\/w\/self\/?\?view=delivery$/);
+  await page.goto('/?view=graph');
   await expect(page).toHaveURL(/\/w\/self\/?\?view=graph$/);
 });

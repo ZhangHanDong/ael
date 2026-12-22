@@ -243,11 +243,18 @@ export function AssurancePanel({
   standalone?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const { snapshot, view, example, report, errors, setSnapshot, update, beginRead } = useInspection(
-    ws,
-    current,
-    standalone,
-  );
+  const {
+    snapshot,
+    view,
+    example,
+    report,
+    errors,
+    setSnapshot,
+    update,
+    beginRead,
+    automatic,
+    local,
+  } = useInspection(ws, current, standalone);
   const delivery = findPerspective(useWorkbenchPerspectives(), 'delivery');
   const [error, setError] = useState(false);
   const [reading, setReading] = useState(false);
@@ -329,21 +336,28 @@ export function AssurancePanel({
       )}
       <div className="t-label flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
         <strong>
-          {example
-            ? 'Archived example'
-            : snapshot
-              ? 'Imported snapshot'
-              : report.revision === 'spec-only'
-                ? 'Spec only'
-                : 'Declared plan'}
+          {automatic
+            ? 'Last local run · recorded toolchain'
+            : example
+              ? 'Archived example'
+              : snapshot
+                ? 'Imported snapshot'
+                : report.revision === 'spec-only'
+                  ? 'Spec only'
+                  : 'Declared plan'}
         </strong>
         <span title={report.revision} className="t-mono">
           {report.revision.slice(0, 12)}
         </span>
-        {snapshot && <span>{report.passed ? 'Reported pass' : 'Reported failure'}</span>}
+        {(automatic || snapshot) && (
+          <span>{report.passed ? 'Reported pass' : 'Reported failure'}</span>
+        )}
         {!!errors && <strong>Structural errors · {errors}</strong>}
       </div>
-      {standalone && (
+      {!snapshot && !automatic && local.state !== 'none' && (
+        <strong className="t-label">Local evidence pending review · {local.state}</strong>
+      )}
+      {standalone && !automatic && (
         <p className="t-body text-secondary">
           {snapshot ? (
             <>
@@ -386,7 +400,7 @@ export function AssurancePanel({
       <AssuranceInsights ws={ws} current={current} report={report} standalone={standalone} />
       <Matrix
         ws={ws}
-        key={report.revision + String(Boolean(snapshot))}
+        key={JSON.stringify([report.revision, Boolean(snapshot), automatic?.generation])}
         report={report}
         view={view}
         update={update}

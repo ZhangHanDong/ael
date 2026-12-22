@@ -6,13 +6,14 @@ import { pagesSnapshot, type SnapshotChunks, wasmBundleChunks } from './chunks';
 import { ApiError, NetworkError } from './errors';
 import { isGithubWorkspace } from './github';
 import { buildGraph, type Graph } from './graph';
-import { type ContextScope, WorkspacesReport } from './schema';
+import { type ContextScope, DeliverySnapshot, WorkspacesReport } from './schema';
 import {
   type QueryKind,
   type QueryResult,
   readLiveQuery,
   resolveFromChunks,
   type WorkbenchQuery,
+  workspaceApiBase,
 } from './transport';
 import { loadGithubWasmBundle } from './wasm';
 
@@ -110,6 +111,17 @@ export const graphQuery = (ws: string) =>
   queryOptions({
     queryKey: ['ael', ws, 'graph'],
     queryFn: () => readQuery(ws, { kind: 'graph' }),
+  });
+
+/** Only local workspaces expose the server-managed collection. */
+export const deliveryQuery = (ws: string) =>
+  queryOptions({
+    queryKey: ['ael', ws, 'delivery'],
+    enabled: !staticDemo,
+    staleTime: 0,
+    refetchInterval: 10_000,
+    queryFn: async () =>
+      staticDemo ? null : DeliverySnapshot.parse(await getJson(`${workspaceApiBase(ws)}/delivery`)),
   });
 
 export const mapQuery = (ws: string) =>

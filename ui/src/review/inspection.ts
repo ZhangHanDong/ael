@@ -2,6 +2,7 @@ import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { AssuranceReport, CheckReport } from '../ael/schema';
 import { type Filter, readSnapshot } from './assurance';
+import { useCurrent } from './current';
 
 export interface TaskNote {
   request: string;
@@ -57,6 +58,7 @@ export function readInspection(input: unknown, current: AssuranceReport) {
 // Health check has its own comparison context. Never persist the file in the URL or storage.
 export function useInspection(ws: string, current: AssuranceReport, standalone: boolean) {
   const client = useQueryClient();
+  const local = useCurrent(ws, current, standalone);
   const pending = useRef<AbortController | null>(null);
   // Both readers are keyed by workspace and revision.
   useEffect(() => () => pending.current?.abort(), []);
@@ -66,6 +68,7 @@ export function useInspection(ws: string, current: AssuranceReport, standalone: 
     return pending.current.signal;
   };
   const queryKey = ['local-assurance-snapshot', ws, current.revision, standalone];
+  const run = local.state === 'matching' ? local.latest : undefined;
   const initial = (): Inspection => ({ snapshot: null, view: initialView(current, standalone) });
   const { data: inspection = initial() } = useQuery<Inspection>({
     queryKey,
@@ -81,12 +84,42 @@ export function useInspection(ws: string, current: AssuranceReport, standalone: 
       snapshot: value,
       view: initialView(value ?? current, standalone),
     });
-  const update = (next: Partial<MatrixView>) =>
-    client.setQueryData<Inspection>(queryKey, (old = initial()) => ({
+  // A local file always takes precedence. Keep its view and provenance separate
+  // from automatically refreshed results, even when the run hashes coincide.
+  const automatic = inspection.snapshot === null ? run : undefined;
+  const localViewKey = [
+    'managed-assurance-view',
+    ws,
+    current.revision,
+    automatic?.generation,
+    automatic?.origin.revision,
+  ];
+  const { data: localView } = useQuery<MatrixView>({
+    queryKey: localViewKey,
+    queryFn: skipToken,
+    gcTime: 0,
+  });
+  const view = automatic
+    ? (localView ?? initialView(automatic.report, standalone))
+    : inspection.view;
+  const update = (next: Partial<MatrixView>) => {
+    if (automatic)
+      return client.setQueryData<MatrixView>(localViewKey, (old = view) => ({ ...old, ...next }));
+    return client.setQueryData<Inspection>(queryKey, (old = initial()) => ({
       ...old,
       view: { ...old.view, ...next },
     }));
-  return { ...inspection, report: inspection.snapshot ?? current, setSnapshot, update, beginRead };
+  };
+  return {
+    ...inspection,
+    view,
+    local,
+    automatic,
+    report: inspection.snapshot ?? automatic?.report ?? current,
+    setSnapshot,
+    update,
+    beginRead,
+  };
 }
 
 export type { MatrixView };

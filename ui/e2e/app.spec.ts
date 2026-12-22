@@ -13,7 +13,12 @@ test('core perspectives load live data with zero browser errors', async ({ page 
   const assertNoErrors = trackErrors(page);
 
   await page.goto('/w/self?theme=light');
-  // A workspace opens on its System Map, the first perspective.
+  await expect(page).toHaveURL(/[?&]view=delivery/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Delivery report' })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Perspectives' })
+    .getByRole('link', { name: 'System map', exact: true })
+    .click();
   await expect(page).toHaveURL(/[?&]view=graph/);
   await expect(page.getByRole('region', { name: 'System graph' })).toBeVisible();
 
