@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { PublishedDelivery } from '../../../src/ael/published.ts';
 import { CheckReport, EvidenceDiff } from '../../../src/ael/schema.generated.ts';
-import { PublishedDelivery } from '../../../src/delivery/published.ts';
 import { checkedExample } from './runs.mjs';
 
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));

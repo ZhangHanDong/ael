@@ -1,5 +1,5 @@
+import { publishedDelivery } from '../ael/published';
 import { originLabel } from './Current';
-import { publishedDelivery } from './published';
 import type { Copy } from './words';
 
 export const publication =

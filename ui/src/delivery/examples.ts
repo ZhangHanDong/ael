@@ -1,6 +1,6 @@
+import digests from '../ael/archive-digests.json';
 import { type AssuranceReport, CheckReport } from '../ael/schema';
 import { type Example, readInspection } from '../review/inspection';
-import digests from './archive-digests.json';
 import { checkTask } from './task';
 import type { Copy } from './words';
 

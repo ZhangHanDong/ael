@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { publishedDelivery } from '../../../src/delivery/published.ts';
+import { publishedDelivery } from '../../../src/ael/published.ts';
 import { prepare, validate } from './published.mjs';
 import { checkedExample } from './runs.mjs';
 

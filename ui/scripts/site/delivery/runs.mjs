@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import reports from '../../../src/delivery/archive-digests.json' with { type: 'json' };
+import reports from '../../../src/ael/archive-digests.json' with { type: 'json' };
 
 export function checkedExample(name) {
   const source = new URL(`./${name}.json.gz`, import.meta.url);

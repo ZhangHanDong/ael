@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EvidencePoint } from '../ael/schema.generated.ts';
+import { EvidencePoint } from './schema.generated.ts';
 
 // A public build can carry aggregates only. In particular no check identifiers,
 // arguments, log paths, user-provided text or approval assertions cross over.

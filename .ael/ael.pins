@@ -62,7 +62,7 @@
     "requirement.deterministic_verification": {
       "verifier_files": {
         "scripts/assurance/plan.json": {
-          "content_hash": "9055e23ea79e60f706358d7055336741e384f2ec20fc91e64600ac3638e4331b"
+          "content_hash": "c1b655a1dc79bde2f061cd7b9318218dfd3e2bb7aa5cafdb0d45aecf57357eb8"
         }
       },
       "verifier_symbols": {
@@ -727,7 +727,7 @@
     "invariant.scoped_evidence_gate": {
       "verifier_files": {
         "ui/scripts/site/delivery/published.test.mjs": {
-          "content_hash": "260417ec9ce512f987cbd5c05d2bd78e7385dd50d9d418d6abdb3314df6a2645"
+          "content_hash": "688cff80faf50ed37ad24cd0b3dd22ffba7d718f76f2902f96d5497c66f0eb30"
         }
       },
       "verifier_symbols": {
@@ -2424,7 +2424,7 @@
           "content_hash": "1e09d04dad582413290acfd86bf3fa3b23817610323d6ee4a600e660d883adad"
         },
         "ui/scripts/site/delivery/published.test.mjs": {
-          "content_hash": "260417ec9ce512f987cbd5c05d2bd78e7385dd50d9d418d6abdb3314df6a2645"
+          "content_hash": "688cff80faf50ed37ad24cd0b3dd22ffba7d718f76f2902f96d5497c66f0eb30"
         },
         "ui/src/delivery/managed.test.ts": {
           "content_hash": "be0f0501dc689d5936c75be559fa2354184b4c879f27c51a295dff4b8a9b9797"

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { PublishedDelivery } from '../../src/delivery/published';
+import { PublishedDelivery } from '../../src/ael/published';
 
 async function checkPublished(page: Page) {
   const raw = process.env.VITE_AEL_DELIVERY;

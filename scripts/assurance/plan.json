@@ -4292,8 +4292,8 @@
         "ui/scripts/site/delivery/runs.mjs",
         "ui/scripts/site/delivery/published.mjs",
         "ui/scripts/site/delivery/ael.json.gz",
-        "ui/src/delivery/archive-digests.json",
-        "ui/src/delivery/published.ts",
+        "ui/src/ael/archive-digests.json",
+        "ui/src/ael/published.ts",
         "ui/src/ael/schema.generated.ts"
       ]
     },
@@ -4313,8 +4313,8 @@
         "ui/scripts/site/delivery/runs.mjs",
         "ui/scripts/site/delivery/published.mjs",
         "ui/scripts/site/delivery/ael.json.gz",
-        "ui/src/delivery/archive-digests.json",
-        "ui/src/delivery/published.ts",
+        "ui/src/ael/archive-digests.json",
+        "ui/src/ael/published.ts",
         "ui/src/ael/schema.generated.ts"
       ]
     }
