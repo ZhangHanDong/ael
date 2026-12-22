@@ -153,6 +153,22 @@ test('live delivery distinguishes the recorded run, a change forecast and the ne
     await expect(diff).toContainText('逐项已过期 1');
     await expect(diff).toContainText('预计执行 1');
     await expect(verdict).not.toContainText('声明的场景全部通过');
+    // Changing the shell layout remounts the reader. Keep its file and filters in
+    // this workspace only, even when the automatic verdict is stale.
+    const filter = diff.getByRole('searchbox');
+    await filter.fill('available');
+    await diff.getByRole('checkbox').uncheck();
+    const explorer = page.getByRole('navigation', { name: 'Explorer' });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(explorer).toBeVisible();
+    await expect(diff.getByText('关闭导入的差异')).toBeVisible();
+    await expect(filter).toHaveValue('available');
+    await expect(diff.getByRole('checkbox')).not.toBeChecked();
+    await page.setViewportSize({ width: 360, height: 844 });
+    await expect(explorer).toBeHidden();
+    await expect(filter).toHaveValue('available');
+    await expect(diff).toContainText('逐项已过期 1');
+    await expect(verdict).not.toContainText('声明的场景全部通过');
     await diff.getByText('关闭导入的差异').click();
     run('assurance', 'collect', ...plan, '--reuse', first, '--out', '.cache/assurance/two');
     const res = await page.request.get(`${url}/api/w/self/delivery`);
@@ -162,6 +178,14 @@ test('live delivery distinguishes the recorded run, a change forecast and the ne
     await expect(verdict).toContainText('声明的场景全部通过');
     await expect(diff.getByText('查看本次变更')).toBeVisible();
     await diff.getByText(/相比上一次交付/).click();
+    await expect(diff.getByText('实际执行记录')).toBeVisible();
+    await expect(filter).toHaveValue('');
+    await expect(diff.getByRole('checkbox')).toBeChecked();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(explorer).toBeVisible();
+    await expect(diff.getByText('实际执行记录')).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 844 });
+    await expect(explorer).toBeHidden();
     await expect(diff.getByText('实际执行记录')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,

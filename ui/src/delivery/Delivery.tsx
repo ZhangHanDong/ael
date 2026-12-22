@@ -391,7 +391,12 @@ function Reader({
       {!(showCI && publication) && (
         <Verdict report={report} review={review} words={words} loaded={loaded} />
       )}
-      <Comparison saved={snapshot ? null : automatic?.comparison} words={words} />
+      <Comparison
+        ws={ws}
+        revision={current.revision}
+        saved={snapshot ? null : automatic?.comparison}
+        words={words}
+      />
       {snapshot && !editing && (
         <section className="flex flex-col gap-2">
           {task && review.task && (

@@ -1,3 +1,4 @@
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import type { CheckDisposition, CommitmentChange, EvidenceDiff, ReuseReason } from '../ael/schema';
 import { SWITCH } from '../chrome/controls';
@@ -42,12 +43,27 @@ function labels({ phrase: t }: Copy) {
   return { changes, checks, reasons };
 }
 
-function Details({ diff, words }: { diff: EvidenceDiff; words: Copy }) {
+interface View {
+  open: boolean;
+  query: string;
+  attention: boolean;
+  limit: number;
+}
+
+function Details({
+  diff,
+  words,
+  view,
+  update,
+}: {
+  diff: EvidenceDiff;
+  words: Copy;
+  view: View;
+  update: (patch: Partial<View>) => void;
+}) {
   const { phrase: t } = words;
   const { changes, checks, reasons } = labels(words);
-  const [query, setQuery] = useState('');
-  const [attention, setAttention] = useState(true);
-  const [limit, setLimit] = useState(12);
+  const { query, attention, limit } = view;
   const match = query.trim().toLocaleLowerCase();
   const rows = diff.checks.filter(
     ({ check: c, disposition, execution }) =>
@@ -206,20 +222,14 @@ function Details({ diff, words }: { diff: EvidenceDiff; words: Copy }) {
           className="t-label min-w-0 flex-1 border-b border-rail bg-transparent py-1"
           placeholder={t('查找检查或依赖', 'Find a check or dependency')}
           aria-label={t('筛选证据变化', 'Filter evidence changes')}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setLimit(12);
-          }}
+          defaultValue={query}
+          onChange={(e) => update({ query: e.target.value, limit: 12 })}
         />
         <label className="t-label inline-flex items-center gap-1.5">
           <input
             type="checkbox"
-            checked={attention}
-            onChange={(e) => {
-              setAttention(e.target.checked);
-              setLimit(12);
-            }}
+            defaultChecked={attention}
+            onChange={(e) => update({ attention: e.target.checked, limit: 12 })}
           />
           {t('只看待处理项', 'Needs attention only')}
         </label>
@@ -265,7 +275,7 @@ function Details({ diff, words }: { diff: EvidenceDiff; words: Copy }) {
         ))}
       </ul>
       {rows.length > limit && (
-        <button type="button" className={SWITCH} onClick={() => setLimit(limit + 25)}>
+        <button type="button" className={SWITCH} onClick={() => update({ limit: limit + 25 })}>
           {t('更多检查', 'More checks')}
         </button>
       )}
@@ -273,21 +283,38 @@ function Details({ diff, words }: { diff: EvidenceDiff; words: Copy }) {
   );
 }
 
-export function Comparison({ saved, words }: { saved?: EvidenceDiff | null; words: Copy }) {
+export function Comparison({
+  ws,
+  revision,
+  saved,
+  words,
+}: {
+  ws: string;
+  revision: string;
+  saved?: EvidenceDiff | null;
+  words: Copy;
+}) {
   const { phrase: t } = words;
-  const [file, setFile] = useState<EvidenceDiff | null>(null);
-  const [invalid, setInvalid] = useState(false);
+  // The narrow and wide shells remount the reader. As with a manually opened
+  // report, retain the file in memory for this workspace and revision only.
+  const client = useQueryClient();
+  const fileKey = ['delivery-comparison', ws, revision];
+  type Import = EvidenceDiff | 'invalid' | null;
+  const { data: source } = useQuery<Import>({ queryKey: fileKey, queryFn: skipToken, gcTime: 0 });
+  const setFile = (value: Import) => client.setQueryData(fileKey, value);
+  const invalid = source === 'invalid';
+  const file = invalid ? null : source;
   const [reading, setReading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   async function load(f: File) {
     setReading(true);
     setFile(null);
-    setInvalid(false);
     try {
       if (f.size > fileLimit) throw new Error('File too large');
-      setFile(readComparison(JSON.parse(await f.text())));
+      const text = await f.text();
+      if (input.current) setFile(readComparison(JSON.parse(text)));
     } catch {
-      setInvalid(true);
+      if (input.current) setFile('invalid');
     } finally {
       setReading(false);
     }
@@ -301,6 +328,24 @@ export function Comparison({ saved, words }: { saved?: EvidenceDiff | null; word
     }
   }, [saved]);
   const diff = file ?? local;
+  const viewKey = [
+    'delivery-comparison-view',
+    ws,
+    revision,
+    !!file,
+    diff?.mode,
+    diff?.from.revision,
+    diff?.to.revision,
+    diff?.to.collected_at,
+  ];
+  const initial: View = { open: !!file, query: '', attention: true, limit: 12 };
+  const { data: view = initial } = useQuery<View>({
+    queryKey: viewKey,
+    queryFn: skipToken,
+    gcTime: 0,
+  });
+  const update = (patch: Partial<View>) =>
+    client.setQueryData<View>(viewKey, (old = initial) => ({ ...old, ...patch }));
   return (
     <section aria-label={t('证据变化', 'Evidence diff')} className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -336,8 +381,11 @@ export function Comparison({ saved, words }: { saved?: EvidenceDiff | null; word
       )}
       {diff && (
         <details
-          open={file !== null}
-          key={JSON.stringify([diff.from.revision, diff.to.revision, !!file])}
+          key={JSON.stringify(viewKey)}
+          open={view.open}
+          onToggle={(e) => {
+            if (view.open !== e.currentTarget.open) update({ open: e.currentTarget.open });
+          }}
           className="border-l-2 border-rail pl-3"
         >
           <summary className="t-strong cursor-pointer">
@@ -355,7 +403,7 @@ export function Comparison({ saved, words }: { saved?: EvidenceDiff | null; word
             )}
           </summary>
 
-          <Details diff={diff} words={words} />
+          <Details diff={diff} words={words} view={view} update={update} />
         </details>
       )}
     </section>
