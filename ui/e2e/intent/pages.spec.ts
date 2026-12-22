@@ -6,7 +6,7 @@ test('the public self workspace exposes the redacted register on demand only', a
   await panel.getByRole('button', { name: 'Intent coverage' }).click();
   const view = panel.getByRole('region', { name: 'Intent coverage' });
   await expect(view.getByText('Published register')).toBeVisible();
-  await expect(view).toContainText('32 / 32 critical obligations linked');
+  await expect(view).toContainText('47 / 47 critical obligations linked');
   await view.getByLabel('Filter commitments').fill('independent_delivery');
   await view.locator('summary').first().click();
   await expect(view.getByText('Must reject').first()).toBeVisible();

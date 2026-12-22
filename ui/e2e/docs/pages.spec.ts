@@ -177,7 +177,7 @@ test('Evidence × Coverage opens the workspace matrix directly on desktop and mo
     await expect(panel.getByRole('searchbox')).toBeVisible();
     await expect(panel).toContainText('97 claims');
     await expect(panel).toContainText('0 observations');
-    await expect(panel).toContainText('32 critical gaps');
+    await expect(panel).toContainText('47 critical gaps');
     await panel.getByRole('button', { name: 'All', exact: true }).click();
     await expect(panel.locator('details details')).toHaveCount(97);
     await expect(panel).toContainText('language_pack_isolation');

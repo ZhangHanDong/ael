@@ -1,5 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { withoutManagedRun } from './delivery/empty';
+
+test.beforeEach(async ({ page }) => {
+  await withoutManagedRun(page);
+});
 
 const register = JSON.parse(
   readFileSync(new URL('../../scripts/assurance/intents.json', import.meta.url), 'utf8'),
@@ -19,7 +24,7 @@ test('local commitments link every critical obligation, survive layout changes a
   const view = panel.getByRole('region', { name: 'Intent coverage' });
   await expect(view.getByText('No register')).toBeVisible();
   await view.getByLabel('Intent register').setInputFiles(file(register));
-  await expect(view).toContainText('32 / 32 critical obligations linked');
+  await expect(view).toContainText('47 / 47 critical obligations linked');
   await view.getByLabel('Filter commitments').fill('tracked_and_untracked');
   await expect(view.locator('summary')).toHaveCount(1);
   await view.locator('summary').click();
@@ -43,7 +48,7 @@ test('local commitments link every critical obligation, survive layout changes a
     .setInputFiles(file({ ...register, commitments: register.commitments.slice(1) }));
   await expect(view.getByRole('alert')).toHaveCount(0);
   await expect(view.getByLabel('Filter commitments')).toHaveValue('');
-  await expect(view).toContainText('31 / 32 critical obligations linked');
+  await expect(view).toContainText('46 / 47 critical obligations linked');
   await expect(view.getByText('Unlinked')).toBeVisible();
   await view.getByRole('button', { name: 'Clear local file' }).click();
   await expect(view.getByText('No register')).toBeVisible();

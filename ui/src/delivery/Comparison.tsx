@@ -97,6 +97,18 @@ function Details({ diff, words }: { diff: EvidenceDiff; words: Copy }) {
         <span>
           {t('场景', 'Cases')} +{n.added_scopes} −{n.removed_scopes}
         </span>
+        {workspace && (
+          <>
+            <span>
+              {t('逐项已过期', 'Stale checks')}{' '}
+              {diff.checks.filter((c) => c.disposition === 'stale').length}
+            </span>
+            <span>
+              {t('需重新验证', 'Reverification required')}{' '}
+              {diff.checks.filter((c) => c.disposition === 'needs_reverification').length}
+            </span>
+          </>
+        )}
       </div>
       <div className="t-body flex flex-wrap gap-x-3 gap-y-1.5 tabular-nums">
         <strong>
@@ -148,7 +160,7 @@ function Details({ diff, words }: { diff: EvidenceDiff; words: Copy }) {
         )}
         {to.coverage.stale_records > 0 && (
           <strong>
-            {t('过期记录', 'Stale records')} {to.coverage.stale_records}
+            {t('按整体版本过期的记录', 'Records stale by revision')} {to.coverage.stale_records}
           </strong>
         )}
         {to.coverage.critical_gaps > 0 && (
@@ -336,7 +348,13 @@ export function Comparison({ saved, words }: { saved?: EvidenceDiff | null; word
             {diff.mode === 'workspace'
               ? t('工作区预测', 'Workspace forecast')
               : t('两次运行', 'Two collected runs')}
+            {!file && (
+              <span className="t-label ml-2 underline underline-offset-2">
+                {t('查看本次变更', 'View changes')}
+              </span>
+            )}
           </summary>
+
           <Details diff={diff} words={words} />
         </details>
       )}

@@ -150,6 +150,7 @@ test('live delivery distinguishes the recorded run, a change forecast and the ne
     const diff = page.getByRole('region', { name: '证据变化' });
     await expect(diff).toContainText('增量预测');
     await expect(diff).toContainText('已过期');
+    await expect(diff).toContainText('逐项已过期 1');
     await expect(diff).toContainText('预计执行 1');
     await expect(verdict).not.toContainText('声明的场景全部通过');
     await diff.getByText('关闭导入的差异').click();
@@ -159,6 +160,7 @@ test('live delivery distinguishes the recorded run, a change forecast and the ne
     expect(two.latest?.comparison?.totals).toEqual(forecast.totals);
     await page.getByRole('button', { name: '刷新记录' }).click();
     await expect(verdict).toContainText('声明的场景全部通过');
+    await expect(diff.getByText('查看本次变更')).toBeVisible();
     await diff.getByText(/相比上一次交付/).click();
     await expect(diff.getByText('实际执行记录')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -167,6 +169,7 @@ test('live delivery distinguishes the recorded run, a change forecast and the ne
     write('src/lib.rs', 'pub fn available()->bool{false}\n');
     await expect(page.getByText('受检输入已变化，当前交付待重验')).toBeVisible({ timeout: 20_000 });
     await expect(verdict).not.toContainText('声明的场景全部通过');
+    await expect(diff.getByText(/相比上一次交付/)).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await stop();

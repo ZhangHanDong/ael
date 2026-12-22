@@ -391,7 +391,7 @@ function Reader({
       {!(showCI && publication) && (
         <Verdict report={report} review={review} words={words} loaded={loaded} />
       )}
-      <Comparison saved={snapshot ? null : local.latest?.comparison} words={words} />
+      <Comparison saved={snapshot ? null : automatic?.comparison} words={words} />
       {snapshot && !editing && (
         <section className="flex flex-col gap-2">
           {task && review.task && (
@@ -564,7 +564,13 @@ export function Delivery({ ws, at }: { ws: string; at?: string }) {
             ) : !data ? (
               <p>{t('正在读取验证计划…', 'Reading the plan…')}</p>
             ) : current ? (
-              <Reader key={current.revision} ws={ws} current={current} at={at} words={words} />
+              <Reader
+                key={JSON.stringify([ws, current.revision])}
+                ws={ws}
+                current={current}
+                at={at}
+                words={words}
+              />
             ) : (
               <div className="flex flex-col items-start gap-3">
                 <p className="t-lead">
