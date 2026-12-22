@@ -75,7 +75,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: v1-rust
+          # Older caches may contain workspace crates built from pinned archives.
+          prefix-key: v2-rust-candidate
           # Pull requests restore main's cache but don't save their own, so they can't evict it.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -89,13 +90,17 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/review"
           build_reference() (
-            local ref="$1" name="$2" src="$RUNNER_TEMP/$2-src"
+            # These archives can have the same Cargo package versions as the
+            # checkout. Keep each target tree separate, even on a warm runner.
+            local ref="$1" name="$2" src="$RUNNER_TEMP/$2-src" target="$RUNNER_TEMP/$2-target"
             mkdir "$src"
+            test ! -e "$target"
             git archive "$ref" | tar -x -C "$src"
             cd "$src"
-            cargo build --locked -p ael-cli --bin ael --no-default-features --target-dir "$GITHUB_WORKSPACE/target"
-            mv "$GITHUB_WORKSPACE/target/debug/ael" "$RUNNER_TEMP/$name"
+            cargo build --locked -p ael-cli --bin ael --no-default-features --target-dir "$target"
+            mv "$target/debug/ael" "$RUNNER_TEMP/$name"
             sha256sum "$RUNNER_TEMP/$name" > "$RUNNER_TEMP/$name.sha256"
+            cargo clean --target-dir "$target"
           )
           build_reference 115d079f3d45e3ffae74b49e5e120bd52e92c8eb legacy-ael
           case "$AEL_BASE" in
