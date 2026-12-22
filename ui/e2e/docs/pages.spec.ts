@@ -1,4 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+async function openMap(page: Page) {
+  await page.goto('./');
+  await expect(page).toHaveURL(/\/ael\/w\/self\?view=delivery/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Delivery report' })).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: 'Perspectives' });
+  await tabs.getByRole('link', { name: 'System map', exact: true }).click();
+  await expect(page).toHaveURL(/\/ael\/w\/self\?view=graph/);
+}
 
 test('the Workbench links to scoped results, docs, and the embedded skills', async ({ page }) => {
   await page.goto('./');
@@ -128,7 +137,7 @@ test('a pending workspace switch restores the graph and its panes', async ({ pag
   const workspace = page.getByRole('combobox', { name: 'Workspace' });
   const dock = page.getByRole('complementary', { name: '.ael spec' });
   const graph = page.getByTestId('graph');
-  await page.goto('./');
+  await openMap(page);
   await expect(graph).toBeVisible();
   await dock.getByRole('button', { name: 'Close .ael pane' }).click();
   await expect(dock).toBeHidden();
@@ -169,7 +178,13 @@ test('Evidence × Coverage opens the workspace matrix directly on desktop and mo
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 860 });
     await page.goto('./');
+    const report = tabs.getByRole('link', { name: 'Delivery report', exact: true });
+    await expect(report).toHaveAttribute('aria-current', 'page');
+    await expect(report).toBeInViewport({ ratio: 0.98 });
     await expect(evidence).toBeInViewport({ ratio: 0.98 });
+    await expect(tabs.getByRole('link', { name: 'System map', exact: true })).toBeInViewport({
+      ratio: 0.98,
+    });
     await evidence.click();
     await expect(page).toHaveURL(/\/ael\/w\/self\/assurance(?:\?|$)/);
     await expect(evidence).toHaveAttribute('aria-current', 'page');
@@ -204,7 +219,7 @@ test('Pages serves Workbench deep links in place and leaves the handbook alone',
   page,
   baseURL,
 }) => {
-  await page.goto('./');
+  await openMap(page);
   await expect(page.getByTestId('graph')).toBeVisible();
   const scope = new URL('w/', baseURL).href;
   await expect

@@ -18,7 +18,7 @@ const EXACT = { exact: true, includeSearch: true } as const;
 export const PERSPECTIVES = 36;
 
 const TAB =
-  't-label inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 focus-inset pointer-coarse:h-9';
+  't-label inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap px-1 focus-inset sm:px-2.5 pointer-coarse:h-9';
 const tab = (current: boolean) =>
   `${TAB} ${current ? 'bg-invert text-on-invert' : 'text-secondary hover:bg-selection hover:text-ink'}`;
 
@@ -60,6 +60,20 @@ export function Perspectives({
       {link(tab(current))}
     </span>
   );
+  const extra = (p: (typeof extraPerspectives)[number]) =>
+    item(p.label, system(p.id), (className) => (
+      <Link
+        activeOptions={EXACT}
+        to="/w/$ws"
+        params={{ ws }}
+        search={(prev) => atPerspective(shellSearch.parse(prev), p, entity)}
+        aria-current={system(p.id) ? 'page' : undefined}
+        className={className}
+      >
+        {p.icon}
+        {p.label}
+      </Link>
+    ));
   return (
     <div
       className="flex items-center gap-1 border-resting border-b bg-panel pr-2 pl-2"
@@ -68,7 +82,7 @@ export function Perspectives({
       <nav
         ref={row}
         aria-label="Perspectives"
-        className="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        className="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [--fade-size:8px]"
       >
         {item('System map', system('graph'), (className) => (
           <Link
@@ -103,6 +117,8 @@ export function Perspectives({
             Evidence × Coverage
           </Link>
         ))}
+        {/* Keep the report and its evidence together, including on a 360px screen. */}
+        {extraPerspectives.filter((p) => p.id === 'delivery').map(extra)}
         {item('Overview', system('overview'), (className) => (
           <Link
             activeOptions={EXACT}
@@ -172,21 +188,7 @@ export function Perspectives({
             .ael
           </Link>
         ))}
-        {extraPerspectives.map((p) =>
-          item(p.label, system(p.id), (className) => (
-            <Link
-              activeOptions={EXACT}
-              to="/w/$ws"
-              params={{ ws }}
-              search={(prev) => atPerspective(shellSearch.parse(prev), p, entity)}
-              aria-current={system(p.id) ? 'page' : undefined}
-              className={className}
-            >
-              {p.icon}
-              {p.label}
-            </Link>
-          )),
-        )}
+        {extraPerspectives.filter((p) => p.id !== 'delivery').map(extra)}
         {/* A snapshot has no Git history: the revision diff is a dead end there. */}
         {!staticDemo &&
           item('Revision diff', subject.kind === 'change', (className) => (
@@ -219,11 +221,11 @@ export function Perspectives({
       {staticDemo && import.meta.env.VITE_STATIC_DOCS === '1' && (
         <a
           href={`${import.meta.env.BASE_URL}docs/`}
-          className={tab(false)}
+          className={`${tab(false)} min-w-7 justify-center`}
           aria-label="Evidence × Coverage docs"
         >
           <BookOpenIcon size={15} aria-hidden />
-          Docs
+          <span className="hidden sm:inline">Docs</span>
         </a>
       )}
     </div>
