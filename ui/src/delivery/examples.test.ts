@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { CheckReport } from '../ael/schema';
 import { readSnapshot } from '../review/assurance';
 import { assess } from './assessment';
-import { comparisons, examples, exampleTask } from './examples';
+import { comparisons, examples, exampleTask, loadExample } from './examples';
 import { summaryText } from './summary';
 import { copy } from './words';
 
@@ -82,4 +82,33 @@ it.each(['relax-lab-before', 'relax-lab'] as const)('shows only observed results
   expect(summary).toContain('263 行');
   expect(summary).toContain('两次读取之间');
   expect(summary).toContain('独立发布审批未经认证');
+});
+
+it('pins the complete archive across plan changes and keeps local imports strict', async () => {
+  const bytes = gunzipSync(
+    readFileSync(new URL('../../scripts/site/delivery/ael.json.gz', import.meta.url)),
+  );
+  const input = JSON.parse(bytes.toString());
+  const parsed = CheckReport.parse(input);
+  if (parsed.status !== 'evaluated' || !parsed.assurance) throw new Error('Missing archive');
+  const current = parsed.assurance;
+  for (const claim of current.claims) {
+    if (claim.critical) delete claim.declared_gaps;
+  }
+  expect(() => readSnapshot(input, current)).toThrow('Different assurance plan');
+  const signal = new AbortController().signal;
+  const fetch = vi.spyOn(globalThis, 'fetch');
+  try {
+    await expect(loadExample('tokio', 'ael', signal)).rejects.toThrow('Different workspace');
+    expect(fetch).not.toHaveBeenCalled();
+    fetch.mockResolvedValueOnce(new Response(bytes.toString()));
+    const archived = await loadExample('self', 'ael', signal);
+    expect(archived.claims.flatMap((c) => c.declared_gaps ?? [])).toHaveLength(29);
+    expect(current.claims.flatMap((c) => c.declared_gaps ?? [])).toHaveLength(25);
+    // Keep the expected revision and substitute only the declarations.
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify(parsed)));
+    await expect(loadExample('self', 'ael', signal)).rejects.toThrow('Different archived content');
+  } finally {
+    fetch.mockRestore();
+  }
 });

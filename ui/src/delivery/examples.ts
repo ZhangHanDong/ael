@@ -1,5 +1,6 @@
-import type { AssuranceReport } from '../ael/schema';
+import { type AssuranceReport, CheckReport } from '../ael/schema';
 import { type Example, readInspection } from '../review/inspection';
+import digests from './archive-digests.json';
 import { checkTask } from './task';
 import type { Copy } from './words';
 
@@ -176,16 +177,19 @@ export function exampleTask(key: Example, report: AssuranceReport, { phrase: t }
   );
 }
 
-export async function loadExample(
-  ws: string,
-  current: AssuranceReport,
-  key: Example,
-  signal: AbortSignal,
-) {
+export async function loadExample(ws: string, key: Example, signal: AbortSignal) {
   if (examples[key].ws !== ws) throw new Error('Different workspace');
   const response = await fetch(`${import.meta.env.BASE_URL}docs/runs/${key}.json`, { signal });
   if (!response.ok) throw new Error('Archive unavailable');
-  const { report, errors } = readInspection(await response.json(), current);
+  // A curated archive belongs to its recorded plan. Pin all bytes (including the
+  // declarations) before reading them. User-supplied files never take this path.
+  const bytes = await response.arrayBuffer();
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const hex = Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex !== digests[key]) throw new Error('Different archived content');
+  const input = CheckReport.parse(JSON.parse(new TextDecoder().decode(bytes)));
+  if (input.status !== 'evaluated' || !input.assurance) throw new Error('Missing archive');
+  const { report, errors } = readInspection(input, input.assurance);
   if (errors || report.revision !== examples[key].run) throw new Error('Different archived run');
   return report;
 }

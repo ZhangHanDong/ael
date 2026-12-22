@@ -180,7 +180,8 @@ function Reader({
   const review = assess(report, loaded, task, errors);
   const focus = report.claims.find((c) => c.claim === at)?.claim;
   const title = (c: ClaimAssessment) =>
-    exampleTitle(example, c.claim, words) ?? (graph.get(c.claim)?.entity.title || c.statement);
+    exampleTitle(example, c.claim, words) ??
+    (example ? c.statement : graph.get(c.claim)?.entity.title || c.statement);
   const choices = comparisons(ws, words);
   const canShowExamples =
     staticDemo && import.meta.env.VITE_STATIC_DOCS === '1' && (ws === 'self' || choices.length > 0);
@@ -191,7 +192,7 @@ function Reader({
     setError(null);
     try {
       if (typeof source === 'string') {
-        const run = await loadExample(ws, current, source, signal);
+        const run = await loadExample(ws, source, signal);
         if (signal.aborted) return;
         exampleTask(source, run, words);
         setSnapshot(run, { example: source });
