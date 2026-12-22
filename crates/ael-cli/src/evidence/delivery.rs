@@ -104,10 +104,7 @@ impl Attempt {
         diff::recorded_point(&mut origin, &run)?;
         let mut files = run.context.files.clone();
         files.extend(run.context.supplemental.clone());
-        let plan = std::path::absolute(plan)?
-            .strip_prefix(&self.root)
-            .ok()
-            .map(Path::to_owned);
+        let plan = store::worktree_relative(&self.root, plan)?;
         let mut current = Projection {
             delivery: SavedDelivery {
                 generation: self.generation,

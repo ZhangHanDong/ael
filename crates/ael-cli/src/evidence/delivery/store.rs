@@ -87,12 +87,30 @@ fn ensure_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
+// The user may have entered the worktree through an alias (e.g. /tmp on
+// macOS). Resolve the root prefix only. Preserve every component below it
+// so the normal no-link rules still apply to the cache and to input files.
+pub(super) fn worktree_relative(root: &Path, path: &Path) -> Result<Option<PathBuf>> {
+    let full = std::path::absolute(path)?;
+    if let Ok(relative) = full.strip_prefix(root) {
+        return Ok(Some(relative.to_owned()));
+    }
+    for prefix in full.ancestors().skip(1) {
+        if prefix.canonicalize().is_ok_and(|real| real == root) {
+            return Ok(Some(full.strip_prefix(prefix)?.to_owned()));
+        }
+    }
+    Ok(None)
+}
+
 /// Direct child runs and the existing RUN/evidence convention are managed.
 /// Arbitrary --out locations must leave even the pointer untouched.
 pub(super) fn managed(root: &Path, directory: &Path) -> Result<bool> {
-    let full = std::path::absolute(directory)?;
+    let Some(full) = worktree_relative(root, directory)? else {
+        return Ok(false);
+    };
     let cache = root.join(CACHE);
-    let Ok(path) = full.strip_prefix(&cache) else {
+    let Ok(path) = full.strip_prefix(CACHE) else {
         return Ok(false);
     };
     relative(path)?;
@@ -103,7 +121,7 @@ pub(super) fn managed(root: &Path, directory: &Path) -> Result<bool> {
     ensure_directory(&root.join(".cache"))?;
     ensure_directory(&cache)?;
     if nested {
-        ensure_directory(full.parent().context("missing run parent")?)?;
+        ensure_directory(&root.join(full.parent().context("missing run parent")?))?;
     }
     Ok(true)
 }

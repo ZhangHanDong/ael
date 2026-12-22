@@ -189,3 +189,31 @@ fn a_late_completion_cannot_replace_a_newer_attempt() {
     );
     assert_eq!(read(&addr, "self"), newest);
 }
+
+#[cfg(unix)]
+#[test]
+fn an_alias_of_the_worktree_does_not_hide_a_managed_collection() {
+    let repo = fixture();
+    let tmp = tempfile::tempdir().unwrap();
+    let alias = tmp.path().join("alias");
+    std::os::unix::fs::symlink(repo.root(), &alias).unwrap();
+    let out = alias.join(SECOND);
+    let plan = alias.join("plan.json");
+    super::run(
+        &repo,
+        &[
+            "assurance",
+            "collect",
+            "--plan",
+            plan.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+            "--require-complete",
+        ],
+        0,
+    );
+    let (_server, addr) = spawn_http_server(repo.root(), &[OsStr::new("--api-only")]);
+    let visible = read(&addr, "self");
+    assert_eq!(visible.attempt, Attempt::Completed);
+    assert_eq!(visible.inputs, InputMatch::Matching);
+}
