@@ -388,7 +388,15 @@ export function Comparison({
           }}
           className="border-l-2 border-rail pl-3"
         >
-          <summary className="t-strong cursor-pointer">
+          <summary
+            className="t-strong cursor-pointer"
+            onClickCapture={(event) => {
+              // A layout change can replace the details element before its
+              // queued toggle event. Save the activation before the remount.
+              event.preventDefault();
+              client.setQueryData<View>(viewKey, (old = initial) => ({ ...old, open: !old.open }));
+            }}
+          >
             {file
               ? t('导入的差异', 'Imported diff')
               : t('相比上一次交付', 'Since the previous delivery')}
