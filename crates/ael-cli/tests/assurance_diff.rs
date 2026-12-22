@@ -1,4 +1,9 @@
 //! Public, offline evidence comparison with a real checked-inventory shape.
+#[path = "assurance/delivery.rs"]
+mod delivery;
+#[path = "support/http.rs"]
+mod http;
+
 use std::fs;
 use std::process::{Command, Output};
 
@@ -55,7 +60,14 @@ fn fixture() -> TestRepo {
             "tests/endpoints.mjs",
             r#"
 import {test} from 'node:test';
-import {appendFileSync} from 'node:fs';
+import {appendFileSync,existsSync,writeFileSync} from 'node:fs';
+if(process.env.AEL_TEST_SLOW_CAPTURE){
+  writeFileSync('.cache/ready','');
+  const deadline = Date.now() + 30000;
+  while(!existsSync('.cache/resume') && Date.now() < deadline) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20);
+  }
+}
 for (const name of ['left','right']) test(name, () => appendFileSync('called.txt', name));
 "#,
         )

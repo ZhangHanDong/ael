@@ -134,6 +134,17 @@ fn shared(plan: &Plan, index: Option<usize>) -> Option<CheckIdentity> {
 pub(super) fn compare_runs(previous: &Run, next: &Run) -> Result<EvidenceDiff> {
     let before = previous.replay()?;
     let after = next.replay()?;
+    let mut result = compare_recorded(&before, &selection(&previous.plan), next, &after)?;
+    recorded_point(&mut result.from, previous)?;
+    Ok(result)
+}
+
+pub(super) fn compare_recorded(
+    before: &AssuranceReport,
+    selected: &BTreeSet<CheckIdentity>,
+    next: &Run,
+    after: &AssuranceReport,
+) -> Result<EvidenceDiff> {
     let details = next
         .plan
         .checks
@@ -151,14 +162,7 @@ pub(super) fn compare_runs(previous: &Run, next: &Run) -> Result<EvidenceDiff> {
             )
         })
         .collect();
-    let mut result = EvidenceDiff::between(
-        &before,
-        &after,
-        ComparisonMode::Runs,
-        &selection(&previous.plan),
-        details,
-    );
-    recorded_point(&mut result.from, previous)?;
+    let mut result = EvidenceDiff::between(before, after, ComparisonMode::Runs, selected, details);
     recorded_point(&mut result.to, next)?;
     Ok(result)
 }

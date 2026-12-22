@@ -343,6 +343,7 @@ fn api_router() -> Router<Arc<DaemonState>> {
         .route("/api/w/{ws}/contract", get_only(api_contract))
         .route("/api/w/{ws}/scan", get_only(api_scan))
         .route("/api/w/{ws}/check", get_only(api_check))
+        .route("/api/w/{ws}/delivery", get_only(api_delivery))
         .route("/api/w/{ws}/history/{key}", get_only(api_history))
         .route("/api/w/{ws}/context", get_only(api_context_keys))
         .route("/api/w/{ws}/context/{key}", get_only(api_context))
@@ -470,6 +471,28 @@ async fn api_scan(
 ) -> Result<Response, ApiRejection> {
     let (root, scan) = state.run_engine(&ws, Engine::scan).await?;
     Ok(relativized_json_response(&scan, &root))
+}
+
+/// Only the server-selected worktree has a delivery cache. No paths, trust
+/// policies, tool arguments, or evidence bundles are accepted over HTTP.
+async fn api_delivery(
+    State(state): State<Arc<DaemonState>>,
+    AxumPath(ws): AxumPath<String>,
+    uri: Uri,
+) -> Result<Response, ApiRejection> {
+    if uri.query().is_some() {
+        return Err(ApiRejection::bad_request(
+            "delivery does not accept query parameters",
+        ));
+    }
+    let (root, snapshot) = state
+        .run_check(&ws, |engine| Ok(crate::evidence::delivery::read(engine)))
+        .await?;
+    let mut response = relativized_json_response(&snapshot, &root);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }
 
 /// `GET /api/w/{ws}/check[?strict=true][&base=<rev>][&assurance=true]`, with the same semantics as

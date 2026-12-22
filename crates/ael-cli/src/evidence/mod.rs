@@ -3,6 +3,7 @@
 mod adapter;
 mod advanced;
 mod audit;
+pub(crate) mod delivery;
 mod dependencies;
 mod diff;
 mod history;
@@ -65,7 +66,8 @@ pub(crate) enum Action {
         /// Reviewed JSON selection of checks and runner settings.
         #[arg(long)]
         plan: PathBuf,
-        /// New report directory outside the indexed inputs.
+        /// New directory outside indexed inputs. Runs in .cache/assurance/NAME
+        /// or .cache/assurance/NAME/evidence publish a local Workbench snapshot.
         #[arg(long)]
         out: PathBuf,
         /// Revalidate a prior trusted run. Execute new, changed and unsupported checks.
@@ -357,6 +359,12 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
             )
         }
     };
+    let managed = out
+        .as_deref()
+        .map(|directory| delivery::Attempt::begin(&root, directory))
+        .transpose()
+        .map_err(invalid)?
+        .flatten();
     // Do not start a test, or even probe a toolchain, if structural checks block.
     let mut engine = Engine::new(EngineConfig::new(&root).with_base(options.base.clone()))?;
     let preflight = engine.assurance("", vec![], options.require_complete)?;
@@ -514,6 +522,15 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
         history::save(&directory.join("report.json"), &report)?;
         // Publish the input bundle last. Incomplete directories are never replayable.
         history::save(&directory.join("evidence.json"), &bundle).context("publishing evidence")?;
+        if let Some(managed) = managed {
+            managed
+                .complete(
+                    directory,
+                    plan_file.as_deref().context("missing plan file")?,
+                    after,
+                )
+                .map_err(invalid)?;
+        }
     }
     assurance::emit(&report, &options.output, stdout)
 }
