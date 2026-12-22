@@ -10,20 +10,35 @@ The task builds the Workbench before compiling the CLI so each Cargo test can re
 
 ## Read a delivery report
 
-In the Workbench select **Delivery report** and open a saved `report.json`. Select **Add task details** to describe the original request, record the change and choose the relevant requirements. **Save summary** exports a short text file. **Save task and report** keeps the original report and the note in a JSON file that the same view can open again.
+Run `target/debug/ael serve` from a second terminal in the same worktree. **Delivery report** reads the last managed collection when its inputs match. The server does not run tests or probe the toolchain. A missing or changed input, a different checkout or an incomplete attempt can withhold the verdict. For a manual review, choose **Open report** with the matching `report.json`. Select **Add task details** to describe the original request, record the change and choose the relevant requirements. **Save summary** exports a short text file. **Save task and report** keeps the original report and the note in a JSON file that the same view can open again.
 
-An agent can attach the same context after a run. Write to a new file outside the run directory. The input must contain the selected claim IDs.
+Set `run` to the printed run directory. An agent can attach the same context after a run. Write to a new file outside the run directory. The input must contain the selected claim IDs.
 
 ```sh
 node scripts/assurance/delivery.mjs --run "$run" \
   --request 'Will one missing critical check prevent delivery?' \
   --changes 'Checked the gate and the handling of opposing records.' \
-  --claim invariant.scoped_evidence_gate > delivery.json
+  --claim invariant.scoped_evidence_gate > .cache/assurance/delivery.json
 ```
 
 The [packaging script](delivery.mjs) accepts repeated `--claim` flags and emits `ael-delivery/1`. It copies the run revision and preserves the entire result, including failures. Task notes and selections are supplied context and carry no authority. The reader checks the declarations against the open workspace. Use **Full evidence matrix** to inspect the same file, and replay the original run to check it against the checkout.
 
 For [maintaining this fork](../upstream/README.md), preview upstream changes before updating the checkout. Recheck the plan and collect again when its inputs change.
+
+## Compare a run with new work
+
+Use actual paths for `first` and `second`. Keep exports under the ignored `.cache/assurance/` directory so they do not make a clean checkout dirty. The first command forecasts a trusted worktree change. The second reads the recorded executions from the later collection. Open either JSON with **Open evidence diff**. A forecast cannot supply evidence for the new code.
+
+```sh
+target/debug/ael assurance diff --from "$first" --plan scripts/assurance/plan.json \
+  --graph-base HEAD --require-complete --expect scripts/assurance/expectations.json \
+  --intents scripts/assurance/intents.json --json > .cache/assurance/forecast.json
+target/debug/ael assurance diff --from "$first" --to "$second" --json > .cache/assurance/recorded.json
+```
+
+For automatic comparison, keep the two complete run directories in the same worktree under `.cache/assurance/<name>` or `.cache/assurance/<name>/evidence`. Only the collector advances `latest.json`. The Workbench does not guess from folder timestamps. A newer failed attempt remains visible even when the earlier report passed.
+
+The plan now maps 97 claims to 144 scopes and 282 required checks. The 25 explicit limits remain separate from unsupported scopes. Tests cover moving Git refs, preflight failures with missing verifiers, projection over all entity kinds and separation of HTTP workspaces and control routes. Read the [boundaries](../../.ael/assurance/boundaries.k) and [comparison obligations](../../.ael/assurance/comparison.k) for their actual scope.
 
 ## Check the plan before execution
 
@@ -36,7 +51,7 @@ The [checklist](expectations.json) preserves selected commitments independently 
 
 ## Check the critical commitments
 
-[The register](intents.json) links source statements at `115d079`, `0ee0624` and `0fc2050` to assumptions, forbidden outcomes and exact selections for 32 critical obligations across 21 claims. All 66 critical checks have links. The [original checklist](expectations.json) still protects its 14 selections, including three outside those critical obligations. These are complementary audits. Both inventories are engineering proposals until the responsible people review them.
+[The register](intents.json) links source statements at `115d079`, `0ee0624`, `0fc2050` and `93fc82b` to assumptions, forbidden outcomes and exact selections for 47 critical obligations across 22 claims. All 87 critical checks have links. The [original checklist](expectations.json) still protects its 14 selections, including three outside those critical obligations. These are complementary audits. Both inventories are engineering proposals until the responsible people review them.
 
 ```sh
 target/debug/ael assurance intent --plan scripts/assurance/plan.json \
@@ -45,7 +60,7 @@ node --test scripts/assurance/controls.mjs
 node scripts/assurance/challenge.mjs
 ```
 
-The last command needs the Git history for the cited revisions. It looks up each excerpt in its original file, then runs the public CLI against disposable copies of the register. One batch rewrites the 32 forbidden outcomes. Another substitutes every named test. Two complementary subsets omit each of the 66 checks once. The script requires an individual finding for every affected row, followed by a clean comparison of the original. This measures omission detection in the register. To measure how a test handles an implementation fault, see the [Tokio cancellation experiment](../../ui/scripts/showcase/tokio/README.md#challenge-the-two-tests).
+The last command needs the Git history for the cited revisions. It looks up each excerpt in its original file, then runs the public CLI against disposable copies of the register. One batch rewrites the 47 forbidden outcomes. Another substitutes every named test. Two complementary subsets omit each of the 87 checks once. The script requires an individual finding for every affected row, followed by a clean comparison of the original. This measures omission detection in the register. To measure how a test handles an implementation fault, see the [Tokio cancellation experiment](../../ui/scripts/showcase/tokio/README.md#challenge-the-two-tests).
 
 Review the source excerpt and ask which assertion would fail for the forbidden outcome. A listed outcome describes a challenge to try. Only an actual failed assertion under the intended fault demonstrates detection. Run `mise run assurance-bootstrap` with `AEL_REFERENCE_BIN` and `AEL_REFERENCE_SHA256` to compare seven control cases against a pinned earlier binary. CI builds the legacy control from `115d079` and uses the legacy mode for the changed report format. A comparison on the same runner is regression evidence and cannot grant independent approval.
 
@@ -107,7 +122,7 @@ The approval job has read-only permissions. It restores the WASI input and the r
 ## Maintain a check
 
 1. Locate the claim with `ael inspect` and read the edit contracts for its implementation and verifier. Follow the repository's review rules for protected files.
-2. In `.ael/assurance/`, state the falsifiable property, its observation boundary and the reason each assertion supports it. `critical.k` covers the original safety and security invariants. `invariants.k`, `intent.k`, `interfaces.k` and `behavior.k` cover the other original claims. `protocol.k` and `delivery.k` cover the evidence system, independent approval and invalidation rules.
+2. In `.ael/assurance/`, state the falsifiable property, its observation boundary and the reason each assertion supports it. `critical.k` covers the original safety and security invariants. `invariants.k`, `intent.k`, `interfaces.k` and `behavior.k` cover the other original claims. `protocol.k` and `delivery.k` cover the evidence system, independent approval and invalidation rules. `boundaries.k` and `comparison.k` cover the newly exercised invariants, receipt comparisons and reader checks.
 3. Add the exact Cargo target and test name or the exact Node test name to the reviewed plan. Include relevant files outside the source index as global or per-task inputs. The plan and the shared Vitest result checker have their own locked file bindings.
 4. Demonstrate an expected failure, inspect each intentional lock delta and rerun the complete gate on the reviewed version. Review a new property for omissions even when the gate is green.
 

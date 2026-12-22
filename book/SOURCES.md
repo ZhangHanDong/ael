@@ -4,17 +4,28 @@ The implementation baseline is [ZhangHanDong/ael at aeaf71f][baseline].
 The `up-` rows cite [0xff-ai/ael at ef0849c][original], the upstream parent of that merge.
 The `pack-` rows cite the language-pack revision 4601933 used by the current lab.
 The reading guide, archive and checklist (`reader`, `buttons`, `older`, `selection`, `archive` and `checklist`) cite the report update at `64cec35`. The self-check ran on `cedf818`.
+The `delivery-` rows cite the managed-run and comparison implementation at `60a0895`. The revised exercise ships with this edition.
 Each **Verified** row has been checked at the indicated revision.
 That label applies to the cited passage only. Archived runs have their own
 source revisions and environments. They do not certify this checkout.
 
-键名以 `up-` 开头的引用指向历史上游版本，`pack-` 指向实验采用的上游版本 4601933，读者导览、归档和清单的六段引用取自 `64cec35`，对应的自检运行基于 `cedf818`。其余源码行指向本书的 fork 基线。
+键名以 `up-` 开头的引用指向历史上游版本，`pack-` 指向实验采用的上游版本 4601933，读者导览、归档和清单的六段引用取自 `64cec35`，对应的自检运行基于 `cedf818`。`delivery-` 行引用 `60a0895` 的交付和差异实现。其余源码行指向本书的 fork 基线。
 本表的 **Verified** 表示已核对所引版本的原文。归档实验保留自己的版本和运行环境。
 [采购练习][kit]和交互算例是本书新写的教学材料，随本书交付。
 操作建议与读者练习不代表项目的强制政策。
 
 | Key | What to check | Pinned source | Status |
 | --- | --- | --- | --- |
+| delivery-start | Default map or delivery view | [ui/src/app/startView.ts:4–26][delivery-start] | Verified |
+| delivery-location | Managed run directories | [crates/ael-cli/src/evidence/delivery/store.rs:117–137][delivery-location] | Verified |
+| delivery-local | Comparing a past capture with the live checkout | [crates/ael-cli/src/evidence/delivery.rs:173–208][delivery-local] | Verified |
+| delivery-origin | Same-attempt publication and pinned historical baseline | [ui/scripts/site/delivery/published.mjs:31–91][delivery-origin] | Verified |
+| delivery-ci | Published metrics and independent approval | [ui/src/delivery/CiResults.tsx:7–78][delivery-ci] | Verified |
+| delivery-plan | Exact check identity and recorded versus projected executions | [crates/ael-model/src/assurance/diff.rs:80–147][delivery-plan] | Verified |
+| delivery-states | Current support, policy changes and scoped invalidation | [crates/ael-model/src/assurance/diff.rs:386–421][delivery-states] | Verified |
+| delivery-diff | Historical comparison and worktree forecast | [crates/ael-cli/src/evidence/diff.rs:134–200][delivery-diff] | Verified |
+| delivery-bounds | Four invariant boundaries, six scenarios | [.ael/assurance/boundaries.k:6–96][delivery-bounds] | Verified |
+| delivery-claims | Evidence comparison and local and public readers | [.ael/assurance/comparison.k:6–183][delivery-claims] | Verified |
 | up-core | The four facets, static scope and verification limits | [handbook/overview.md:3–23][up-core] | Verified |
 | up-ui | Native Workbench, review, setup and file contracts | [README.md:63–68][up-ui] | Verified |
 | up-skills | Agent workflows shipped upstream | [README.md:108–114][up-skills] | Verified |
@@ -277,6 +288,16 @@ page routes separately. Published examples can change as the site changes.
 [trial]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/scripts/upstream/README.md#L29-L42
 [ci]: https://github.com/ZhangHanDong/ael/blob/aeaf71fff1173b7cb91d1069d6044428726c9131/.github/workflows/ci.yml#L197-L223
 [original]: https://github.com/0xff-ai/ael/tree/ef0849c288663d8b48f5d5e0448cccb51a74fe92
+[delivery-start]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/ui/src/app/startView.ts#L4-L26
+[delivery-location]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/crates/ael-cli/src/evidence/delivery/store.rs#L117-L137
+[delivery-local]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/crates/ael-cli/src/evidence/delivery.rs#L173-L208
+[delivery-origin]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/ui/scripts/site/delivery/published.mjs#L31-L91
+[delivery-ci]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/ui/src/delivery/CiResults.tsx#L7-L78
+[delivery-plan]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/crates/ael-model/src/assurance/diff.rs#L80-L147
+[delivery-states]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/crates/ael-model/src/assurance/diff.rs#L386-L421
+[delivery-diff]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/crates/ael-cli/src/evidence/diff.rs#L134-L200
+[delivery-bounds]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/.ael/assurance/boundaries.k#L6-L96
+[delivery-claims]: https://github.com/ZhangHanDong/ael/blob/60a0895f42f9738e0d9f5ebe47c659adc56c922e/.ael/assurance/comparison.k#L6-L183
 [baseline]: https://github.com/ZhangHanDong/ael/tree/aeaf71fff1173b7cb91d1069d6044428726c9131
 [kit]: https://github.com/ZhangHanDong/ael/tree/main/scripts/book/orders
 [manual]: https://zhanghandong.github.io/ael/docs/

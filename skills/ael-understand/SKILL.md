@@ -33,7 +33,7 @@ For each affected path, including planned files, read its contract. Follow links
 
 For a PR, run `ael check </dev/null` and `ael diff --base <merge-base> HEAD`. Check which invariants and decisions the changed entities affect. Look for evidence of changed intent behind each weakened or removed claim.
 
-When asked whether a task is complete, start with the original request and name a concrete way it could fail. Use `ael assurance --json` to locate the relevant claims, scopes and declared limits. A plan without execution records leaves support unknown. If a saved report is available, check its revision, assumptions and observations before citing it. Keep task results, project gaps and independent approval separate. Do not run a collection as part of a read-only review.
+When asked whether a task is complete, start with the original request and name a concrete way it could fail. Use `ael assurance --json` to locate the relevant claims, scopes and declared limits. A plan without execution records leaves support unknown. If a saved report is available, check its revision, assumptions and observations before citing it. Keep task results, project gaps and independent approval separate. Do not run a collection as part of a read-only review. Compare saved runs with `ael assurance diff --from <earlier> --to <later> --json`. Name the revisions and distinguish recorded executions, shared results and reuse. A Workbench summary cannot authenticate release signatures.
 
 ## Answer
 

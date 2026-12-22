@@ -1,6 +1,10 @@
-# Archived examples for the delivery report
+# CI summary and archived delivery reports
 
-These are complete CheckReport files. The Pages builder expands only the files listed in the [shared archive manifest](../../../src/delivery/archive-digests.json), checks each uncompressed SHA-256 and writes them under `docs/runs/`. The browser requests an example only after an explicit selection in its own workspace.
+For a successful main push to the fork, CI compares both replay outputs byte for byte. [The producer](published.mjs) checks the receipts, commit and clean checkout, compares claim and scope identities with the pinned `cedf818` archive and exports only a strict aggregate. The [Pages reader](fetch.sh) checks the matching run ID, attempt, commit, archive digest, member name and size before importing the summary. No matching artifact means no CI verdict. A digest or schema mismatch blocks attachment. The aggregate has no independent approval, supplies no per-case observations and cannot replace a delivery gate.
+
+## Archived examples
+
+These are complete CheckReport files. The Pages builder expands only the files listed in the [shared archive manifest](../../../src/ael/archive-digests.json), checks each uncompressed SHA-256 and writes them under `docs/runs/`. The browser requests an example only after an explicit selection in its own workspace.
 
 | File                       | Origin                                                                                                                                                                           | Scope                                                                             |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |

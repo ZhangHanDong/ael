@@ -65,7 +65,9 @@ flowchart TD
 | 看结果 | [Workbench][up-ui] 展示系统地图、规范、边界和诊断 | [证据矩阵][matrixlive]逐项查依据，[交付报告][self-zh]分开呈现本次任务与整个项目 |
 | 交给 Agent | [四个技能][up-skills]负责理解、初始化、修订规范和按契约编码 | [补充的工作步骤][before]要求追溯原话、指出禁止结果、核对断言和报告缺口 |
 
-两边都可以照常运行项目测试。扩展的价值在于保留「这个结果为什么能支持这项主张」的对应关系。要确认手里的可执行文件是否带有这套能力，运行 `ael assurance --help`，查找 `collect` 和 `verify`。两个版本可以显示相同的版本号。
+两边都可以照常运行项目测试。扩展的价值在于保留「这个结果为什么能支持这项主张」的对应关系。要确认手里的可执行文件是否带有这套能力，运行 `ael assurance --help`，查找 `collect`、`verify` 和 `diff`。两个版本可以显示相同的版本号。
+
+截至 `60a0895`，fork 已支持[证据差异][delivery-plan]。同一个验证器可能承担多项检查。要逐项对齐，必须同时核对主张、义务、场景、验证器和方法。新增一个场景又移除一个时，总数不变，仍要追查被移除的承诺。
 
 ## 一条证据怎样找到自己的主张 {#match}
 
@@ -127,7 +129,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本章对照 [0xff-ai/ael ef0849c][original] 与 [AEL aeaf71f][baseline]。升级时先核对两侧的绑定字段和命令帮助。
+**版本演化** · 本章对照 [0xff-ai/ael ef0849c][original] 与 [AEL aeaf71f][baseline]。升级时先核对两侧的绑定字段和命令帮助。交付增补依据 `60a0895`。
 
 [handbook/overview.md:3][up-core] · [schema/ael/impl/bind.k:111][up-bind] · [schema/ael/impl/bind.k:90][fork-check] · [crates/ael-model/src/assurance/evaluate.rs:11][fork-key]
 

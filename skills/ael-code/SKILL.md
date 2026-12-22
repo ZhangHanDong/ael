@@ -41,4 +41,4 @@ Start with the user's request. Write down a concrete forbidden outcome before re
 
 If the installed CLI differs, follow `ael skill show code`.
 
-For a trusted checkout with a reviewed runner plan, use `ael assurance collect --plan <plan.json> --out <new-run>` and `ael assurance verify <new-run>`. Otherwise report the relevant test results and missing evidence separately. A skipped, filtered, stale or inconclusive observation cannot close a gap. State the verified scopes and any counterexamples, critical gaps or unplanned claims.
+For a trusted checkout with a reviewed runner plan, use `ael assurance collect --plan <plan.json> --out <new-run>` and `ael assurance verify <new-run>`. Otherwise report the relevant test results and missing evidence separately. A skipped, filtered, stale or inconclusive observation cannot close a gap. State the verified scopes and any counterexamples, critical gaps or unplanned claims. If a previous run exists, use `ael assurance diff --from <previous> --to <new-run> --json` to report added and removed obligations and the second run’s execution and reuse counts. Keep both run directories for replay.

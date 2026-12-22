@@ -62,6 +62,8 @@ Notice the `RepeatedSelection` warning (`repeated_selection` in JSON) on `operat
 
 A [control script][control] rewrites forbidden outcomes, substitutes test names and removes links in batches from disposable copies. It demands an individual diagnostic for every affected entry. This measures omission detection in the register. To find out whether a test notices faulty code, challenge the assertion itself as in the [four Tokio faults](tokio.md#controls).
 
+At `60a0895`, six cases cover [four invariant boundaries][delivery-bounds]. HTTP tests check both workspace isolation and every local control route. Including the [delivery checks][delivery-claims], the plan has 144 cases and 25 declared limits. Check actual execution separately.
+
 ## When two programs agree {#replay}
 
 On a reviewed checkout with the required tools, [`mise run assurance`][self] executes project code and leaves a replayable run. CI also replays one collection using the candidate and a separately pinned reference binary. It compares the entire unsigned results byte for byte. This can expose differences between the programs. A mistake they inherited together could still escape.
@@ -70,7 +72,7 @@ On a reviewed checkout with the required tools, [`mise run assurance`][self] exe
 
 ---
 
-**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade. Delivery updates use `60a0895`.
 
 [.ael/engine/engine.k:134][pipeline] · [.ael/assurance/protocol.k:5][invariant] · [.ael/assurance/protocol.k:50][admission] · [crates/ael-model/tests/assurance.rs:312][hundred] · [scripts/assurance/README.md:28][checklist] · [scripts/assurance/README.md:41][control] · [.github/workflows/ci.yml:197][ci]
 

@@ -24,6 +24,8 @@
 
 `impact` 给两个选择都列出 `WorkspaceChanged`。直接回放会核对整个修订。默认复用策略下，改动已索引的源文件也会让两个检查都需要重做。这里即便测试代码完全没动，执行测试时导入的函数也已经不同了。
 
+再看 `forecast.json`。[工作区比较][delivery-diff]把原来的两条记录都计入整体版本过期，又按[逐项判据][delivery-states]将两项全仓检查列为 `needs_reverification`。预计执行两次，执行版本仍为空。若检查只依赖未改动的包，预测也可能允许复用，仍需采集器核对。
+
 ```mermaid
 flowchart TD
   accTitle: 旧报告过期后重新采集只通过一项。恢复后两项通过。
@@ -62,11 +64,13 @@ flowchart TD
 
 `git diff` 应当为空。此时旧的 `both` 又可以通过回放，因为实验的输入和构建条件恢复了。最后的 `fixed` 则是一次没有请求复用的新采集。核对两行历史，前者复用一项，后者复用零项。
 
+打开 `recorded.json`。从 `bad` 到 `fixed`，有支持的场景从一个恢复到两个。两项检查都记录了执行版本。对比命令成功只说明它读完了这两份记录，其中的 `bad` 依然没有通过。
+
 **练习**。如果只保存了截图，以上哪一步最先做不了？第一次回放就做不了。截图没有原始记录和关联日志。写交接时，请同时给出当前结论、被拒绝的坏例子和可复核材料的位置。下一章把它整理成[一段给 Agent 的任务说明](agents.md#handoff)。
 
 ---
 
-**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。交付增补依据 `60a0895`。
 
 [handbook/authoring.md:280][status] · [handbook/assurance.md:183][reuse] · [crates/ael-cli/src/evidence/adapter.rs:439][node-test] · [crates/ael-cli/src/evidence/history.rs:110][logs]
 

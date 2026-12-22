@@ -22,7 +22,7 @@ cargo build --locked --release --bin ael --target-dir target
 {{#include ../../steps/setup.sh}}
 ```
 
-看到 `Evidence and coverage` 的帮助页后再继续。只有版本号相同还不够，不同分支可能同号。页尾标明的 `aeaf71f` 用来查阅本书分析的实现。采购样例随书加入，构建和取样都用带本书的检出目录。
+确认 `assurance diff` 的帮助包含 `--from`、`--plan` 和 `--to`，且能打开 `Evidence and coverage`。只有版本号相同还不够，不同分支可能同号。页尾标明的 `aeaf71f` 用来查阅本书分析的实现。采购样例随书加入，构建和取样都用带本书的检出目录。
 
 ## 把试验和项目隔开 {#workspace}
 

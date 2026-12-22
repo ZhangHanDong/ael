@@ -24,6 +24,8 @@ Expect replay to exit 1. Both observations remain in `assurance.observations`. R
 
 Expect `impact` to list `WorkspaceChanged` for both selections. Direct replay checks the full revision. Under the default reuse policy, changing an indexed source file also means both checks need to run again. Even though the tests themselves are unchanged, the function they import has changed.
 
+In `forecast.json`, [workspace comparison][delivery-diff] counts two stale records. The [per-check rules][delivery-states] classify both workspace-wide checks as `needs_reverification`. Two executions are forecast. Neither has an execution revision. A dependency-scoped check may instead qualify for reuse, subject to collection.
+
 ```mermaid
 flowchart TD
   accTitle: After the edit, both old results expire. One case passes on the fault and both pass after repair.
@@ -62,11 +64,13 @@ Check that the only change to this file is the line introduced above. Restore th
 
 Expect an empty `git diff`. The old `both` directory passes replay again because the experiment's inputs and build conditions are back in place. The last run, `fixed`, is a fresh collection with no request for reuse. Compare their history entries. The former reused one check, the latter zero.
 
+In `recorded.json`, support rises from one case in `bad` to two in `fixed`. Both checks have execution revisions. Successful comparison does not turn `bad` into a pass.
+
 **Exercise.** If all you kept was a screenshot, which step would first become impossible? The first replay. The screenshot lacks the original records and linked logs. In a handoff, include the current conclusion, the rejected example and a location for the review materials. Next we will turn that into [a brief for an agent](agents.md#handoff).
 
 ---
 
-**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade.
+**Version notes** · Based on [AEL aeaf71f][baseline]. Recheck these passages after an upgrade. Delivery updates use `60a0895`.
 
 [handbook/authoring.md:280][status] · [handbook/assurance.md:183][reuse] · [crates/ael-cli/src/evidence/adapter.rs:439][node-test] · [crates/ael-cli/src/evidence/history.rs:110][logs]
 

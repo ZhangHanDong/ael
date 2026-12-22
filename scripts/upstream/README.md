@@ -67,4 +67,8 @@ When refreshing [the pinned examples](../../ui/scripts/showcase-registry.json), 
 
 The [delivery perspective](../../ui/src/delivery/) uses the Workbench's public `definePerspective` API. Registration lives in [main.tsx](../../ui/src/main.tsx). Both this view and the [matrix](../../ui/src/delivery/AssurancePanel.tsx) use the Workbench's navigation and controls. They share [snapshot parsing](../../ui/src/review/inspection.ts) in the reader. The reader has no dependency on host navigation. The public examples live under [site/delivery](../../ui/scripts/site/delivery/). The task envelope wraps a normal run at the edge, leaving the engine's report format intact.
 
+Keep the fork's default route in [startView.ts](../../ui/src/app/startView.ts) and the root redirect in [router.tsx](../../ui/src/app/router.tsx). Preserve explicit map and entity links when merging navigation changes. For the HTTP integration, retain the single read-only `/api/w/{ws}/delivery` route, [control route tests](../../crates/ael-cli/src/daemon/router/tests/boundaries.rs) and [managed snapshots](../../crates/ael-cli/src/evidence/delivery.rs). The engine does not depend on CLI collection code. Update the model and generated browser schemas together.
+
+Review the four removed invariant gaps against [their new checks](../../.ael/assurance/boundaries.k) after an upstream spec merge. Keep other limits intact. The fork's Pages job waits for CI on the same main commit. Preserve upstream's normal push path, the fork's SHA and attempt checks and the pinned archive manifest when merging either workflow.
+
 Run the isolated Git tests with `node --test scripts/upstream/sync.test.mjs`. They use temporary repositories and never contact GitHub.

@@ -198,6 +198,36 @@ try {
     assert.equal(o.record.result, 'supports');
     assert.equal(o.revision, both.revision);
   }
+  const forecast = json('forecast.json');
+  assert.equal(forecast.mode, 'workspace');
+  assert.equal(forecast.from.revision, both.revision);
+  assert.equal(forecast.to.revision, stale.revision);
+  assert.equal(forecast.to.passed, false);
+  assert.equal(forecast.to.coverage.stale_records, 2);
+  assert(forecast.graph);
+  assert.equal(forecast.audit_passed, true);
+  assert.equal(forecast.totals.executions, 2);
+  assert.deepEqual(
+    forecast.checks.map((row) => [
+      row.disposition,
+      row.execution.reason,
+      row.execution.executed_at_revision,
+    ]),
+    Array(2).fill(['needs_reverification', 'workspace_changed', null]),
+  );
+  const recorded = json('recorded.json');
+  assert.equal(recorded.mode, 'runs');
+  assert.equal(recorded.from.revision, bad.revision);
+  assert.equal(recorded.to.revision, fixed.revision);
+  assert.equal(recorded.from.coverage.supported_scopes, 1);
+  assert.equal(recorded.to.coverage.supported_scopes, 2);
+  assert.equal(recorded.totals.executions, 2);
+  assert.equal(recorded.totals.reused, 0);
+  assert.equal(recorded.to.independent_approval, null);
+  assert.deepEqual(
+    recorded.checks.map((row) => [row.disposition, row.execution.executed_at_revision]),
+    Array(2).fill(['verified_within_scope', fixed.revision]),
+  );
   assert.equal(fixed.revision, both.revision);
   assert.notEqual(bad.revision, both.revision);
   assert.deepEqual(
@@ -228,7 +258,7 @@ try {
   if (env.AEL_UPSTREAM_BIN) checkAnchors(resolve(env.AEL_UPSTREAM_BIN), true);
   console.log(
     steps.length,
-    'lab steps passed. Supported cases 0 → 1 → 2 → 0 stale → 1 faulty → 2 restored. Intent drift blocked.',
+    'lab steps passed. Supported cases 0 → 1 → 2 → 0 stale → 1 faulty → 2 restored. Forecast and receipts checked. Intent drift blocked.',
   );
 } finally {
   rmSync(scratch, { recursive: true, force: true });

@@ -62,6 +62,8 @@ ael assurance intent --plan scripts/assurance/plan.json \
 
 [对照脚本][control]会在副本中改写禁止结果、替换测试名、分批移除关联，要求被改动的条目逐项出现诊断。它考的是登记表能否发现遗漏。若要检验实现出错时测试能否察觉，需要像 [Tokio 的四种故障](tokio.md#controls)那样挑战断言本身。
 
+截至 `60a0895`，已有六个新增场景覆盖[四项不变量][delivery-bounds]。以 HTTP 隔离为例，测试既要在不同工作区之间核对结果，还要逐条确认本地控制路由没有在 HTTP 暴露。算上[交付与差异检查][delivery-claims]，计划共 144 个场景，仍有 25 条已知限制。登记数要和实际运行结果分开读。
+
 ## 两个程序算出了同一份结果 {#replay}
 
 在已审阅且备齐工具的仓库运行 [`mise run assurance`][self]，会真正执行项目代码，留下可回放目录。CI 还用候选程序和另一份固定的参考程序回放同一次采集，逐字节比较未签名的结果。它能暴露两个版本的分歧，也可能漏掉双方共同继承的错误。
@@ -70,7 +72,7 @@ ael assurance intent --plan scripts/assurance/plan.json \
 
 ---
 
-**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。升级时请核对下列出处。交付增补依据 `60a0895`。
 
 [.ael/engine/engine.k:134][pipeline] · [.ael/assurance/protocol.k:5][invariant] · [.ael/assurance/protocol.k:50][admission] · [crates/ael-model/tests/assurance.rs:312][hundred] · [scripts/assurance/README.md:28][checklist] · [scripts/assurance/README.md:41][control] · [.github/workflows/ci.yml:197][ci]
 

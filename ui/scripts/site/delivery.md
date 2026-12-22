@@ -1,6 +1,8 @@
 # Read a delivery report
 
-[Open the report](../../?__ael_route=w/self%3Fview%3Ddelivery) and choose **Open self-check example**. The plan shows which checks the project expects. A saved run adds the results.
+[Open the report](../../?__ael_route=w/self%3Fview%3Ddelivery) and check the commit, collection time and platform under **CI self-check**. **Compare with archive** uses `cedf818` as a fixed baseline. The CI summary contains no individual observations or independent approval. When the site has no matching summary, it shows no CI verdict.
+
+Choose **Open self-check example** for the archived macOS run at `cedf818`. **Close report** returns to the site’s own version.
 
 ## Start with the decision
 
@@ -33,12 +35,16 @@ Expand a requirement to see the cases. **Check and records** shows the original 
 
 ## Use your own run
 
-Open the matching workspace in your local Workbench. Select **Delivery report** and use **Open report** with the run's `report.json`. Files up to 16 MiB are parsed locally. A file with a different plan, broken record links or inconsistent counts cannot supply a verdict.
+Run `ael serve` in the same worktree. Workspaces with obligations or a saved run open **Delivery report**. A collector writing to `.cache/assurance/<run>` or `.cache/assurance/<run>/evidence` records the latest attempt. The local reader checks the selected inputs against the checkout. It leaves toolchain checks to CLI replay. A newer pending or failed attempt withholds the old verdict.
+
+After a second managed run, close any imported diff, refresh and expand **Since the previous delivery** to see the actual receipts. **Open evidence diff** accepts the JSON from [either comparison](../assurance/#compare-evidence). A workspace forecast lists checks to rerun or reuse. Only a completed collection records what ran. Clear **Needs attention only** to see successful and reusable checks.
+
+For a manual review, use **Open report** with the run's `report.json`. Files up to 16 MiB are parsed locally. A file with a different plan, broken record links or inconsistent counts cannot supply a verdict.
 
 **Add task details** lets you attach the request, changes and related requirements. A person or an agent chooses this scope. Check it against the request. Unselected requirements still affect the project.
 
 - **Save summary** produces plain text with the task, its checks and up to five priority items across the project.
 - **Save task and report** keeps the note and full snapshot together for later use. The file may contain private descriptions or paths. Review it before sharing.
-- **Close report** returns to the plan. Reloading the page discards unsaved work.
+- **Close report** restores the matching local run, the published summary or the plan, depending on availability. Reloading the page discards unsaved work.
 
 The browser cannot authenticate a saved run or establish that its source matches your checkout. Follow [the self-verification steps](../self-check/) for replay and independent approval. [中文导读](../zh/) covers the same examples.

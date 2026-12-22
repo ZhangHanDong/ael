@@ -4,7 +4,7 @@
 
 ## 先给数字找分母 {#two-lenses}
 
-打开[中文交付报告][self-zh]，暂时别点示例。页面知道项目想检查什么，还没读入那次运行的结果。就像手里拿着一张空白体检表，知道要测血压，还不知道读数。
+打开[中文交付报告][self-zh]，先核对[本次 CI 自检][delivery-ci]的提交、平台和采集时间。展开[与归档基线对比][delivery-origin]，查看场景增删。没有对应的汇总时，页面不会借用旧报告显示通过。汇总没有逐项证据，不能代替独立签名。
 
 现在点 **查看自检示例**。这是 AEL 用自己验证自己的[一次 macOS 归档运行][archive]，当时的提交是 `cedf818`。先看[**全项目已验证场景**][labels]，再看 **本次任务**。这次任务挑出九个场景，专门问「证据不足时，哪些检查能阻止交付？」其中一项可以追到[模型测试](self.md#critical)。
 
@@ -38,6 +38,14 @@ flowchart TD
 
 [早期自举实验][older]里还会见到 112 个范围。那一版的 80 项主张，与上述示例的 97 项主张采用不同清单。两个版本的通过率都可以是满的。若要分析变化，先比较清单增加、删除和改写了什么。
 
+## 本机报告来自哪里 {#local}
+
+这段操作可选。已有受管运行的练习仓库，可以在另一个终端启动 `ael serve`。[默认入口][delivery-start]会为声明了验证义务或留有本机报告的工作区打开交付报告。纯架构工作区仍然打开系统图。
+
+把采集结果写入[受管目录][delivery-location] `.cache/assurance/<名称>` 或它的 `evidence` 子目录。收集两次后，展开 **相比上一次交付**。这里比较两次完成的采集。网页示例则固定用 `cedf818` 作基线。
+
+试着改一处源码，点 **刷新记录**。[工作区核对][delivery-local]发现变化后，旧结果只说明当时的情况。即使受检输入一致，工具链仍需命令行复核。随书采购实验把运行目录放在工作区外。做完实验后，用 **打开证据差异** 手动读入 [`$lab/forecast.json`](revision.md#stale) 和 [`$lab/recorded.json`](revision.md#repair)。原始 `receipts.json` 另作回放使用。取消勾选 **只看待处理项** 可以查看通过或可复用的检查。
+
 ## 留下可复核的交接 {#save}
 
 有了[自己的报告](evidence.md#artifacts)之后，在对应工作区执行 `ael serve`，从 **Delivery report** 进入，点 **打开报告** 选择 `report.json`。用 **添加任务说明** 写下原话和改动，选出相关要求。请另一位同事对照原话看一遍，尤其检查被排除的要求。
@@ -48,7 +56,7 @@ flowchart TD
 
 ---
 
-**版本演化** · 本节依据 [AEL aeaf71f][baseline]。自检示例取自 [`cedf818` 的自检记录][archive]。升级时请核对下列出处。
+**版本演化** · 本节依据 [AEL aeaf71f][baseline]。自检示例取自 [`cedf818` 的自检记录][archive]。升级时请核对下列出处。交付增补依据 `60a0895`。
 
 [ui/scripts/site/zh.md:9][reader] · [ui/scripts/site/delivery.md:5][selection] · [ui/scripts/site/delivery/README.md:3][archive] · [ui/scripts/site/zh.md:50][buttons] · [ui/scripts/site/zh.md:77][older]
 

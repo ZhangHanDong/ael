@@ -22,7 +22,7 @@ Build the Workbench first so the native CLI can use its assets. The next block c
 {{#include ../../steps/setup.sh}}
 ```
 
-Look for the help page titled `Evidence and coverage` before continuing. Two forks can share the same version number. The reference to `aeaf71f` at the end of each chapter identifies the implementation we studied. The examples arrived with the book. Use a checkout that contains the book to build and copy them.
+Confirm that `assurance diff` lists `--from`, `--plan` and `--to` and that `Evidence and coverage` opens. Two forks can share the same version number. The reference to `aeaf71f` at the end of each chapter identifies the implementation we studied. The examples arrived with the book. Use a checkout that contains the book to build and copy them.
 
 ## Keep the experiment separate {#workspace}
 

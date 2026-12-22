@@ -10,6 +10,8 @@ const upstream = 'ef0849c288663d8b48f5d5e0448cccb51a74fe92';
 const packs = '4601933ebd962638d8a6786d136166516876c675';
 const packSource = `https://github.com/0xff-ai/ael/blob/${packs}/`;
 const source = `https://github.com/ZhangHanDong/ael/blob/${baseline}/`;
+const deliveryRevision = '60a0895f42f9738e0d9f5ebe47c659adc56c922e';
+const deliverySource = `https://github.com/ZhangHanDong/ael/blob/${deliveryRevision}/`;
 const reportRevision = '64cec35a1bf48a89de4899681abcbec7a9f609eb';
 const reportSource = `https://github.com/ZhangHanDong/ael/blob/${reportRevision}/`;
 const reportRows = new Set(['reader', 'buttons', 'older', 'selection', 'archive', 'checklist']);
@@ -22,6 +24,7 @@ const rows = (text) => [
 const files = new Map();
 
 function sourceFor(id) {
+  if (id.startsWith('delivery-')) return [deliverySource, deliveryRevision];
   if (id.startsWith('pack-')) return [packSource, packs];
   if (id.startsWith('up-')) return [original, upstream];
   if (reportRows.has(id)) return [reportSource, reportRevision];
@@ -59,7 +62,9 @@ function registry(text) {
   }
   assert.equal(
     [...urls.values()].filter((url) =>
-      [source, original, packSource, reportSource].some((prefix) => url.startsWith(prefix)),
+      [source, original, packSource, reportSource, deliverySource].some((prefix) =>
+        url.startsWith(prefix),
+      ),
     ).length,
     cited.size,
     'every citation needs a registered range',
@@ -128,6 +133,7 @@ function controls(text, refs, sample) {
   assert.throws(() => registry(text.replace(original, source)), /misattributed source/);
   assert.throws(() => registry(text.replace(packSource, original)), /misattributed source/);
   assert.throws(() => registry(text.replace(reportSource, source)), /misattributed source/);
+  assert.throws(() => registry(text.replace(deliverySource, source)), /misattributed source/);
   const verify = (md) => chapter(md, 'zh', 'intent', refs);
   for (const [from, to] of [
     ['> **定位**', ''],

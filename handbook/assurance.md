@@ -199,6 +199,31 @@ This mode uses locked, offline Cargo metadata with all features on the host, plu
 
 Reuse requires matching fingerprints and a supporting observation whose log still replays. The receipt keeps the original execution revision. A new evaluation never reuses a signature. A stale observation remains available for inspection and contributes no current support.
 
+## Compare evidence
+
+Use the run **directory** as the input. Write comparisons outside the checkout, such as in the temporary `$runs` directory created above. Comparing two runs replays the archived inventories and checks the logs and receipts. It does not execute tests or assume that the second run reused the first.
+
+```sh
+ael assurance diff --from "$runs/first" --to "$runs/second" --json > "$runs/recorded.json"
+ael assurance diff --from "$runs/first" --plan plan.json \
+  --graph-base HEAD --require-complete --json > "$runs/forecast.json"
+```
+
+The second command inspects a trusted checkout and may probe tools. `--graph-base` adds a structural comparison with that Git revision. Choose the actual source commit when you know it. `--base` independently controls the normal read-only preflight. To check reviewed intent, supply `--expect`, `--intents` and, with the latter, `--baseline`. A blocked preflight emits the structural report. A failed selection or intent audit returns 1. A successful comparison can describe a failing run.
+
+Read `changes` for added, removed or weakened obligations and changes in assumptions, rationale or limits. The identity of a check is its claim, obligation, scope, verifier and method. A replacement can produce both a removal and an addition at the same total.
+
+| Workspace result | What to do |
+| --- | --- |
+| `verified_within_scope` | Current support matches the declared check. Review assumptions and scope. |
+| `reusable` | A matching result can be carried forward by `collect --reuse`. The forecast creates no receipt. |
+| `stale` | Review the changed inputs or transitive dependencies in `execution`. |
+| `needs_reverification` | Check changes to the commitment, runner or whole-workspace inputs. Resolve challenged assumptions before claiming support. |
+| Missing or undeclared selection | Reconcile the plan with the declarations. Keep removed checks visible in review. |
+| Refutation, conflict or inconclusive outcome | Inspect the observation and log. A failed process alone cannot establish a counterexample. |
+
+Whole-revision staleness and per-check reuse answer different questions. A changed revision can invalidate an old bundle while some checks remain eligible for reuse. Compare `to.coverage.stale_records` with `checks[].disposition`. In `workspace` mode the execution counts are forecasts. In `runs` mode they describe the second run's receipts, including reused and shared results. Capture time, Git commit and dirty state are informational and may be absent from older runs. They carry no signature authority. `diff --trust` checks version 1 approval on the saved inputs. For version 2, use the complete gate.
+
 ## Authenticate a run
 
 For independent review, declare `independent_review = True` on the relevant check. A producer and reviewer inspect the output of separate statements. Each statement includes the original claims, arguments, scenarios, runner selections, execution origins and log digests. The reviewer should inspect the assertions and logs, challenge a plausible fault and refuse to sign a mismatched claim.
@@ -259,6 +284,18 @@ ael assurance gate "$run" --plan "$authority/plan.json" --intents "$authority/in
 Version 1 signatures remain valid for the original protocol. A version 2 policy refuses a gate that omits `--intents`. The two protocols cannot exchange signatures. For a version 2 run always use the complete gate to authenticate it. Ordinary verification and cache reuse do not grant version 2 approval.
 
 ## Inspect the result
+
+Workspaces with obligations or a saved local run open **Delivery report** by default. Explicit map links are preserved. For automatic discovery, choose a fresh output directory directly under `.cache/assurance/`, or `.cache/assurance/<run>/evidence`. Other destinations stay private to the collector. Keep the plan inside the worktree so the reader can compare it.
+
+```sh
+mkdir -p .cache/assurance
+run=$(mktemp -d .cache/assurance/run-XXXXXXXX)/evidence
+ael assurance collect --plan plan.json --out "$run" --require-complete
+ael assurance verify "$run" --require-complete
+ael serve
+```
+
+The CLI updates `.cache/assurance/latest.json` for this worktree. The read-only `GET /api/w/self/delivery` endpoint accepts no file paths. It compares the recorded inputs with the current index, Git state, plan, declared files, platform and selected environment. It never probes tools or executes the plan. A match describes the recorded toolchain. Changes, failed or pending attempts and unreadable inputs withhold the current verdict. Use **Refresh results** to check again. The last two completed managed runs supply **Since the previous delivery**. **Open evidence diff** accepts either comparison above and cannot replace a verdict.
 
 In the Workbench, open **Evidence × Coverage** beside **System map**. The claim matrix opens immediately at `/w/self/assurance`. The same panel is available in **Health check**. Both views request `GET /api/w/self/check?assurance=true` from a live server for the declared plan. The static site reads the exported plan. **Claim matrix** filters gaps and expands each claim down to its verifier arguments. **Open snapshot** reads a matching `report.json` locally, including observations and artifacts. For authenticated results, save the JSON from signed replay. Snapshots are labeled separately and do not change the live gate. The browser does not authenticate signatures or execute a runner.
 

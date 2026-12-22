@@ -23,7 +23,7 @@
   <a href="https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance">Workbench</a>
 </p>
 
-This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Open the [delivery report](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery), choose **Open self-check example**, then compare the task result with the remaining project risks. Follow a case into the [evidence matrix](https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance) to inspect its checks.
+This [independently maintained fork](NOTICE) extends [0xff-ai/ael](https://github.com/0xff-ai/ael) with **Evidence × Coverage**. Open the [delivery report](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery), check the commit on the CI summary when available, then choose **Open self-check example** for the archived `cedf818` task and project verdicts. Follow a case into the [evidence matrix](https://zhanghandong.github.io/ael/?__ael_route=w/self/assurance) to inspect its checks.
 
 [中文导读](https://zhanghandong.github.io/ael/docs/zh/) · [中文交付报告](https://zhanghandong.github.io/ael/?__ael_route=w/self%3Fview%3Ddelivery%23zh) · [Tokio cancellation](https://zhanghandong.github.io/ael/docs/tokio/) · [Relax 热重载验证](ui/scripts/showcase/relax/README.md) · [Self-check experiment](https://zhanghandong.github.io/ael/docs/#experiment) · [Agent skills](https://zhanghandong.github.io/ael/docs/skills/)
 
@@ -75,7 +75,9 @@ AEL is versioned alongside the code itself, living under `.ael/`. You can think 
 - **Draft a spec with your agent.** `ael setup` installs guidance for drafting, revising, and working within a specification.
 - **Evidence and coverage.** Declare the properties and scenarios each verifier must check. `ael check assurance --evidence run.json` reports supported cases, gaps, counterexamples and stale results against the current source tree. [Declare obligations](handbook/authoring.md#evidence-and-coverage) and [collect or replay evidence](handbook/assurance.md).
 
-Run `mise run assurance` on a reviewed checkout to compare AEL's plan with the [checklist](scripts/assurance/expectations.json) and [source commitments](scripts/assurance/intents.json), collect evidence and replay the declared scopes. Open **Intent coverage** in the Workbench to see the 32 critical obligations and their 66 required checks. **Verification quality** and **Independent approval** show what a report establishes and what still needs review.
+Run `mise run assurance` on a reviewed checkout to compare AEL's plan with the [checklist](scripts/assurance/expectations.json) and [source commitments](scripts/assurance/intents.json), collect evidence and replay the declared scopes. Open **Intent coverage** in the Workbench to review the 47 critical obligations and their 87 required checks. On a local server, choose **Open intents** and select `scripts/assurance/intents.json`. Pages loads the register for the self workspace. **Verification quality** and **Independent approval** show what a report establishes and what still needs review.
+
+With a managed run under `.cache/assurance/`, `ael serve` shows the last local result and checks for changed inputs. Workspaces with obligations or a saved run open **Delivery report**. Others start on **System map**. Use [Evidence diff](handbook/assurance.md#compare-evidence) to compare recorded executions or forecast which checks need rerunning.
 
 Use `ael assurance intent --plan scripts/assurance/plan.json --intents scripts/assurance/intents.json --require-complete` for a read-only comparison. Add `--baseline <reviewed-register>` to detect removed or rewritten commitments. The fork's release process requires a separately pinned verifier and two external signatures. [How to review and approve a run](scripts/assurance/README.md#release-with-a-separately-controlled-verifier).
 

@@ -65,7 +65,9 @@ We call the original project, [0xff-ai/ael ef0849c][original], upstream. This bo
 | Review results | The [Workbench][up-ui] shows the system map, specs, boundaries and diagnostics | The [claim matrix][matrixlive] explains individual checks. The [delivery report][self-en] separates the task from the project. |
 | Delegate to an agent | [Four skills][up-skills] for understanding, initializing, revising and coding within a spec | [Additional instructions][before] to trace the request, identify a forbidden outcome, inspect assertions and report gaps |
 
-Both versions let you run your usual project tests. The extension preserves the relationship between a particular result and the claim it supports. To check which capabilities your executable offers, run `ael assurance --help` and look for `collect` and `verify`. The two builds can display the same version number.
+Both versions let you run your usual project tests. The extension preserves the relationship between a particular result and the claim it supports. To check which capabilities your executable offers, run `ael assurance --help` and look for `collect`, `verify` and `diff`. The two builds can display the same version number.
+
+The later [evidence diff][delivery-plan] at `60a0895` matches claim, obligation, scope, verifier and method together. Replacing one case with another preserves the count. Inspect the removed commitment.
 
 ## How an observation finds its claim {#match}
 
@@ -127,7 +129,7 @@ Next, open [a real delivery report](workbench.md#two-lenses) and trace the verdi
 
 ---
 
-**Version notes** · This chapter compares [0xff-ai/ael ef0849c][original] with [AEL aeaf71f][baseline]. Recheck both binding schemas and command help after an upgrade.
+**Version notes** · This chapter compares [0xff-ai/ael ef0849c][original] with [AEL aeaf71f][baseline]. Recheck both binding schemas and command help after an upgrade. Delivery updates use `60a0895`.
 
 [handbook/overview.md:3][up-core] · [schema/ael/impl/bind.k:111][up-bind] · [schema/ael/impl/bind.k:90][fork-check] · [crates/ael-model/src/assurance/evaluate.rs:11][fork-key]
 

@@ -2,6 +2,18 @@
 
 [中文目录](zh/src/SUMMARY.md) · [English contents](en/src/SUMMARY.md) · [Sources](SOURCES.md)
 
+## Delivery and evidence diff · 交付与证据差异
+
+The source registry pins the new implementation passages to `60a0895`. Both languages run the same procurement commands. The example at `cedf818` stays historical. The editorial review covered both languages, the CLI handbook and the public reading guides.
+
+| Decision | Owning section | How to verify |
+| --- | --- | --- |
+| D1 · Check the installed command set before the lab. | [Setup](en/src/start.md#build) | Run `ael assurance diff --help` with the executable that will run the lab. |
+| D2 · Keep exported files outside tracked and untracked project inputs. | [Local run](zh/src/workbench.md#local) | Compare Git status before and after export. A new untracked file can change the local verdict. |
+| D3 · Distinguish imported evidence, automatic local reports and the aggregate for a Pages build. | [Workbench](en/src/workbench.md#local) | Close an import to return to the available source. Clear the attention filter to inspect successful checks. |
+| D4 · Compare expected work with recorded receipts. | [Replay](zh/src/revision.md#stale) | Check two missing execution revisions in the forecast and two actual executions in the later run. |
+| D5 · Keep the historical case readings distinct from intent links to the current plan. | [Published reader](../ui/scripts/site/zh.md) | Open the archive and compare the run's cases with the separate register. |
+
 ## Workbench self-check · 自检示例
 
 本轮同步保留了第二章中的历史对照。第三章改用 [`cedf818` 的自检结果](https://github.com/ZhangHanDong/ael/commit/cedf818e3cd69dcd26fe5e38798d0b168eed792e)，
