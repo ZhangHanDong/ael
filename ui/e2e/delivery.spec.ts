@@ -24,7 +24,7 @@ function run() {
 }
 // The local fallback exercises an explicitly historical reader. CI supplies
 // its real newly collected run and always uses the live workspace declarations.
-async function useMatchingPlan(page: Page) {
+async function matchArchivedPlan(page: Page) {
   if (process.env.AEL_ASSURANCE_REPORT) return;
   const { raw } = run();
   await page.route('**/api/w/self/check?assurance=true', (route) => route.fulfill({ json: raw }));
@@ -42,7 +42,7 @@ test('the built-in perspective keeps the original plan, matrix and local task di
 }) => {
   test.setTimeout(60_000);
   const { raw, report } = run();
-  await useMatchingPlan(page);
+  await matchArchivedPlan(page);
   await page.goto('/w/self?view=delivery');
   const view = page.getByRole('region', { name: 'Project verdict' });
   await expect(view).toContainText('No results loaded', { timeout: 20_000 });
@@ -112,11 +112,15 @@ test('an imported plan has no evidence and a failed structural check survives th
 }) => {
   test.setTimeout(60_000);
   const plan = await (await request.get('/api/w/self/check?assurance=true')).json();
-  await useMatchingPlan(page);
   await page.goto('/w/self?view=delivery');
   await page.getByLabel('Delivery file').setInputFiles(file(plan));
   await expect(page.getByText('No execution records in this report')).toBeVisible();
   await page.getByRole('button', { name: 'Close report' }).click();
+  if (!process.env.AEL_ASSURANCE_REPORT) {
+    // Switch to the archived plan only for the matching historical file.
+    await matchArchivedPlan(page);
+    await page.reload();
+  }
   const { raw } = run();
   raw.diagnostics.push({
     rule: 'spec/schema',

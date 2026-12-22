@@ -1326,6 +1326,205 @@
           "test": "every_root_kind_keeps_its_direct_obligations_in_both_projections"
         }
       ]
+    },
+    {
+      "id": "comparison_policy",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#invariant.scoped_evidence_gate",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Only matching current observations can support a declared check. Missing critical support, counterexamples and conflicts block delivery.",
+        "claim": "invariant.scoped_evidence_gate"
+      },
+      "forbidden_outcome": "An audit silently drops an obligation or counts a challenged, conflicting or expired record as verified.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "comparison_policy_1",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "comparison_policy",
+          "scope": "commitments_and_outcomes",
+          "property": "Changing the policy, assumptions or selection remains visible even when totals stay constant and no observation is reusable as current support.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/tests/evidence_diff.rs#retention_tracks_policy_scope_and_argument_independently_of_totals",
+          "test": "retention_tracks_policy_scope_and_argument_independently_of_totals"
+        },
+        {
+          "id": "comparison_policy_2",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "comparison_policy",
+          "scope": "commitments_and_outcomes",
+          "property": "Changing the policy, assumptions or selection remains visible even when totals stay constant and no observation is reusable as current support.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-model/tests/evidence_diff.rs#stale_reusable_and_challenged_observations_do_not_grant_support",
+          "test": "stale_reusable_and_challenged_observations_do_not_grant_support"
+        }
+      ]
+    },
+    {
+      "id": "comparison_receipts",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#invariant.scoped_evidence_gate",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Only matching current observations can support a declared check. Missing critical support, counterexamples and conflicts block delivery.",
+        "claim": "invariant.scoped_evidence_gate"
+      },
+      "forbidden_outcome": "A deleted selector disappears from the comparison or an altered log passes replay.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "comparison_receipts_1",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "comparison_receipts",
+          "scope": "selection_and_shared_execution",
+          "property": "A comparison preserves missing checks and counts only fresh executions, selected reuse and explicit sharing backed by intact logs.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_diff.rs#omitted_selection_remains_visible_and_stops_the_audit",
+          "test": "omitted_selection_remains_visible_and_stops_the_audit"
+        },
+        {
+          "id": "comparison_receipts_2",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "comparison_receipts",
+          "scope": "selection_and_shared_execution",
+          "property": "A comparison preserves missing checks and counts only fresh executions, selected reuse and explicit sharing backed by intact logs.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_diff.rs#shared_execution_is_counted_once_and_corrupt_logs_block_comparison",
+          "test": "shared_execution_is_counted_once_and_corrupt_logs_block_comparison"
+        }
+      ]
+    },
+    {
+      "id": "revalidation_forecast",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#operation.ael_cli::collect_and_replay_evidence",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Execute a reviewed plan explicitly, persist logs and per-check receipts, then replay against current inputs with optional signature checks.",
+        "claim": "operation.ael_cli::collect_and_replay_evidence"
+      },
+      "forbidden_outcome": "An old result for a changed dependency is accepted or copied signature files are presented as authenticated.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "revalidation_forecast_1",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "revalidation_forecast",
+          "scope": "incremental_and_historical",
+          "property": "A forecast separates valid receipts from reusable work, stale inputs and new work. Signing status requires a checked policy.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_diff.rs#forecast_and_recorded_execution_have_separate_provenance",
+          "test": "forecast_and_recorded_execution_have_separate_provenance"
+        },
+        {
+          "id": "revalidation_forecast_2",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "revalidation_forecast",
+          "scope": "incremental_and_historical",
+          "property": "A forecast separates valid receipts from reusable work, stale inputs and new work. Signing status requires a checked policy.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#forecast_retains_unaffected_dependency_evidence_and_requires_signer_proof",
+          "test": "forecast_retains_unaffected_dependency_evidence_and_requires_signer_proof"
+        }
+      ]
+    },
+    {
+      "id": "managed_delivery",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.read_only_http",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Workbench HTTP requests cannot invoke local control operations or read source outside the selected workspace.",
+        "claim": "invariant.read_only_http"
+      },
+      "forbidden_outcome": "A stale, failed, corrupt or foreign collection is presented as current, or a request executes a verifier.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "managed_delivery_1",
+          "claim": "invariant.read_only_http",
+          "obligation": "managed_delivery",
+          "scope": "selected_worktree",
+          "property": "The read-only endpoint accepts no request paths, follows no cache links and checks the selected worktree before showing a saved observation.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#local_delivery_requires_managed_output_and_rechecks_source_plan_and_inputs",
+          "test": "delivery::local_delivery_requires_managed_output_and_rechecks_source_plan_and_inputs"
+        },
+        {
+          "id": "managed_delivery_2",
+          "claim": "invariant.read_only_http",
+          "obligation": "managed_delivery",
+          "scope": "selected_worktree",
+          "property": "The read-only endpoint accepts no request paths, follows no cache links and checks the selected worktree before showing a saved observation.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#failed_collection_corruption_and_a_foreign_pointer_never_restore_a_pass",
+          "test": "delivery::failed_collection_corruption_and_a_foreign_pointer_never_restore_a_pass"
+        },
+        {
+          "id": "managed_delivery_3",
+          "claim": "invariant.read_only_http",
+          "obligation": "managed_delivery",
+          "scope": "selected_worktree",
+          "property": "The read-only endpoint accepts no request paths, follows no cache links and checks the selected worktree before showing a saved observation.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#links_in_the_cache_and_declared_input_paths_are_not_followed",
+          "test": "delivery::links_in_the_cache_and_declared_input_paths_are_not_followed"
+        }
+      ]
+    },
+    {
+      "id": "publication_order",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#operation.ael_cli::collect_and_replay_evidence",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Execute a reviewed plan explicitly, persist logs and per-check receipts, then replay against current inputs with optional signature checks.",
+        "claim": "operation.ael_cli::collect_and_replay_evidence"
+      },
+      "forbidden_outcome": "An older collector overwrites a newer published generation.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "publication_order_1",
+          "claim": "operation.ael_cli::collect_and_replay_evidence",
+          "obligation": "publication_order",
+          "scope": "overlapping_collectors",
+          "property": "The newest attempt owns publication even when an earlier command finishes later.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#a_late_completion_cannot_replace_a_newer_attempt",
+          "test": "delivery::a_late_completion_cannot_replace_a_newer_attempt"
+        }
+      ]
+    },
+    {
+      "id": "delivery_reader",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#operation.reader::inspect_assurance_snapshot",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Compare imported declarations with the live plan and validate links, verdicts and counts before displaying the snapshot separately from live results.",
+        "claim": "operation.reader::inspect_assurance_snapshot"
+      },
+      "forbidden_outcome": "The Workbench treats a changed, inconsistent or stale snapshot as a current pass.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "delivery_reader_1",
+          "claim": "operation.reader::inspect_assurance_snapshot",
+          "obligation": "delivery_reader",
+          "scope": "managed_snapshot_and_forecast",
+          "property": "Only matching generations, inputs and plans can load local evidence. A comparison file cannot replace an assessment.",
+          "critical": true,
+          "method": "node_test",
+          "verifier": "file:scripts/assurance/compare.mjs",
+          "test": "the Workbench keeps managed deliveries and evidence forecasts separate"
+        }
+      ]
     }
   ]
 }

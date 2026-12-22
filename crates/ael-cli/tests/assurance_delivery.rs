@@ -700,3 +700,73 @@ fn one_test_repeated_across_scopes_needs_an_explicit_distinction_when_required()
     );
     assert_eq!(blocked["matched_expectations"], 1);
 }
+
+#[test]
+fn forecast_retains_unaffected_dependency_evidence_and_requires_signer_proof() {
+    use ael_model::assurance::diff::{CheckDisposition, EvidenceDiff, ReuseReason};
+    let demo = Demo::new(SPEC);
+    demo.write("plan.json", &scoped_plan(&demo));
+    let start = demo.collect("initial", 0);
+    let outside = demo.external.path();
+    let policy = outside.join("operator.json");
+    let config = demo.sign("initial");
+    fs::write(&policy, serde_json::to_vec(&config).unwrap()).unwrap();
+    for role in ["producer.sig", "reviewer.sig"] {
+        fs::copy(
+            outside.join(role),
+            demo.repo.path(&format!("initial/{role}")),
+        )
+        .unwrap();
+    }
+    let compare = |extra: &[&str], code| {
+        let mut args = vec!["assurance", "diff", "--from", "initial", "--json"];
+        args.extend_from_slice(extra);
+        demo.call(&args, code)
+    };
+    let signed = ["--to", "initial", "--trust", policy.to_str().unwrap()];
+    let both: EvidenceDiff = serde_json::from_slice(&compare(&signed, 0).stdout).unwrap();
+    assert_eq!(both.from.independent_approval, Some(true));
+    assert_eq!(both.to.independent_approval, Some(true));
+    let plain: EvidenceDiff =
+        serde_json::from_slice(&compare(&["--to", "initial"], 0).stdout).unwrap();
+    assert_eq!(plain.from.independent_approval, None);
+    assert_eq!(plain.to.independent_approval, None);
+    demo.repo.write("limits/src/lib.rs", "pub const N:u8=9;\n");
+    let now: EvidenceDiff = serde_json::from_slice(
+        &compare(
+            &[
+                "--plan",
+                "plan.json",
+                "--require-complete",
+                "--trust",
+                policy.to_str().unwrap(),
+            ],
+            0,
+        )
+        .stdout,
+    )
+    .unwrap();
+    assert_eq!(now.from.revision, start.revision);
+    assert_eq!(now.from.independent_approval, Some(true));
+    assert_eq!(now.to.independent_approval, None);
+    assert!(!now.to.passed);
+    assert_eq!(now.to.coverage.stale_records, 2);
+    assert_eq!((now.totals.reused, now.totals.executions), (1, 1));
+    let dependent = now
+        .checks
+        .iter()
+        .find(|c| c.check.claim == "requirement.limit")
+        .unwrap();
+    let execution = dependent.execution.as_ref().unwrap();
+    assert_eq!(execution.reason, ReuseReason::DependencyChanged);
+    assert_eq!(execution.changed_packages, ["limits"]);
+    assert_eq!(dependent.disposition, CheckDisposition::Stale);
+    assert!(
+        now.checks
+            .iter()
+            .any(|c| c.check.claim == "requirement.independent"
+                && c.disposition == CheckDisposition::Reusable)
+    );
+    fs::remove_file(demo.repo.path("initial/reviewer.sig")).unwrap();
+    compare(&signed, 2);
+}

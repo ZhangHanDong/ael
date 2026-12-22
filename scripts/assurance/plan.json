@@ -4097,6 +4097,158 @@
         "test": "every_root_kind_keeps_its_direct_obligations_in_both_projections"
       },
       "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "comparison_policy",
+      "scope": "commitments_and_outcomes",
+      "verifier": "symbol:crates/ael-model/tests/evidence_diff.rs#retention_tracks_policy_scope_and_argument_independently_of_totals",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:evidence_diff",
+        "test": "retention_tracks_policy_scope_and_argument_independently_of_totals"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "comparison_policy",
+      "scope": "commitments_and_outcomes",
+      "verifier": "symbol:crates/ael-model/tests/evidence_diff.rs#stale_reusable_and_challenged_observations_do_not_grant_support",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-model",
+        "target": "test:evidence_diff",
+        "test": "stale_reusable_and_challenged_observations_do_not_grant_support"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "comparison_receipts",
+      "scope": "selection_and_shared_execution",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_diff.rs#omitted_selection_remains_visible_and_stops_the_audit",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "omitted_selection_remains_visible_and_stops_the_audit"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "comparison_receipts",
+      "scope": "selection_and_shared_execution",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_diff.rs#shared_execution_is_counted_once_and_corrupt_logs_block_comparison",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "shared_execution_is_counted_once_and_corrupt_logs_block_comparison"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "revalidation_forecast",
+      "scope": "incremental_and_historical",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_diff.rs#forecast_and_recorded_execution_have_separate_provenance",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "forecast_and_recorded_execution_have_separate_provenance"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "revalidation_forecast",
+      "scope": "incremental_and_historical",
+      "verifier": "symbol:crates/ael-cli/tests/assurance_delivery.rs#forecast_retains_unaffected_dependency_evidence_and_requires_signer_proof",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_delivery",
+        "test": "forecast_retains_unaffected_dependency_evidence_and_requires_signer_proof"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.read_only_http",
+      "obligation": "managed_delivery",
+      "scope": "selected_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#local_delivery_requires_managed_output_and_rechecks_source_plan_and_inputs",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "delivery::local_delivery_requires_managed_output_and_rechecks_source_plan_and_inputs"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.read_only_http",
+      "obligation": "managed_delivery",
+      "scope": "selected_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#failed_collection_corruption_and_a_foreign_pointer_never_restore_a_pass",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "delivery::failed_collection_corruption_and_a_foreign_pointer_never_restore_a_pass"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.read_only_http",
+      "obligation": "managed_delivery",
+      "scope": "selected_worktree",
+      "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#links_in_the_cache_and_declared_input_paths_are_not_followed",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "delivery::links_in_the_cache_and_declared_input_paths_are_not_followed"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.ael_cli::collect_and_replay_evidence",
+      "obligation": "publication_order",
+      "scope": "overlapping_collectors",
+      "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#a_late_completion_cannot_replace_a_newer_attempt",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "delivery::a_late_completion_cannot_replace_a_newer_attempt"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "operation.reader::inspect_assurance_snapshot",
+      "obligation": "delivery_reader",
+      "scope": "managed_snapshot_and_forecast",
+      "verifier": "file:scripts/assurance/compare.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "scripts/assurance/compare.mjs",
+        "test": "the Workbench keeps managed deliveries and evidence forecasts separate"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/vite.config.ts",
+        "ui/tsconfig.json",
+        "ui/scripts/vitestProjects.ts",
+        "scripts/assurance/suites.mjs",
+        "ui/src/delivery/managed.test.ts",
+        "ui/src/ael/schema.generated.ts",
+        "ui/scripts/site/delivery/relax-lab.json.gz"
+      ]
     }
   ]
 }
