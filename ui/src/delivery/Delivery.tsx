@@ -18,6 +18,7 @@ import { type Example, useInspection } from '../review/inspection';
 import { Lane } from '../review/parts';
 import { assess } from './assessment';
 import { CaseList } from './CaseList';
+import { CiResults, publication } from './CiResults';
 import { Comparison } from './Comparison';
 import { Current } from './Current';
 import {
@@ -189,6 +190,7 @@ function Reader({
   const choices = comparisons(ws, words);
   const canShowExamples =
     staticDemo && import.meta.env.VITE_STATIC_DOCS === '1' && (ws === 'self' || choices.length > 0);
+  const showCI = canShowExamples && ws === 'self' && !loaded;
   const open = async (source: File | Example) => {
     const signal = beginRead();
     setEditing(false);
@@ -385,7 +387,10 @@ function Reader({
           </span>
         </div>
       )}
-      <Verdict report={report} review={review} words={words} loaded={loaded} />
+      {showCI && <CiResults words={words} />}
+      {!(showCI && publication) && (
+        <Verdict report={report} review={review} words={words} loaded={loaded} />
+      )}
       <Comparison saved={snapshot ? null : local.latest?.comparison} words={words} />
       {snapshot && !editing && (
         <section className="flex flex-col gap-2">

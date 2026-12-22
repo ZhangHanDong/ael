@@ -62,7 +62,7 @@
     "requirement.deterministic_verification": {
       "verifier_files": {
         "scripts/assurance/plan.json": {
-          "content_hash": "1a2bcd6a13ceb45436439aa1131935b4c8bf40fe632f395236d8d6955def3e8f"
+          "content_hash": "9055e23ea79e60f706358d7055336741e384f2ec20fc91e64600ac3638e4331b"
         }
       },
       "verifier_symbols": {
@@ -663,6 +663,16 @@
           "signature_hash": "30043ecc541fc85aacece1ad04871fe9758962c9c9d0c8c92342eb60650d0c43",
           "body_hash": "03bf6319de3f4179fb5b59e70997e5321b091603f2a723e15e14be19812a5de1"
         },
+        "crates::ael-cli::tests::assurance::delivery::an_alias_of_the_worktree_does_not_hide_a_managed_collection": {
+          "file": "crates/ael-cli/tests/assurance/delivery.rs",
+          "signature_hash": "47307d170737327ac283fbd886c28e9e8320db890cdc41038271cac1af331286",
+          "body_hash": "6a1d3e1f90f374130cc042f29975507b25f4c3bd290f70c824ac82fdfce97fd7"
+        },
+        "crates::ael-cli::tests::assurance::delivery::dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot": {
+          "file": "crates/ael-cli/tests/assurance/delivery.rs",
+          "signature_hash": "b54d4fe258f7239abb793e951c39ac5ffe3d0dbf9722d53a342c28df8dbfff98",
+          "body_hash": "328d01c444e983e3f2b5263ccc07404d846305252839a748e229f1baa485b02c"
+        },
         "crates::ael-cli::tests::assurance::delivery::failed_collection_corruption_and_a_foreign_pointer_never_restore_a_pass": {
           "file": "crates/ael-cli/tests/assurance/delivery.rs",
           "signature_hash": "4c6b3ed08e21238ab69ff0c47f6e63cf8980f66c9c3f6ec44d1bd94311864d1f",
@@ -715,6 +725,11 @@
       }
     },
     "invariant.scoped_evidence_gate": {
+      "verifier_files": {
+        "ui/scripts/site/delivery/published.test.mjs": {
+          "content_hash": "260417ec9ce512f987cbd5c05d2bd78e7385dd50d9d418d6abdb3314df6a2645"
+        }
+      },
       "verifier_symbols": {
         "crates::ael-cli::tests::assurance_diff::omitted_selection_remains_visible_and_stops_the_audit": {
           "file": "crates/ael-cli/tests/assurance_diff.rs",
@@ -2407,6 +2422,9 @@
         },
         "ui/e2e/delivery/managed.spec.ts": {
           "content_hash": "0ee9c1211d863623c094d5358ac2abc8b7f934c0e91aff91d3392960e62c51f1"
+        },
+        "ui/scripts/site/delivery/published.test.mjs": {
+          "content_hash": "260417ec9ce512f987cbd5c05d2bd78e7385dd50d9d418d6abdb3314df6a2645"
         },
         "ui/src/delivery/managed.test.ts": {
           "content_hash": "be0f0501dc689d5936c75be559fa2354184b4c879f27c51a295dff4b8a9b9797"

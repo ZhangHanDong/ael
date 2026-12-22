@@ -39,6 +39,18 @@ impl.Bind(ref.invariant("scoped_evidence_gate")) {
                 }
             ]
         }
+        impl.Obligation("published_identity") {
+            property = "The public summary requires the same clean commit, repository, attempt, complete replay and receipt identities, without claiming signature approval."
+            critical = True
+            scopes = ["matching_ci_attempt"]
+            requires = [
+                impl.Verify {
+                    verifier = impl.file("ui/scripts/site/delivery/published.test.mjs")
+                    method = "node_test"
+                    argument = "Challenge the commit, repository, attempt, coverage, check identity, platform and approval in a typed fixture."
+                }
+            ]
+        }
     ]
 }
 
@@ -112,6 +124,23 @@ impl.Bind(ref.invariant("read_only_http")) {
                 }
             ]
         }
+        impl.Obligation("checkout_identity") {
+            property = "The same worktree reached through a root alias can publish a result. A clean capture cannot authorize a dirty checkout or a different commit."
+            critical = True
+            scopes = ["worktree_alias_and_drift"]
+            requires = [
+                impl.Verify {
+                    verifier = impl.symbol("an_alias_of_the_worktree_does_not_hide_a_managed_collection", file = "crates/ael-cli/tests/assurance/delivery.rs")
+                    method = "cargo_test"
+                    argument = "Collect through a symlink to the root and read through its canonical HTTP workspace on Unix."
+                }
+                impl.Verify {
+                    verifier = impl.symbol("dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot", file = "crates/ael-cli/tests/assurance/delivery.rs")
+                    method = "cargo_test"
+                    argument = "Keep the indexed revision constant while adding, removing and committing an unrelated file. The old result must remain historical."
+                }
+            ]
+        }
     ]
 }
 
@@ -128,6 +157,18 @@ impl.Bind(ref.component("reader").operation("inspect_assurance_snapshot")) {
                     verifier = impl.file("scripts/assurance/compare.mjs")
                     method = "node_test"
                     argument = "Compare typed snapshots, forged counts, generation changes and incomplete records, then check the default landing view."
+                }
+            ]
+        }
+        impl.Obligation("published_scope") {
+            property = "The static reader distinguishes equal-size scenario replacements and rejects summaries for a different site commit."
+            critical = True
+            scopes = ["equal_size_replacement"]
+            requires = [
+                impl.Verify {
+                    verifier = impl.file("ui/scripts/site/delivery/published.test.mjs")
+                    method = "node_test"
+                    argument = "Replace one scope in a replay and receipt, compare against the pinned archive, and check the public projection and reader."
                 }
             ]
         }

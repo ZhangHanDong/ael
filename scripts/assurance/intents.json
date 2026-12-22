@@ -1525,6 +1525,89 @@
           "test": "the Workbench keeps managed deliveries and evidence forecasts separate"
         }
       ]
+    },
+    {
+      "id": "checkout_identity",
+      "source": {
+        "reference": ".ael/cli/cli.k#invariant.read_only_http",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Workbench HTTP requests cannot invoke local control operations or read source outside the selected workspace.",
+        "claim": "invariant.read_only_http"
+      },
+      "forbidden_outcome": "A root alias hides the latest capture or an unrelated unindexed edit leaves an old clean verdict visible.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "checkout_identity_1",
+          "claim": "invariant.read_only_http",
+          "obligation": "checkout_identity",
+          "scope": "worktree_alias_and_drift",
+          "property": "The same worktree reached through a root alias can publish a result. A clean capture cannot authorize a dirty checkout or a different commit.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#an_alias_of_the_worktree_does_not_hide_a_managed_collection",
+          "test": "delivery::an_alias_of_the_worktree_does_not_hide_a_managed_collection"
+        },
+        {
+          "id": "checkout_identity_2",
+          "claim": "invariant.read_only_http",
+          "obligation": "checkout_identity",
+          "scope": "worktree_alias_and_drift",
+          "property": "The same worktree reached through a root alias can publish a result. A clean capture cannot authorize a dirty checkout or a different commit.",
+          "critical": true,
+          "method": "cargo_test",
+          "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot",
+          "test": "delivery::dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot"
+        }
+      ]
+    },
+    {
+      "id": "published_identity",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#invariant.scoped_evidence_gate",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Only matching current observations can support a declared check. Missing critical support, counterexamples and conflicts block delivery.",
+        "claim": "invariant.scoped_evidence_gate"
+      },
+      "forbidden_outcome": "The site attributes a prior or different CI run to the new build, exports a path, counts stale evidence or claims dual approval.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "published_identity_1",
+          "claim": "invariant.scoped_evidence_gate",
+          "obligation": "published_identity",
+          "scope": "matching_ci_attempt",
+          "property": "The public summary requires the same clean commit, repository, attempt, complete replay and receipt identities, without claiming signature approval.",
+          "critical": true,
+          "method": "node_test",
+          "verifier": "file:ui/scripts/site/delivery/published.test.mjs",
+          "test": "a published summary is bound to one clean commit and one CI attempt, without approval"
+        }
+      ]
+    },
+    {
+      "id": "published_scope",
+      "source": {
+        "reference": ".ael/assurance/protocol.k#operation.reader::inspect_assurance_snapshot",
+        "revision": "93fc82bd52dd9322accf448e59c001b531d472d4",
+        "excerpt": "Compare imported declarations with the live plan and validate links, verdicts and counts before displaying the snapshot separately from live results.",
+        "claim": "operation.reader::inspect_assurance_snapshot"
+      },
+      "forbidden_outcome": "The public summary hides a scenario substitution or sends unreviewed free text from an observation.",
+      "assumptions": [],
+      "expectations": [
+        {
+          "id": "published_scope_1",
+          "claim": "operation.reader::inspect_assurance_snapshot",
+          "obligation": "published_scope",
+          "scope": "equal_size_replacement",
+          "property": "The static reader distinguishes equal-size scenario replacements and rejects summaries for a different site commit.",
+          "critical": true,
+          "method": "node_test",
+          "verifier": "file:ui/scripts/site/delivery/published.test.mjs",
+          "test": "a same-size scope replacement is both a removal and an addition and sends no raw evidence"
+        }
+      ]
     }
   ]
 }

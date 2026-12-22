@@ -217,3 +217,27 @@ fn an_alias_of_the_worktree_does_not_hide_a_managed_collection() {
     assert_eq!(visible.attempt, Attempt::Completed);
     assert_eq!(visible.inputs, InputMatch::Matching);
 }
+
+#[test]
+fn dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot() {
+    let mut repo = fixture();
+    let (_server, addr) = spawn_http_server(repo.root(), &[OsStr::new("--api-only")]);
+    collect(&repo, FIRST, &[], 0);
+    let clean = read(&addr, "self");
+    assert_eq!(clean.inputs, InputMatch::Matching);
+    let origin = &clean.latest.as_ref().unwrap().origin;
+    assert_eq!(origin.dirty, Some(false));
+    // This file does not change the set of indexed source files.
+    repo.write("release-notes.txt", "This is an unverified edit.\n");
+    let dirty = read(&addr, "self");
+    assert_eq!(dirty.current_workspace, clean.current_workspace);
+    assert_eq!(dirty.inputs, InputMatch::Changed);
+    repo.remove("release-notes.txt");
+    assert_eq!(read(&addr, "self").inputs, InputMatch::Matching);
+    repo.write("release-notes.txt", "A new checkout.\n");
+    assert_ne!(Some(repo.commit("advance checkout")), origin.commit);
+    let advanced = read(&addr, "self");
+    assert_eq!(advanced.current_workspace, clean.current_workspace);
+    assert_eq!(advanced.inputs, InputMatch::Changed);
+    assert_eq!(advanced.latest, clean.latest);
+}

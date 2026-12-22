@@ -59,6 +59,17 @@ fn regular(root: &Path, path: &Path) -> io::Result<File> {
     File::open(current)
 }
 
+/// A missing build input may have appeared since collection. Check each
+/// component with the same no-link rules as the recorded inputs.
+pub(super) fn present(root: &Path, path: &Path) -> Result<bool> {
+    relative(path)?;
+    match regular(root, path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub(super) fn bytes(root: &Path, path: &Path, limit: u64) -> Result<Vec<u8>> {
     relative(path)?;
     let file = regular(root, path)?;

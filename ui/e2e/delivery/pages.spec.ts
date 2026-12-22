@@ -1,4 +1,32 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+import { PublishedDelivery } from '../../src/delivery/published';
+
+async function checkPublished(page: Page) {
+  const raw = process.env.VITE_AEL_DELIVERY;
+  if (!raw) {
+    await expect(page.getByText('此版本没有可用的 CI 摘要')).toBeVisible();
+    await expect(page.getByText('尚未载入验证结果')).toBeVisible();
+    return;
+  }
+  const summary = PublishedDelivery.parse(JSON.parse(raw));
+  const panel = page.getByRole('region', { name: '本次 CI 自检' });
+  await expect(panel).toContainText(summary.origin.commit.slice(0, 10));
+  await expect(panel).toContainText(summary.origin.platform);
+  await expect(panel).toContainText(
+    `${summary.origin.coverage.supported_scopes} / ${summary.origin.coverage.scopes}`,
+  );
+  await expect(panel).toContainText('未核验双签名');
+  await expect(panel.getByRole('link', { name: '查看 CI 运行' })).toHaveAttribute(
+    'href',
+    `https://github.com/ZhangHanDong/ael/actions/runs/${summary.run}/attempts/${summary.attempt}`,
+  );
+  const details = panel.locator('details');
+  if (!(await details.evaluate((node) => node.hasAttribute('open'))))
+    await details.locator('summary').click();
+  await expect(details).toContainText(`场景 +${summary.added_scopes} / −${summary.removed_scopes}`);
+  await expect(details).toContainText(`已知限制 29 → ${summary.origin.declared_gaps}`);
+  await expect(panel).toContainText('逐项结果尚未载入');
+}
 
 test('the Chinese reader opens on demand, follows a case and keeps archived evidence separate', async ({
   page,
@@ -9,11 +37,15 @@ test('the Chinese reader opens on demand, follows a case and keeps archived evid
   });
   await page.goto('./docs/zh/');
   await page.getByRole('link', { name: '打开中文交付报告', exact: true }).click();
-  await expect(page.getByText('尚未载入验证结果')).toBeVisible();
+  await checkPublished(page);
+  await page.setViewportSize({ width: 360, height: 810 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.setViewportSize({ width: 1280, height: 900 });
   expect(archives).toHaveLength(0);
   await page.getByRole('button', { name: '查看自检示例' }).click();
   await expect(page.getByText('声明的场景全部通过')).toBeVisible();
   await expect(page.getByText('历史示例 · AEL · macOS')).toBeVisible();
+  await expect(page.getByRole('region', { name: '本次 CI 自检' })).toHaveCount(0);
   await expect(page.getByText('任务内场景全部通过 · 9 / 9')).toBeVisible();
   await expect(page.getByText('129 / 129', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: '仍需关注' })).toContainText('29 已知未覆盖项');
@@ -39,7 +71,7 @@ test('the Chinese reader opens on demand, follows a case and keeps archived evid
   await panel.getByRole('link', { name: /交付报告|Delivery report/ }).click();
   await expect(page.getByText('声明的场景全部通过')).toBeVisible();
   await page.getByRole('button', { name: '关闭报告' }).click();
-  await expect(page.getByText('尚未载入验证结果')).toBeVisible();
+  await checkPublished(page);
   await page.goto('./?__ael_route=w/redis%3Fview%3Ddelivery');
   await expect(page.getByRole('heading', { name: 'Delivery report' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open self-check example' })).toHaveCount(0);

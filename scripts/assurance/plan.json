@@ -4249,6 +4249,74 @@
         "ui/src/ael/schema.generated.ts",
         "ui/scripts/site/delivery/relax-lab.json.gz"
       ]
+    },
+    {
+      "claim": "invariant.read_only_http",
+      "obligation": "checkout_identity",
+      "scope": "worktree_alias_and_drift",
+      "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#an_alias_of_the_worktree_does_not_hide_a_managed_collection",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "delivery::an_alias_of_the_worktree_does_not_hide_a_managed_collection"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.read_only_http",
+      "obligation": "checkout_identity",
+      "scope": "worktree_alias_and_drift",
+      "verifier": "symbol:crates/ael-cli/tests/assurance/delivery.rs#dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot",
+      "runner": {
+        "tool": "cargo_test",
+        "package": "ael-cli",
+        "target": "test:assurance_diff",
+        "test": "delivery::dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot"
+      },
+      "reuse_scope": "cargo_dependencies"
+    },
+    {
+      "claim": "invariant.scoped_evidence_gate",
+      "obligation": "published_identity",
+      "scope": "matching_ci_attempt",
+      "verifier": "file:ui/scripts/site/delivery/published.test.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "ui/scripts/site/delivery/published.test.mjs",
+        "test": "a published summary is bound to one clean commit and one CI attempt, without approval"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/scripts/site/delivery/runs.mjs",
+        "ui/scripts/site/delivery/published.mjs",
+        "ui/scripts/site/delivery/ael.json.gz",
+        "ui/src/delivery/archive-digests.json",
+        "ui/src/delivery/published.ts",
+        "ui/src/ael/schema.generated.ts"
+      ]
+    },
+    {
+      "claim": "operation.reader::inspect_assurance_snapshot",
+      "obligation": "published_scope",
+      "scope": "equal_size_replacement",
+      "verifier": "file:ui/scripts/site/delivery/published.test.mjs",
+      "runner": {
+        "tool": "node_test",
+        "file": "ui/scripts/site/delivery/published.test.mjs",
+        "test": "a same-size scope replacement is both a removal and an addition and sends no raw evidence"
+      },
+      "inputs": [
+        "ui/package.json",
+        "ui/bun.lock",
+        "ui/scripts/site/delivery/runs.mjs",
+        "ui/scripts/site/delivery/published.mjs",
+        "ui/scripts/site/delivery/ael.json.gz",
+        "ui/src/delivery/archive-digests.json",
+        "ui/src/delivery/published.ts",
+        "ui/src/ael/schema.generated.ts"
+      ]
     }
   ]
 }

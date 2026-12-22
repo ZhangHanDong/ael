@@ -3,6 +3,10 @@ name: Workbench and documentation on GitHub Pages
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +19,22 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages && (github.repository == '0xff-ai/ael' || github.repository == 'ZhangHanDong/ael')
+    # Upstream keeps its push trigger. This fork never consumes PR artifacts,
+    # even when an external contributor happens to name their branch main.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event.repository.has_pages &&
+      ((github.repository == '0xff-ai/ael' && github.event_name != 'workflow_run') ||
+       (github.repository == 'ZhangHanDong/ael' &&
+        (github.event_name == 'workflow_dispatch' ||
+         (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_sha == github.sha))))
+    permissions:
+      contents: read
+      pages: read
+      actions: read
     runs-on: ubuntu-24.04
     env:
       AEL_NO_DAEMON: "1"
@@ -69,11 +88,20 @@ jobs:
           tar -xzf mdbook.tar.gz -C book-tools mdbook
           tar -xzf mermaid.tar.gz -C book-tools mdbook-mermaid
           echo "$RUNNER_TEMP/book-tools" >> "$GITHUB_PATH"
+      - name: Install Workbench dependencies
+        run: mise run ui-install
+      - name: Verify CI summary for this checkout
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: bash ui/scripts/site/delivery/fetch.sh
       - name: Build and verify the Workbench, handbook, agent skills and bilingual book
         env:
           VITE_BASE_PATH: /ael/
+          VITE_AEL_SITE_SHA: ${{ github.sha }}
         run: |
-          mise run ui-install
           bun run --cwd ui test:book
           if [[ "${{ steps.playwright-cache.outputs.cache-hit }}" == "true" ]]; then
             bun run --cwd ui playwright install-deps chromium
@@ -82,6 +110,11 @@ jobs:
           fi
           bun run --cwd ui build:pages
           bun run --cwd ui playwright test -c playwright.pages.config.ts
+      - name: Check that main still points to this build
+        if: github.repository == 'ZhangHanDong/ael'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ui/dist-pages

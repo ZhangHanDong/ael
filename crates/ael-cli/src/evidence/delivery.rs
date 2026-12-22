@@ -44,7 +44,7 @@ impl Projection {
         }
         // Also notice files which were absent when context() ran.
         for name in GLOBAL_INPUTS {
-            if !self.files.contains_key(name) && root.join(name).try_exists()? {
+            if !self.files.contains_key(name) && store::present(root, Path::new(name))? {
                 return Ok(InputMatch::Changed);
             }
         }
@@ -185,8 +185,15 @@ fn snapshot(engine: &mut Engine) -> Result<DeliverySnapshot> {
         None => InputMatch::Blocked,
         Some(current) => {
             response.current_workspace = Some(current.revision.clone());
-            if snapshot.delivery.origin.workspace != current.revision {
+            let origin = &snapshot.delivery.origin;
+            let checkout = engine.git_state();
+            if origin.workspace != current.revision
+                || origin.commit != checkout.head
+                || origin.dirty.is_some_and(|dirty| dirty != checkout.dirty)
+            {
                 InputMatch::Changed
+            } else if origin.commit.is_none() || origin.dirty.is_none() {
+                InputMatch::Unknown
             } else {
                 snapshot
                     .inputs(engine.repo_root())

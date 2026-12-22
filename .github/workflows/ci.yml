@@ -192,7 +192,7 @@ jobs:
         run: |
           node scripts/assurance/bootstrap.mjs --legacy-reference --reference "$RUNNER_TEMP/legacy-ael" \
             --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/legacy-ael.sha256")" --candidate target/debug/ael > "$RUNNER_TEMP/review/bootstrap.json"
-          node --test scripts/assurance/controls.mjs ui/scripts/showcase/bindings.test.mjs
+          node --test scripts/assurance/controls.mjs ui/scripts/showcase/bindings.test.mjs ui/scripts/site/delivery/published.test.mjs
           register=scripts/assurance/intents.json
           baseline=()
           if git cat-file -e "$AEL_BASE:$register"; then
@@ -265,6 +265,22 @@ jobs:
         # All journeys share one daemon and its self workspace. Queue journeys
         # here so background indexing from other workers cannot delay a page.
         run: bun run --cwd ui e2e --workers=1
+
+      - name: Prepare a public aggregate from the matching unsigned replays
+        if: github.repository == 'ZhangHanDong/ael' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          out="$RUNNER_TEMP/ael-assurance"
+          target/debug/ael assurance diff --from "$out" --to "$out" --json > "$RUNNER_TEMP/receipts.json"
+          node ui/scripts/site/delivery/published.mjs prepare "$RUNNER_TEMP/review/replay.json" \
+            "$RUNNER_TEMP/receipts.json" "$RUNNER_TEMP/summary.json"
+      - name: Retain only the public summary for Pages
+        if: github.repository == 'ZhangHanDong/ael' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ael-delivery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/summary.json
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Publish AEL Semantic Diff
         if: always() && (github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork))
