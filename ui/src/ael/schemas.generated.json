@@ -3075,6 +3075,1266 @@
     "title": "ContextEnvelope",
     "type": "object"
   },
+  "DeliverySnapshot": {
+    "$defs": {
+      "AssuranceCoverage": {
+        "additionalProperties": false,
+        "description": "Scope counts are per distinct (claim, obligation, scope), never per test run.",
+        "properties": {
+          "claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicting_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "critical_gaps": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "evaluated_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "obligations": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refuted_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stale_records": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "supported_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "undeclared_claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "claims",
+          "undeclared_claims",
+          "obligations",
+          "scopes",
+          "evaluated_scopes",
+          "supported_scopes",
+          "refuted_scopes",
+          "conflicting_scopes",
+          "critical_gaps",
+          "stale_records"
+        ],
+        "type": "object"
+      },
+      "AssuranceReport": {
+        "additionalProperties": false,
+        "properties": {
+          "claims": {
+            "items": {
+              "$ref": "#/$defs/ClaimAssessment"
+            },
+            "type": "array"
+          },
+          "context": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/$defs/AssuranceCoverage"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/$defs/Observation"
+            },
+            "type": "array"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "require_complete": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "context",
+          "require_complete",
+          "passed",
+          "coverage",
+          "claims",
+          "observations"
+        ],
+        "type": "object"
+      },
+      "AssuranceStatus": {
+        "enum": [
+          "unverified",
+          "inconclusive",
+          "partially_verified",
+          "verified_within_scope",
+          "refuted",
+          "conflicting_evidence"
+        ],
+        "type": "string"
+      },
+      "BreakingChange": {
+        "description": "Typed breaking semantic or code-drift change classification.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "kind": {
+                "const": "entity_removed",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "key"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "kind": {
+                "const": "field_changed",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "key", "field"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "config_changed",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "field", "detail"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EntityKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "kind": {
+                "const": "drift",
+                "type": "string"
+              },
+              "loc": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SourceLoc"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "message": {
+                "type": "string"
+              },
+              "rule": {
+                "$ref": "#/$defs/Rule"
+              },
+              "severity": {
+                "$ref": "#/$defs/Severity"
+              },
+              "verifier_kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/VerifierKind"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": ["kind", "entity", "loc", "verifier_kind", "severity", "rule", "message"],
+            "type": "object"
+          }
+        ]
+      },
+      "CheckDisposition": {
+        "enum": [
+          "removed",
+          "missing_selection",
+          "undeclared_selection",
+          "needs_reverification",
+          "stale",
+          "reusable",
+          "verified_within_scope",
+          "inconclusive",
+          "refuted",
+          "conflicting_evidence"
+        ],
+        "type": "string"
+      },
+      "CheckIdentity": {
+        "additionalProperties": false,
+        "description": "Exact check identity. The same symbol may occur in many cases.",
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "obligation": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "required": ["claim", "obligation", "scope", "verifier", "method"],
+        "type": "object"
+      },
+      "ClaimAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "challenged_assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "declared_gaps": {
+            "description": "Explicit limits from impl.Gap. They remain visible even when all planned cases pass.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "obligations": {
+            "items": {
+              "$ref": "#/$defs/ObligationAssessment"
+            },
+            "type": "array"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          }
+        },
+        "required": [
+          "claim",
+          "statement",
+          "critical",
+          "assumptions",
+          "challenged_assumptions",
+          "status",
+          "obligations"
+        ],
+        "type": "object"
+      },
+      "CommitmentChange": {
+        "enum": [
+          "added",
+          "removed",
+          "weakened",
+          "strengthened",
+          "changed",
+          "argument_changed",
+          "assumptions_changed",
+          "challenge_changed",
+          "limits_changed"
+        ],
+        "type": "string"
+      },
+      "CommitmentDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "change": {
+            "$ref": "#/$defs/CommitmentChange"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "obligation": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["claim", "obligation", "change", "before", "after"],
+        "type": "object"
+      },
+      "ComparisonMode": {
+        "enum": ["runs", "workspace"],
+        "type": "string"
+      },
+      "ContractTextChange": {
+        "additionalProperties": false,
+        "description": "Statement wording edit on an intent/contract entity (`review required`, non-blocking).",
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "title", "before", "after"],
+        "type": "object"
+      },
+      "DeliveryAttempt": {
+        "enum": ["none", "collecting", "failed", "completed", "unavailable"],
+        "type": "string"
+      },
+      "EntityChange": {
+        "description": "Entity-level semantic change classification.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "added",
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "title"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "removed",
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "title"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "renamed_entity",
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "$ref": "#/$defs/FieldChange"
+                },
+                "type": "array"
+              },
+              "from_key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "from_title": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "from_key", "from_title", "title"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "amended",
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "$ref": "#/$defs/FieldChange"
+                },
+                "type": "array"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "title", "fields"],
+            "type": "object"
+          }
+        ]
+      },
+      "EntityId": {
+        "description": "Validated non-empty canonical entity slug (`Entity.id`).",
+        "type": "string"
+      },
+      "EntityKey": {
+        "additionalProperties": false,
+        "description": "Stable canonical identifier for an entity across renames and file moves.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "$ref": "#/$defs/EntityKind"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "EntityKind": {
+        "description": "The 13 canonical entity kinds in AEL.",
+        "enum": [
+          "requirement",
+          "constraint",
+          "invariant",
+          "measure",
+          "component",
+          "interface",
+          "state",
+          "operation",
+          "flow",
+          "config",
+          "decision",
+          "tradeoff",
+          "assumption"
+        ],
+        "type": "string"
+      },
+      "EvidenceCheckDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AssuranceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AssuranceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "$ref": "#/$defs/CheckIdentity"
+          },
+          "disposition": {
+            "$ref": "#/$defs/CheckDisposition"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ExecutionDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previously_selected": {
+            "type": "boolean"
+          }
+        },
+        "required": ["check", "before", "after", "previously_selected", "execution", "disposition"],
+        "type": "object"
+      },
+      "EvidenceDiff": {
+        "additionalProperties": false,
+        "description": "Revision-aware comparison. It never grants approval to an execution.",
+        "properties": {
+          "audit_passed": {
+            "type": ["boolean", "null"]
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/CommitmentDelta"
+            },
+            "type": "array"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/$defs/EvidenceCheckDelta"
+            },
+            "type": "array"
+          },
+          "from": {
+            "$ref": "#/$defs/EvidencePoint"
+          },
+          "graph": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/GraphComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intent_passed": {
+            "type": ["boolean", "null"]
+          },
+          "mode": {
+            "$ref": "#/$defs/ComparisonMode"
+          },
+          "to": {
+            "$ref": "#/$defs/EvidencePoint"
+          },
+          "totals": {
+            "$ref": "#/$defs/EvidenceTotals"
+          },
+          "version": {
+            "format": "uint32",
+            "maximum": 1,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "mode",
+          "from",
+          "to",
+          "totals",
+          "changes",
+          "checks",
+          "audit_passed",
+          "intent_passed",
+          "graph"
+        ],
+        "type": "object"
+      },
+      "EvidenceGap": {
+        "description": "A failed check of the verifier is a gap in support, not a counterexample to the product.",
+        "enum": [
+          "missing_evidence",
+          "independent_review_required",
+          "mutation_not_killed",
+          "mutation_survived",
+          "challenged_assumption"
+        ],
+        "type": "string"
+      },
+      "EvidencePoint": {
+        "additionalProperties": false,
+        "description": "Captured facts are distinct from the evaluation revision. Older archives\nhave no reliable commit or capture time. Never substitute the reader's HEAD.",
+        "properties": {
+          "collected_at": {
+            "format": "uint64",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": ["integer", "null"]
+          },
+          "commit": {
+            "type": ["string", "null"]
+          },
+          "coverage": {
+            "$ref": "#/$defs/AssuranceCoverage"
+          },
+          "declared_gaps": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dirty": {
+            "type": ["boolean", "null"]
+          },
+          "independent_approval": {
+            "description": "Set only when an external authority was actually checked.",
+            "type": ["boolean", "null"]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "require_complete": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "toolchain": {
+            "type": "string"
+          },
+          "workspace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "workspace",
+          "platform",
+          "plan",
+          "commit",
+          "dirty",
+          "collected_at",
+          "toolchain",
+          "coverage",
+          "declared_gaps",
+          "require_complete",
+          "passed",
+          "independent_approval"
+        ],
+        "type": "object"
+      },
+      "EvidenceRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact": {
+            "type": "string"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mutations": {
+            "additionalProperties": {
+              "$ref": "#/$defs/MutationResult"
+            },
+            "type": "object"
+          },
+          "obligation": {
+            "type": "string"
+          },
+          "producer": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/$defs/EvidenceResult"
+          },
+          "reviewer": {
+            "type": ["string", "null"]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim",
+          "obligation",
+          "scope",
+          "verifier",
+          "method",
+          "result",
+          "artifact",
+          "producer"
+        ],
+        "type": "object"
+      },
+      "EvidenceResult": {
+        "enum": ["supports", "refutes", "inconclusive"],
+        "type": "string"
+      },
+      "EvidenceTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "added_claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "added_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "executions": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing_selections": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed_claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed_selections": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reused": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shared": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "undeclared_selections": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added_claims",
+          "removed_claims",
+          "added_scopes",
+          "removed_scopes",
+          "missing_selections",
+          "removed_selections",
+          "undeclared_selections",
+          "reused",
+          "shared",
+          "executions"
+        ],
+        "type": "object"
+      },
+      "EvidenceValidity": {
+        "enum": ["current", "stale"],
+        "type": "string"
+      },
+      "ExecutionDetail": {
+        "additionalProperties": false,
+        "description": "In workspace mode these are projected decisions. In run mode these facts\ndescribe actual receipts from the second run, even when its own reuse base differs.",
+        "properties": {
+          "changed_packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "executed_at_revision": {
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "$ref": "#/$defs/ReuseReason"
+          },
+          "shared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CheckIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["reason", "shared_with", "executed_at_revision", "changed_packages"],
+        "type": "object"
+      },
+      "FieldChange": {
+        "additionalProperties": false,
+        "description": "Single field-level mutation between two versions of an entity.",
+        "properties": {
+          "after": true,
+          "before": true,
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": ["field", "before", "after"],
+        "type": "object"
+      },
+      "GraphComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "diff": {
+            "$ref": "#/$defs/GraphDiff"
+          },
+          "gap_changes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pin_changes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "verifier_or_signature_drift": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["base", "diff", "verifier_or_signature_drift", "pin_changes", "gap_changes"],
+        "type": "object"
+      },
+      "GraphDiff": {
+        "additionalProperties": false,
+        "description": "Revision-agnostic semantic diff, impact, and breaking-change summary between two [`Graph`]s.",
+        "properties": {
+          "breaking_changes": {
+            "items": {
+              "$ref": "#/$defs/BreakingChange"
+            },
+            "type": "array"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/EntityChange"
+            },
+            "type": "array"
+          },
+          "contract_text_changes": {
+            "items": {
+              "$ref": "#/$defs/ContractTextChange"
+            },
+            "type": "array"
+          },
+          "impacted_decisions": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array"
+          },
+          "impacted_invariants": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["changes", "impacted_invariants", "impacted_decisions"],
+        "type": "object"
+      },
+      "InputMatch": {
+        "oneOf": [
+          {
+            "enum": ["unknown", "blocked", "changed"],
+            "type": "string"
+          },
+          {
+            "const": "matching",
+            "description": "Indexed sources and declared files match. The checkout's executable\ntoolchain has *not* been probed by the read-only server.",
+            "type": "string"
+          }
+        ]
+      },
+      "MutationResult": {
+        "enum": ["killed", "survived", "inconclusive"],
+        "type": "string"
+      },
+      "ObligationAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "critical": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "property": {
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/$defs/ScopeAssessment"
+            },
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          }
+        },
+        "required": ["id", "property", "critical", "status", "scopes"],
+        "type": "object"
+      },
+      "Observation": {
+        "additionalProperties": false,
+        "properties": {
+          "record": {
+            "$ref": "#/$defs/EvidenceRecord"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "validity": {
+            "$ref": "#/$defs/EvidenceValidity"
+          }
+        },
+        "required": ["revision", "validity", "record"],
+        "type": "object"
+      },
+      "ReuseReason": {
+        "description": "The outcome of input comparison, not an assertion that a check ran.",
+        "enum": [
+          "new",
+          "workspace_changed",
+          "dependency_changed",
+          "runner_changed",
+          "inputs_changed",
+          "retry",
+          "reusable"
+        ],
+        "type": "string"
+      },
+      "Rule": {
+        "description": "Typed identifier for every AEL diagnostic rule.",
+        "enum": [
+          "spec/import-isolation",
+          "spec/unresolved-ref",
+          "spec/duplicate-id",
+          "spec/invalid-bind",
+          "spec/invalid-waiver",
+          "spec/config-gate",
+          "spec/schema",
+          "spec/invalid-dependency",
+          "spec/readonly",
+          "arch/visibility",
+          "arch/forbidden-dep",
+          "arch/undeclared-call",
+          "arch/state-access",
+          "security/taint",
+          "arch/forbidden-effect",
+          "arch/invariant-coverage",
+          "arch/deprecated-caller",
+          "bind/unbound-file",
+          "bind/unbound-symbol",
+          "bind/broken-anchor",
+          "bind/missing-verifier",
+          "drift/signature-changed",
+          "drift/label-modified",
+          "drift/verifier-modified",
+          "pin/invalid",
+          "pin/needs-update",
+          "verify/rerun-required",
+          "lint/orphan-requirement",
+          "lint/unverified-invariant",
+          "lint/unverified-measure",
+          "lint/challenged-assumption",
+          "index/manifest-rejected",
+          "index/source-decoded",
+          "config/source-root-missing"
+        ],
+        "type": "string"
+      },
+      "SavedDelivery": {
+        "additionalProperties": false,
+        "properties": {
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EvidenceDiff"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generation": {
+            "format": "uint64",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "origin": {
+            "$ref": "#/$defs/EvidencePoint"
+          },
+          "report": {
+            "$ref": "#/$defs/AssuranceReport"
+          }
+        },
+        "required": ["generation", "origin", "report", "comparison"],
+        "type": "object"
+      },
+      "ScopeAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/$defs/VerificationAssessment"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          }
+        },
+        "required": ["scope", "status", "checks"],
+        "type": "object"
+      },
+      "Severity": {
+        "description": "Two-tier diagnostic severity classification (`error`, `warning`).",
+        "enum": ["error", "warning"],
+        "type": "string"
+      },
+      "SourceLoc": {
+        "additionalProperties": false,
+        "description": "Source file and 1-based line location of an entity declaration or diagnostic.",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "format": "uint64",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["file", "line"],
+        "type": "object"
+      },
+      "VerificationAssessment": {
+        "additionalProperties": false,
+        "description": "The indices are zero-based positions in the report's sorted, deduplicated observations.",
+        "properties": {
+          "argument": {
+            "type": "string"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/$defs/EvidenceGap"
+            },
+            "type": "array"
+          },
+          "independent_review": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "mutations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "observations": {
+            "items": {
+              "format": "uint",
+              "maximum": 18446744073709551615,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/$defs/AssuranceStatus"
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "verifier",
+          "method",
+          "argument",
+          "independent_review",
+          "mutations",
+          "status",
+          "gaps",
+          "observations"
+        ],
+        "type": "object"
+      },
+      "VerifierKind": {
+        "description": "Typed verifier kind matching `schema/ael/impl/bind.k`.",
+        "enum": ["symbol", "label", "file"],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "description": "Only the most recent *completed* run has a report. A newer attempt, even\none that failed before recording evidence, must remain separately visible.",
+    "properties": {
+      "attempt": {
+        "$ref": "#/$defs/DeliveryAttempt"
+      },
+      "current_workspace": {
+        "type": ["string", "null"]
+      },
+      "generation": {
+        "format": "uint64",
+        "maximum": 18446744073709551615,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "inputs": {
+        "$ref": "#/$defs/InputMatch"
+      },
+      "latest": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SavedDelivery"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "version": {
+        "format": "uint32",
+        "maximum": 1,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": ["version", "generation", "attempt", "inputs", "current_workspace", "latest"],
+    "title": "DeliverySnapshot",
+    "type": "object"
+  },
   "DiffReport": {
     "$defs": {
       "BreakingChange": {
@@ -4995,6 +6255,902 @@
     },
     "required": ["corpus_status", "items"],
     "title": "EditContractBatch",
+    "type": "object"
+  },
+  "EvidenceDiff": {
+    "$defs": {
+      "AssuranceCoverage": {
+        "additionalProperties": false,
+        "description": "Scope counts are per distinct (claim, obligation, scope), never per test run.",
+        "properties": {
+          "claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "conflicting_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "critical_gaps": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "evaluated_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "obligations": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refuted_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stale_records": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "supported_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "undeclared_claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "claims",
+          "undeclared_claims",
+          "obligations",
+          "scopes",
+          "evaluated_scopes",
+          "supported_scopes",
+          "refuted_scopes",
+          "conflicting_scopes",
+          "critical_gaps",
+          "stale_records"
+        ],
+        "type": "object"
+      },
+      "AssuranceStatus": {
+        "enum": [
+          "unverified",
+          "inconclusive",
+          "partially_verified",
+          "verified_within_scope",
+          "refuted",
+          "conflicting_evidence"
+        ],
+        "type": "string"
+      },
+      "BreakingChange": {
+        "description": "Typed breaking semantic or code-drift change classification.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "kind": {
+                "const": "entity_removed",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "key"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "kind": {
+                "const": "field_changed",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "key", "field"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "config_changed",
+                "type": "string"
+              }
+            },
+            "required": ["kind", "field", "detail"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EntityKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "kind": {
+                "const": "drift",
+                "type": "string"
+              },
+              "loc": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SourceLoc"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "message": {
+                "type": "string"
+              },
+              "rule": {
+                "$ref": "#/$defs/Rule"
+              },
+              "severity": {
+                "$ref": "#/$defs/Severity"
+              },
+              "verifier_kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/VerifierKind"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
+            "required": ["kind", "entity", "loc", "verifier_kind", "severity", "rule", "message"],
+            "type": "object"
+          }
+        ]
+      },
+      "CheckDisposition": {
+        "enum": [
+          "removed",
+          "missing_selection",
+          "undeclared_selection",
+          "needs_reverification",
+          "stale",
+          "reusable",
+          "verified_within_scope",
+          "inconclusive",
+          "refuted",
+          "conflicting_evidence"
+        ],
+        "type": "string"
+      },
+      "CheckIdentity": {
+        "additionalProperties": false,
+        "description": "Exact check identity. The same symbol may occur in many cases.",
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "obligation": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "verifier": {
+            "type": "string"
+          }
+        },
+        "required": ["claim", "obligation", "scope", "verifier", "method"],
+        "type": "object"
+      },
+      "CommitmentChange": {
+        "enum": [
+          "added",
+          "removed",
+          "weakened",
+          "strengthened",
+          "changed",
+          "argument_changed",
+          "assumptions_changed",
+          "challenge_changed",
+          "limits_changed"
+        ],
+        "type": "string"
+      },
+      "CommitmentDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "change": {
+            "$ref": "#/$defs/CommitmentChange"
+          },
+          "claim": {
+            "type": "string"
+          },
+          "obligation": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["claim", "obligation", "change", "before", "after"],
+        "type": "object"
+      },
+      "ComparisonMode": {
+        "enum": ["runs", "workspace"],
+        "type": "string"
+      },
+      "ContractTextChange": {
+        "additionalProperties": false,
+        "description": "Statement wording edit on an intent/contract entity (`review required`, non-blocking).",
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "key": {
+            "$ref": "#/$defs/EntityKey"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "title", "before", "after"],
+        "type": "object"
+      },
+      "EntityChange": {
+        "description": "Entity-level semantic change classification.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "added",
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "title"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "removed",
+                "type": "string"
+              },
+              "headline": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "title"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "renamed_entity",
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "$ref": "#/$defs/FieldChange"
+                },
+                "type": "array"
+              },
+              "from_key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "from_title": {
+                "type": "string"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "from_key", "from_title", "title"],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "change": {
+                "const": "amended",
+                "type": "string"
+              },
+              "fields": {
+                "items": {
+                  "$ref": "#/$defs/FieldChange"
+                },
+                "type": "array"
+              },
+              "key": {
+                "$ref": "#/$defs/EntityKey"
+              },
+              "subtype": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": ["change", "key", "title", "fields"],
+            "type": "object"
+          }
+        ]
+      },
+      "EntityId": {
+        "description": "Validated non-empty canonical entity slug (`Entity.id`).",
+        "type": "string"
+      },
+      "EntityKey": {
+        "additionalProperties": false,
+        "description": "Stable canonical identifier for an entity across renames and file moves.",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/EntityId"
+          },
+          "kind": {
+            "$ref": "#/$defs/EntityKind"
+          }
+        },
+        "required": ["kind", "id"],
+        "type": "object"
+      },
+      "EntityKind": {
+        "description": "The 13 canonical entity kinds in AEL.",
+        "enum": [
+          "requirement",
+          "constraint",
+          "invariant",
+          "measure",
+          "component",
+          "interface",
+          "state",
+          "operation",
+          "flow",
+          "config",
+          "decision",
+          "tradeoff",
+          "assumption"
+        ],
+        "type": "string"
+      },
+      "EvidenceCheckDelta": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AssuranceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AssuranceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "check": {
+            "$ref": "#/$defs/CheckIdentity"
+          },
+          "disposition": {
+            "$ref": "#/$defs/CheckDisposition"
+          },
+          "execution": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ExecutionDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previously_selected": {
+            "type": "boolean"
+          }
+        },
+        "required": ["check", "before", "after", "previously_selected", "execution", "disposition"],
+        "type": "object"
+      },
+      "EvidencePoint": {
+        "additionalProperties": false,
+        "description": "Captured facts are distinct from the evaluation revision. Older archives\nhave no reliable commit or capture time. Never substitute the reader's HEAD.",
+        "properties": {
+          "collected_at": {
+            "format": "uint64",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": ["integer", "null"]
+          },
+          "commit": {
+            "type": ["string", "null"]
+          },
+          "coverage": {
+            "$ref": "#/$defs/AssuranceCoverage"
+          },
+          "declared_gaps": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dirty": {
+            "type": ["boolean", "null"]
+          },
+          "independent_approval": {
+            "description": "Set only when an external authority was actually checked.",
+            "type": ["boolean", "null"]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "require_complete": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "toolchain": {
+            "type": "string"
+          },
+          "workspace": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "workspace",
+          "platform",
+          "plan",
+          "commit",
+          "dirty",
+          "collected_at",
+          "toolchain",
+          "coverage",
+          "declared_gaps",
+          "require_complete",
+          "passed",
+          "independent_approval"
+        ],
+        "type": "object"
+      },
+      "EvidenceTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "added_claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "added_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "executions": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing_selections": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed_claims": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed_scopes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "removed_selections": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reused": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "shared": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "undeclared_selections": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added_claims",
+          "removed_claims",
+          "added_scopes",
+          "removed_scopes",
+          "missing_selections",
+          "removed_selections",
+          "undeclared_selections",
+          "reused",
+          "shared",
+          "executions"
+        ],
+        "type": "object"
+      },
+      "ExecutionDetail": {
+        "additionalProperties": false,
+        "description": "In workspace mode these are projected decisions. In run mode these facts\ndescribe actual receipts from the second run, even when its own reuse base differs.",
+        "properties": {
+          "changed_packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "executed_at_revision": {
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "$ref": "#/$defs/ReuseReason"
+          },
+          "shared_with": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CheckIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["reason", "shared_with", "executed_at_revision", "changed_packages"],
+        "type": "object"
+      },
+      "FieldChange": {
+        "additionalProperties": false,
+        "description": "Single field-level mutation between two versions of an entity.",
+        "properties": {
+          "after": true,
+          "before": true,
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": ["field", "before", "after"],
+        "type": "object"
+      },
+      "GraphComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "diff": {
+            "$ref": "#/$defs/GraphDiff"
+          },
+          "gap_changes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pin_changes": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "verifier_or_signature_drift": {
+            "format": "uint",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["base", "diff", "verifier_or_signature_drift", "pin_changes", "gap_changes"],
+        "type": "object"
+      },
+      "GraphDiff": {
+        "additionalProperties": false,
+        "description": "Revision-agnostic semantic diff, impact, and breaking-change summary between two [`Graph`]s.",
+        "properties": {
+          "breaking_changes": {
+            "items": {
+              "$ref": "#/$defs/BreakingChange"
+            },
+            "type": "array"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/EntityChange"
+            },
+            "type": "array"
+          },
+          "contract_text_changes": {
+            "items": {
+              "$ref": "#/$defs/ContractTextChange"
+            },
+            "type": "array"
+          },
+          "impacted_decisions": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array"
+          },
+          "impacted_invariants": {
+            "items": {
+              "$ref": "#/$defs/EntityKey"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["changes", "impacted_invariants", "impacted_decisions"],
+        "type": "object"
+      },
+      "ReuseReason": {
+        "description": "The outcome of input comparison, not an assertion that a check ran.",
+        "enum": [
+          "new",
+          "workspace_changed",
+          "dependency_changed",
+          "runner_changed",
+          "inputs_changed",
+          "retry",
+          "reusable"
+        ],
+        "type": "string"
+      },
+      "Rule": {
+        "description": "Typed identifier for every AEL diagnostic rule.",
+        "enum": [
+          "spec/import-isolation",
+          "spec/unresolved-ref",
+          "spec/duplicate-id",
+          "spec/invalid-bind",
+          "spec/invalid-waiver",
+          "spec/config-gate",
+          "spec/schema",
+          "spec/invalid-dependency",
+          "spec/readonly",
+          "arch/visibility",
+          "arch/forbidden-dep",
+          "arch/undeclared-call",
+          "arch/state-access",
+          "security/taint",
+          "arch/forbidden-effect",
+          "arch/invariant-coverage",
+          "arch/deprecated-caller",
+          "bind/unbound-file",
+          "bind/unbound-symbol",
+          "bind/broken-anchor",
+          "bind/missing-verifier",
+          "drift/signature-changed",
+          "drift/label-modified",
+          "drift/verifier-modified",
+          "pin/invalid",
+          "pin/needs-update",
+          "verify/rerun-required",
+          "lint/orphan-requirement",
+          "lint/unverified-invariant",
+          "lint/unverified-measure",
+          "lint/challenged-assumption",
+          "index/manifest-rejected",
+          "index/source-decoded",
+          "config/source-root-missing"
+        ],
+        "type": "string"
+      },
+      "Severity": {
+        "description": "Two-tier diagnostic severity classification (`error`, `warning`).",
+        "enum": ["error", "warning"],
+        "type": "string"
+      },
+      "SourceLoc": {
+        "additionalProperties": false,
+        "description": "Source file and 1-based line location of an entity declaration or diagnostic.",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "line": {
+            "format": "uint64",
+            "maximum": 18446744073709551615,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["file", "line"],
+        "type": "object"
+      },
+      "VerifierKind": {
+        "description": "Typed verifier kind matching `schema/ael/impl/bind.k`.",
+        "enum": ["symbol", "label", "file"],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "description": "Revision-aware comparison. It never grants approval to an execution.",
+    "properties": {
+      "audit_passed": {
+        "type": ["boolean", "null"]
+      },
+      "changes": {
+        "items": {
+          "$ref": "#/$defs/CommitmentDelta"
+        },
+        "type": "array"
+      },
+      "checks": {
+        "items": {
+          "$ref": "#/$defs/EvidenceCheckDelta"
+        },
+        "type": "array"
+      },
+      "from": {
+        "$ref": "#/$defs/EvidencePoint"
+      },
+      "graph": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/GraphComparison"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "intent_passed": {
+        "type": ["boolean", "null"]
+      },
+      "mode": {
+        "$ref": "#/$defs/ComparisonMode"
+      },
+      "to": {
+        "$ref": "#/$defs/EvidencePoint"
+      },
+      "totals": {
+        "$ref": "#/$defs/EvidenceTotals"
+      },
+      "version": {
+        "format": "uint32",
+        "maximum": 1,
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "version",
+      "mode",
+      "from",
+      "to",
+      "totals",
+      "changes",
+      "checks",
+      "audit_passed",
+      "intent_passed",
+      "graph"
+    ],
+    "title": "EvidenceDiff",
     "type": "object"
   },
   "GitRevisions": {

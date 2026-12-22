@@ -92,7 +92,9 @@ impl EvidenceIndex {
     fn check(
         &mut self,
         key: CheckKey,
-        required: &Verification,
+        argument: &str,
+        independent_review: bool,
+        mutations: &[String],
         challenged: bool,
     ) -> Result<VerificationAssessment, String> {
         let observations = self.by_check.remove(&key).unwrap_or_default();
@@ -110,7 +112,7 @@ impl EvidenceIndex {
             let record = &observation.record;
             current = true;
             for (name, result) in &record.mutations {
-                if !required.mutations.contains(name) {
+                if !mutations.contains(name) {
                     return Err(format!("undeclared mutation {name:?} for {key:?}"));
                 }
                 survived |= *result == MutationResult::Survived;
@@ -124,10 +126,10 @@ impl EvidenceIndex {
                         .reviewer
                         .as_ref()
                         .is_some_and(|r| r != &record.producer);
-                    if !required.independent_review || independent {
+                    if !independent_review || independent {
                         reviewed = true;
                         // Do not splice a review from one run onto the mutations of another.
-                        accepted |= required.mutations.iter().all(|name| {
+                        accepted |= mutations.iter().all(|name| {
                             record.mutations.get(name) == Some(&MutationResult::Killed)
                         });
                     }
@@ -163,9 +165,9 @@ impl EvidenceIndex {
         Ok(VerificationAssessment {
             verifier: key.3,
             method: key.4,
-            argument: required.argument.clone(),
-            independent_review: required.independent_review,
-            mutations: required.mutations.clone(),
+            argument: argument.to_owned(),
+            independent_review,
+            mutations: mutations.to_vec(),
             status,
             gaps,
             observations,
@@ -190,7 +192,13 @@ impl EvidenceIndex {
                     required.verifier.to_string(),
                     required.method.clone(),
                 );
-                checks.push(self.check(key, required, challenged)?);
+                checks.push(self.check(
+                    key,
+                    &required.argument,
+                    required.independent_review,
+                    &required.mutations,
+                    challenged,
+                )?);
             }
             scopes.push(ScopeAssessment {
                 scope: scope.clone(),
@@ -292,6 +300,54 @@ impl AssuranceCoverage {
             && self.conflicting_scopes == 0
             && (!require_complete
                 || (self.undeclared_claims == 0 && self.supported_scopes == self.scopes))
+    }
+}
+
+impl AssuranceReport {
+    /// Replay immutable declarations using the same observation and verdict rules as Graph::assess.
+    /// Existing verdicts, indices and counts are ignored. This makes no claim about a live checkout.
+    ///
+    /// # Errors
+    /// Rejects malformed bundles and unmatched observations for the selected revision.
+    pub fn replay(&self, bundles: Vec<EvidenceBundle>) -> Result<Self, String> {
+        let mut evidence = EvidenceIndex::new(&self.revision, bundles)?;
+        let mut claims = self.claims.clone();
+        for claim in &mut claims {
+            for obligation in &mut claim.obligations {
+                for scope in &mut obligation.scopes {
+                    for check in &mut scope.checks {
+                        let key = (
+                            claim.claim.clone(),
+                            obligation.id.clone(),
+                            scope.scope.clone(),
+                            check.verifier.clone(),
+                            check.method.clone(),
+                        );
+                        *check = evidence.check(
+                            key,
+                            &check.argument,
+                            check.independent_review,
+                            &check.mutations,
+                            !claim.challenged_assumptions.is_empty(),
+                        )?;
+                    }
+                    scope.status = combine(scope.checks.iter().map(|c| c.status));
+                }
+                obligation.status = combine(obligation.scopes.iter().map(|s| s.status));
+            }
+            claim.status = combine(claim.obligations.iter().map(|o| o.status));
+        }
+        let observations = evidence.finish()?;
+        let coverage = AssuranceCoverage::summarize(&claims, &observations);
+        Ok(Self {
+            revision: self.revision.clone(),
+            context: self.context.clone(),
+            require_complete: self.require_complete,
+            passed: coverage.passes(self.require_complete),
+            coverage,
+            claims,
+            observations,
+        })
     }
 }
 

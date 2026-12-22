@@ -8,7 +8,7 @@ use super::incremental::{Reason, Receipt, SharedRuns};
 use ael_engine::CheckReport;
 use ael_model::assurance::{EvidenceBundle, EvidenceResult};
 use anyhow::{Context, Result, ensure};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::adapter::Log;
 use super::plan::{BuildContext, Plan, digest};
@@ -72,7 +72,50 @@ pub(super) fn store_log(out: &Path, log: &Log) -> Result<String> {
     Ok(name)
 }
 
+/// Informational provenance only. Neither a signing statement nor an input to
+/// assess(), verify or reuse. Pre-existing archives deliberately have no value.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Capture {
+    revision: String,
+    pub commit: Option<String>,
+    pub dirty: Option<bool>,
+    pub collected_at: u64,
+}
+
+impl Capture {
+    pub fn record(
+        revision: &str,
+        before: &ael_engine::GitState,
+        after: &ael_engine::GitState,
+    ) -> Result<Self> {
+        let commit = before.head.clone().filter(|_| before.head == after.head);
+        Ok(Self {
+            revision: revision.into(),
+            dirty: commit.as_ref().map(|_| before.dirty || after.dirty),
+            commit,
+            collected_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs(),
+        })
+    }
+
+    fn read(out: &Path, revision: &str) -> Option<Self> {
+        let path = out.join("capture.json");
+        if path.symlink_metadata().ok()?.len() > 1024 {
+            return None;
+        }
+        let data: Self = load(&path).ok()?;
+        (data.revision == revision
+            && data.commit.as_ref().is_none_or(|s| {
+                matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
+            }))
+        .then_some(data)
+    }
+}
+
 pub(super) struct Run {
+    pub capture: Option<Capture>,
     pub inventory: ael_model::assurance::AssuranceReport,
     pub plan: Plan,
     pub bundle: EvidenceBundle,
@@ -147,6 +190,7 @@ pub(super) fn open(out: &Path) -> Result<Run> {
         logs.push(log);
     }
     Ok(Run {
+        capture: Capture::read(out, &bundle.revision),
         inventory: initial.clone(),
         plan,
         bundle,

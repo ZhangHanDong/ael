@@ -185,17 +185,7 @@ impl Plan {
                 tools.insert(key, String::from_utf8(version.stdout)?.trim().to_owned());
             }
         }
-        for file in [
-            "Cargo.toml",
-            "Cargo.lock",
-            "rust-toolchain.toml",
-            "rust-toolchain",
-            ".cargo/config.toml",
-            ".cargo/config",
-            "package.json",
-            "package-lock.json",
-            "bun.lock",
-        ] {
+        for file in GLOBAL_INPUTS {
             if root.join(file).exists() {
                 inputs.insert(file);
             }
@@ -211,28 +201,6 @@ impl Plan {
                 supplemental.insert(name.clone(), digest(&bytes));
             }
         }
-        let mut environment = BTreeMap::new();
-        for key in [
-            "CARGO_BUILD_TARGET",
-            "RUSTFLAGS",
-            "CARGO_ENCODED_RUSTFLAGS",
-            "RUSTUP_TOOLCHAIN",
-            "RUSTC",
-            "RUSTC_WRAPPER",
-            "RUSTC_WORKSPACE_WRAPPER",
-            "RUSTDOCFLAGS",
-            "RUST_TEST_THREADS",
-            "CARGO_PROFILE_TEST_OPT_LEVEL",
-            "CARGO_PROFILE_TEST_OVERFLOW_CHECKS",
-            "CARGO_PROFILE_TEST_LTO",
-            "CARGO_PROFILE_TEST_DEBUG",
-            "CARGO_PROFILE_DEV_DEBUG",
-            "NODE_OPTIONS",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                environment.insert(key.to_owned(), digest(value.as_encoded_bytes()));
-            }
-        }
         Ok(BuildContext {
             dependencies,
             workspace: workspace.to_owned(),
@@ -242,9 +210,47 @@ impl Plan {
             platform: format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS),
             tools,
             files,
-            environment,
+            environment: environment(),
         })
     }
+}
+
+pub(super) const GLOBAL_INPUTS: [&str; 9] = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "rust-toolchain",
+    ".cargo/config.toml",
+    ".cargo/config",
+    "package.json",
+    "package-lock.json",
+    "bun.lock",
+];
+
+pub(super) fn environment() -> BTreeMap<String, String> {
+    let mut environment = BTreeMap::new();
+    for key in [
+        "CARGO_BUILD_TARGET",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "RUSTUP_TOOLCHAIN",
+        "RUSTC",
+        "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "RUSTDOCFLAGS",
+        "RUST_TEST_THREADS",
+        "CARGO_PROFILE_TEST_OPT_LEVEL",
+        "CARGO_PROFILE_TEST_OVERFLOW_CHECKS",
+        "CARGO_PROFILE_TEST_LTO",
+        "CARGO_PROFILE_TEST_DEBUG",
+        "CARGO_PROFILE_DEV_DEBUG",
+        "NODE_OPTIONS",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            environment.insert(key.to_owned(), digest(value.as_encoded_bytes()));
+        }
+    }
+    environment
 }
 
 pub(super) fn digest(bytes: &[u8]) -> String {
@@ -258,15 +264,22 @@ pub(super) struct BuildContext {
     pub workspace: String,
     pub collector: String,
     pub supplemental: BTreeMap<String, String>,
-    platform: String,
+    pub platform: String,
     tools: BTreeMap<String, String>,
-    files: BTreeMap<String, String>,
-    environment: BTreeMap<String, String>,
+    pub files: BTreeMap<String, String>,
+    pub environment: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dependencies: Option<Dependencies>,
 }
 
 impl BuildContext {
+    pub(super) fn toolchain(&self) -> Result<String> {
+        Ok(digest(&serde_json::to_vec(&(
+            &self.collector,
+            &self.tools,
+        ))?))
+    }
+
     // Direct verification always uses fingerprint(), including the whole workspace.
     // The opt-in partition only affects the decision to run a test again.
     pub fn check_digest(&self, task: &Task) -> Result<String> {

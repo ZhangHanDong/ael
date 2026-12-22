@@ -97,6 +97,11 @@ const ENTRIES: &[SchemaEntry] = &[
         generate: || json_schema_for::<crate::ContextEnvelope>(),
     },
     SchemaEntry {
+        name: "DeliverySnapshot",
+        cli_command: "GET /api/w/WORKSPACE/delivery",
+        generate: || json_schema_for::<ael_model::assurance::delivery::DeliverySnapshot>(),
+    },
+    SchemaEntry {
         name: "DiffReport",
         cli_command: "ael diff --json",
         generate: || json_schema_for::<crate::DiffReport>(),
@@ -110,6 +115,11 @@ const ENTRIES: &[SchemaEntry] = &[
         name: "EditContractBatch",
         cli_command: "ael contract FILE --json",
         generate: || json_schema_for::<crate::contract::EditContractBatch>(),
+    },
+    SchemaEntry {
+        name: "EvidenceDiff",
+        cli_command: "ael assurance diff --from OLD --to NEW --json",
+        generate: || json_schema_for::<ael_model::assurance::diff::EvidenceDiff>(),
     },
     SchemaEntry {
         name: "GitRevisions",
@@ -352,9 +362,11 @@ mod tests {
                 "AgentDiagnostic",
                 "CheckReport",
                 "ContextEnvelope",
+                "DeliverySnapshot",
                 "DiffReport",
                 "DocReport",
                 "EditContractBatch",
+                "EvidenceDiff",
                 "GitRevisions",
                 "GitState",
                 "HistoryBatch",

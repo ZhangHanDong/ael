@@ -4,6 +4,7 @@ mod adapter;
 mod advanced;
 mod audit;
 mod dependencies;
+mod diff;
 mod history;
 mod incremental;
 mod intent;
@@ -26,6 +27,8 @@ use plan::Plan;
 
 #[derive(Subcommand)]
 pub(crate) enum Action {
+    /// Compare two archived runs or assess one run against a trusted workspace plan.
+    Diff(Box<diff::DiffArgs>),
     /// Trace critical checks to source commitments and flag changes from a reviewed baseline.
     Intent {
         /// Selection of runners to check. No runner is executed.
@@ -256,6 +259,7 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
         intents: None,
     };
     let (options, plan_file, out, previous) = match action {
+        Action::Diff(args) => return diff::run(&root, *args, stdout),
         Action::Intent {
             plan,
             intents,
@@ -447,6 +451,7 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
         let decisions = incremental::decisions(plan, &context, previous.as_ref())?;
         return incremental::show(&decisions, &options.output, stdout);
     }
+    let checkout = out.as_ref().map(|_| engine.git_state());
     let bundle = if let Some(directory) = &out {
         let current = collect(
             &root,
@@ -457,7 +462,14 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
             previous.as_ref(),
         )
         .map_err(invalid)?;
-        if plan.context(&engine, &context.workspace).map_err(invalid)? != context {
+        let actual: Plan =
+            history::load(plan_file.as_deref().context("missing plan file")?).map_err(invalid)?;
+        if serde_json::to_vec(plan)? != serde_json::to_vec(&actual)?
+            || actual
+                .context(&engine, &context.workspace)
+                .map_err(invalid)?
+                != context
+        {
             return Err(invalid(
                 "build inputs changed during collection; discard this run",
             ));
@@ -493,6 +505,12 @@ pub(crate) fn run(root: &Path, action: Action, stdout: &mut impl Write) -> Resul
                 "workspace changed during collection; discard this run",
             ));
         }
+        let metadata = history::Capture::record(
+            &after.revision,
+            checkout.as_ref().context("missing capture origin")?,
+            &engine.git_state(),
+        )?;
+        history::save(&directory.join("capture.json"), &metadata)?;
         history::save(&directory.join("report.json"), &report)?;
         // Publish the input bundle last. Incomplete directories are never replayable.
         history::save(&directory.join("evidence.json"), &bundle).context("publishing evidence")?;

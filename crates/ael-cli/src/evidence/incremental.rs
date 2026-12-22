@@ -13,17 +13,7 @@ use super::history::Run;
 use super::plan::{BuildContext, Plan, Task};
 use crate::OutputArgs;
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum Reason {
-    New,
-    WorkspaceChanged,
-    DependencyChanged,
-    RunnerChanged,
-    InputsChanged,
-    Retry,
-    Reusable,
-}
+pub(super) use ael_model::assurance::diff::ReuseReason as Reason;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -64,7 +54,7 @@ pub(super) struct Decision<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     dependencies: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    changed_packages: Vec<String>,
+    pub changed_packages: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_with: Option<usize>,
     #[serde(skip)]

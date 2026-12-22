@@ -1,6 +1,8 @@
 //! Evidence for claims in a compiled graph. The plan lives in the reviewed spec.
 //! A producer can report observations but cannot add scopes or change acceptance rules.
 
+pub mod delivery;
+pub mod diff;
 mod evaluate;
 
 use std::collections::{BTreeMap, BTreeSet};

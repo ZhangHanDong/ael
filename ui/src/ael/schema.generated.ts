@@ -409,6 +409,29 @@ export type Change = z.infer<typeof Change>;
 export const ChangeRelation = z.enum(['deprecated', 'motivated_by', 'waived']);
 export type ChangeRelation = z.infer<typeof ChangeRelation>;
 
+export const CheckDisposition = z.enum([
+  'removed',
+  'missing_selection',
+  'undeclared_selection',
+  'needs_reverification',
+  'stale',
+  'reusable',
+  'verified_within_scope',
+  'inconclusive',
+  'refuted',
+  'conflicting_evidence',
+]);
+export type CheckDisposition = z.infer<typeof CheckDisposition>;
+
+export const CheckIdentity = z.strictObject({
+  claim: z.string(),
+  method: z.string(),
+  obligation: z.string(),
+  scope: z.string(),
+  verifier: z.string(),
+});
+export type CheckIdentity = z.infer<typeof CheckIdentity>;
+
 export const PhaseState = z.enum(['ran', 'inapplicable', 'blocked']);
 export type PhaseState = z.infer<typeof PhaseState>;
 
@@ -580,6 +603,31 @@ export const CodeSnippet = z.strictObject({
   truncated: z.boolean(),
 });
 export type CodeSnippet = z.infer<typeof CodeSnippet>;
+
+export const CommitmentChange = z.enum([
+  'added',
+  'removed',
+  'weakened',
+  'strengthened',
+  'changed',
+  'argument_changed',
+  'assumptions_changed',
+  'challenge_changed',
+  'limits_changed',
+]);
+export type CommitmentChange = z.infer<typeof CommitmentChange>;
+
+export const CommitmentDelta = z.strictObject({
+  after: z.array(z.string()),
+  before: z.array(z.string()),
+  change: CommitmentChange,
+  claim: z.string(),
+  obligation: z.string().nullable(),
+});
+export type CommitmentDelta = z.infer<typeof CommitmentDelta>;
+
+export const ComparisonMode = z.enum(['runs', 'workspace']);
+export type ComparisonMode = z.infer<typeof ComparisonMode>;
 
 export const ComponentCohesionRow = z.strictObject({
   cohesion: z.number().nullable().optional(),
@@ -1145,40 +1193,66 @@ export const DeclaredEdgeRow = z.strictObject({
 });
 export type DeclaredEdgeRow = z.infer<typeof DeclaredEdgeRow>;
 
-export const PartOrigin = z.strictObject({
-  declared: z.boolean(),
-  declared_callers: z.array(z.string()).refine(uniqueItems, 'Expected unique items').optional(),
-});
-export type PartOrigin = z.infer<typeof PartOrigin>;
+export const DeliveryAttempt = z.enum(['none', 'collecting', 'failed', 'completed', 'unavailable']);
+export type DeliveryAttempt = z.infer<typeof DeliveryAttempt>;
 
-export const DependencyDto = z.strictObject({
-  from: z.string(),
-  observed_import_lines: z
-    .array(
-      z.number().min(0).max(18446744073709552000).refine(Number.isInteger, 'Expected an integer'),
-    )
-    .refine(uniqueItems, 'Expected unique items')
-    .nullable()
-    .optional(),
-  parts: safeRecord(PartOrigin).optional(),
-  purpose: z.string().nullable().optional(),
-  to: z.string(),
-  via: z.array(z.string()).optional(),
-});
-export type DependencyDto = z.infer<typeof DependencyDto>;
+export const InputMatch = z.xor([z.enum(['unknown', 'blocked', 'changed']), z.literal('matching')]);
+export type InputMatch = z.infer<typeof InputMatch>;
 
-export const DepthAdvisory = z.discriminatedUnion('kind', [
-  z.strictObject({ entity: EntityKey, kind: z.literal('no_transitions') }),
-  z.strictObject({ entity: EntityKey, kind: z.literal('isolated_phase'), phase: z.string() }),
-  z.strictObject({ entity: EntityKey, glob: z.string(), kind: z.literal('catchall_component') }),
+export const ReuseReason = z.enum([
+  'new',
+  'workspace_changed',
+  'dependency_changed',
+  'runner_changed',
+  'inputs_changed',
+  'retry',
+  'reusable',
 ]);
-export type DepthAdvisory = z.infer<typeof DepthAdvisory>;
+export type ReuseReason = z.infer<typeof ReuseReason>;
 
-export const DepthAdvisoryDoc = z.strictObject({ slug: z.string(), statement: z.string() });
-export type DepthAdvisoryDoc = z.infer<typeof DepthAdvisoryDoc>;
+export const ExecutionDetail = z.strictObject({
+  changed_packages: z.array(z.string()),
+  executed_at_revision: z.string().nullable(),
+  reason: ReuseReason,
+  shared_with: z.union([CheckIdentity, z.null()]),
+});
+export type ExecutionDetail = z.infer<typeof ExecutionDetail>;
 
-export const GitRev = z.string();
-export type GitRev = z.infer<typeof GitRev>;
+export const EvidenceCheckDelta = z.strictObject({
+  after: z.union([AssuranceStatus, z.null()]),
+  before: z.union([AssuranceStatus, z.null()]),
+  check: CheckIdentity,
+  disposition: CheckDisposition,
+  execution: z.union([ExecutionDetail, z.null()]),
+  previously_selected: z.boolean(),
+});
+export type EvidenceCheckDelta = z.infer<typeof EvidenceCheckDelta>;
+
+export const EvidencePoint = z.strictObject({
+  collected_at: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer')
+    .nullable(),
+  commit: z.string().nullable(),
+  coverage: AssuranceCoverage,
+  declared_gaps: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  dirty: z.boolean().nullable(),
+  independent_approval: z.boolean().nullable(),
+  passed: z.boolean(),
+  plan: z.string(),
+  platform: z.string(),
+  require_complete: z.boolean(),
+  revision: z.string(),
+  toolchain: z.string(),
+  workspace: z.string(),
+});
+export type EvidencePoint = z.infer<typeof EvidencePoint>;
 
 export const FieldChange = z.strictObject({
   after: jsonValue,
@@ -1219,6 +1293,165 @@ export const EntityChange = z.discriminatedUnion('change', [
   }),
 ]);
 export type EntityChange = z.infer<typeof EntityChange>;
+
+export const GraphDiff = z.strictObject({
+  breaking_changes: z.array(BreakingChange).optional(),
+  changes: z.array(EntityChange),
+  contract_text_changes: z.array(ContractTextChange).optional(),
+  impacted_decisions: z.array(EntityKey),
+  impacted_invariants: z.array(EntityKey),
+});
+export type GraphDiff = z.infer<typeof GraphDiff>;
+
+export const GraphComparison = z.strictObject({
+  base: z.string(),
+  diff: GraphDiff,
+  gap_changes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  pin_changes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  verifier_or_signature_drift: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+});
+export type GraphComparison = z.infer<typeof GraphComparison>;
+
+export const EvidenceTotals = z.strictObject({
+  added_claims: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  added_scopes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  executions: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  missing_selections: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  removed_claims: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  removed_scopes: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  removed_selections: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  reused: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  shared: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  undeclared_selections: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+});
+export type EvidenceTotals = z.infer<typeof EvidenceTotals>;
+
+export const EvidenceDiff = z.strictObject({
+  audit_passed: z.boolean().nullable(),
+  changes: z.array(CommitmentDelta),
+  checks: z.array(EvidenceCheckDelta),
+  from: EvidencePoint,
+  graph: z.union([GraphComparison, z.null()]),
+  intent_passed: z.boolean().nullable(),
+  mode: ComparisonMode,
+  to: EvidencePoint,
+  totals: EvidenceTotals,
+  version: z.number().min(1).max(1).refine(Number.isInteger, 'Expected an integer'),
+});
+export type EvidenceDiff = z.infer<typeof EvidenceDiff>;
+
+export const SavedDelivery = z.strictObject({
+  comparison: z.union([EvidenceDiff, z.null()]),
+  generation: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  origin: EvidencePoint,
+  report: AssuranceReport,
+});
+export type SavedDelivery = z.infer<typeof SavedDelivery>;
+
+export const DeliverySnapshot = z.strictObject({
+  attempt: DeliveryAttempt,
+  current_workspace: z.string().nullable(),
+  generation: z
+    .number()
+    .min(0)
+    .max(18446744073709552000)
+    .refine(Number.isInteger, 'Expected an integer'),
+  inputs: InputMatch,
+  latest: z.union([SavedDelivery, z.null()]),
+  version: z.number().min(1).max(1).refine(Number.isInteger, 'Expected an integer'),
+});
+export type DeliverySnapshot = z.infer<typeof DeliverySnapshot>;
+
+export const PartOrigin = z.strictObject({
+  declared: z.boolean(),
+  declared_callers: z.array(z.string()).refine(uniqueItems, 'Expected unique items').optional(),
+});
+export type PartOrigin = z.infer<typeof PartOrigin>;
+
+export const DependencyDto = z.strictObject({
+  from: z.string(),
+  observed_import_lines: z
+    .array(
+      z.number().min(0).max(18446744073709552000).refine(Number.isInteger, 'Expected an integer'),
+    )
+    .refine(uniqueItems, 'Expected unique items')
+    .nullable()
+    .optional(),
+  parts: safeRecord(PartOrigin).optional(),
+  purpose: z.string().nullable().optional(),
+  to: z.string(),
+  via: z.array(z.string()).optional(),
+});
+export type DependencyDto = z.infer<typeof DependencyDto>;
+
+export const DepthAdvisory = z.discriminatedUnion('kind', [
+  z.strictObject({ entity: EntityKey, kind: z.literal('no_transitions') }),
+  z.strictObject({ entity: EntityKey, kind: z.literal('isolated_phase'), phase: z.string() }),
+  z.strictObject({ entity: EntityKey, glob: z.string(), kind: z.literal('catchall_component') }),
+]);
+export type DepthAdvisory = z.infer<typeof DepthAdvisory>;
+
+export const DepthAdvisoryDoc = z.strictObject({ slug: z.string(), statement: z.string() });
+export type DepthAdvisoryDoc = z.infer<typeof DepthAdvisoryDoc>;
+
+export const GitRev = z.string();
+export type GitRev = z.infer<typeof GitRev>;
 
 export const GapChange = z.strictObject({
   after: z.array(z.string()).refine(uniqueItems, 'Expected unique items'),

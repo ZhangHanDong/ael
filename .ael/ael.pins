@@ -202,7 +202,7 @@
         "crates::ael-engine::src::schema::tests::registry_exposes_all_registered_schemas_as_closed_objects": {
           "file": "crates/ael-engine/src/schema.rs",
           "signature_hash": "92b6abb3cf27501be287cea13f932bc085869937e253a0365489019b7990800a",
-          "body_hash": "c5a98d4dcd446705012dda89e93e2611e8e4db1d2d293e4ecba5641a74e49442"
+          "body_hash": "2916e647b9a68cca56aa194022e0bf57b90e3f4e4d26a5e642025c04de45871b"
         }
       }
     },
@@ -278,7 +278,7 @@
         "crates::ael-engine::src::schema::tests::registry_exposes_all_registered_schemas_as_closed_objects": {
           "file": "crates/ael-engine/src/schema.rs",
           "signature_hash": "92b6abb3cf27501be287cea13f932bc085869937e253a0365489019b7990800a",
-          "body_hash": "c5a98d4dcd446705012dda89e93e2611e8e4db1d2d293e4ecba5641a74e49442"
+          "body_hash": "2916e647b9a68cca56aa194022e0bf57b90e3f4e4d26a5e642025c04de45871b"
         },
         "crates::ael-langs::tests::it::schema_guard::workspace_sources_contain_no_hand_written_schema_impls": {
           "file": "crates/ael-langs/tests/it/schema_guard.rs",
@@ -938,7 +938,7 @@
         "crates::ael-engine::src::schema::tests::registry_exposes_all_registered_schemas_as_closed_objects": {
           "file": "crates/ael-engine/src/schema.rs",
           "signature_hash": "92b6abb3cf27501be287cea13f932bc085869937e253a0365489019b7990800a",
-          "body_hash": "c5a98d4dcd446705012dda89e93e2611e8e4db1d2d293e4ecba5641a74e49442"
+          "body_hash": "2916e647b9a68cca56aa194022e0bf57b90e3f4e4d26a5e642025c04de45871b"
         },
         "crates::ael-engine::src::schema::tests::schemas_match_live_workbench_reports": {
           "file": "crates/ael-engine/src/schema.rs",
