@@ -1,6 +1,11 @@
 //! Public, offline evidence comparison with a real checked-inventory shape.
-#[path = "assurance/delivery.rs"]
-mod delivery;
+// Keep each module segment aligned with its file so that independent
+// receipt replay can identify the target and the exact test.
+mod assurance {
+    use super::{collect, fixture, http, plan, run};
+
+    mod delivery;
+}
 #[path = "support/http.rs"]
 mod http;
 

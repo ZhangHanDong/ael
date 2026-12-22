@@ -62,7 +62,7 @@
     "requirement.deterministic_verification": {
       "verifier_files": {
         "scripts/assurance/plan.json": {
-          "content_hash": "c1b655a1dc79bde2f061cd7b9318218dfd3e2bb7aa5cafdb0d45aecf57357eb8"
+          "content_hash": "7ea867c3db66a4d390791d7fccc59ba9b2d5d00f7421e59f5cd19f4f253a716b"
         }
       },
       "verifier_symbols": {

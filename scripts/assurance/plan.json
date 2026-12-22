@@ -4185,7 +4185,7 @@
         "tool": "cargo_test",
         "package": "ael-cli",
         "target": "test:assurance_diff",
-        "test": "delivery::local_delivery_requires_managed_output_and_rechecks_source_plan_and_inputs"
+        "test": "assurance::delivery::local_delivery_requires_managed_output_and_rechecks_source_plan_and_inputs"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -4198,7 +4198,7 @@
         "tool": "cargo_test",
         "package": "ael-cli",
         "target": "test:assurance_diff",
-        "test": "delivery::failed_collection_corruption_and_a_foreign_pointer_never_restore_a_pass"
+        "test": "assurance::delivery::failed_collection_corruption_and_a_foreign_pointer_never_restore_a_pass"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -4211,7 +4211,7 @@
         "tool": "cargo_test",
         "package": "ael-cli",
         "target": "test:assurance_diff",
-        "test": "delivery::links_in_the_cache_and_declared_input_paths_are_not_followed"
+        "test": "assurance::delivery::links_in_the_cache_and_declared_input_paths_are_not_followed"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -4224,7 +4224,7 @@
         "tool": "cargo_test",
         "package": "ael-cli",
         "target": "test:assurance_diff",
-        "test": "delivery::a_late_completion_cannot_replace_a_newer_attempt"
+        "test": "assurance::delivery::a_late_completion_cannot_replace_a_newer_attempt"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -4259,7 +4259,7 @@
         "tool": "cargo_test",
         "package": "ael-cli",
         "target": "test:assurance_diff",
-        "test": "delivery::an_alias_of_the_worktree_does_not_hide_a_managed_collection"
+        "test": "assurance::delivery::an_alias_of_the_worktree_does_not_hide_a_managed_collection"
       },
       "reuse_scope": "cargo_dependencies"
     },
@@ -4272,7 +4272,7 @@
         "tool": "cargo_test",
         "package": "ael-cli",
         "target": "test:assurance_diff",
-        "test": "delivery::dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot"
+        "test": "assurance::delivery::dirty_or_moved_checkout_cannot_inherit_a_clean_snapshot"
       },
       "reuse_scope": "cargo_dependencies"
     },
