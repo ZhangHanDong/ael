@@ -43,17 +43,26 @@ export function Perspectives({
   const system = (view: string) => subject.kind === 'system' && subject.view === view;
   const onEntity = subject.kind === 'entity';
 
-  // On a phone the current perspective stays in sight as the row scrolls sideways.
+  // A wider fallback font can scroll the row before the web font arrives.
+  // Recheck the available space on a tab change or reflow, never on a swipe.
+  const selected = subject.kind === 'system' ? subject.view : context ? 'context' : subject.kind;
   useLayoutEffect(() => {
+    void selected;
     const el = row.current;
     const current = el?.querySelector<HTMLElement>('[aria-current]');
     if (el === null || current === null || current === undefined) return;
-    if (current.offsetLeft < el.scrollLeft) {
-      el.scrollLeft = current.offsetLeft - 16;
-    } else if (current.offsetLeft + current.offsetWidth > el.clientWidth + el.scrollLeft) {
-      el.scrollLeft = current.offsetLeft + current.offsetWidth - el.clientWidth + 16;
-    }
-  });
+    const reveal = () => {
+      const end = current.offsetLeft + current.offsetWidth;
+      if (end <= el.clientWidth) el.scrollLeft = 0;
+      else if (current.offsetLeft < el.scrollLeft) el.scrollLeft = current.offsetLeft - 16;
+      else if (end > el.clientWidth + el.scrollLeft) el.scrollLeft = end - el.clientWidth + 16;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(el);
+    observer.observe(current);
+    return () => observer.disconnect();
+  }, [selected]);
 
   const item = (label: string, current: boolean, link: (className: string) => ReactNode) => (
     <span key={label} className="contents">
@@ -76,13 +85,13 @@ export function Perspectives({
     ));
   return (
     <div
-      className="flex items-center gap-1 border-resting border-b bg-panel pr-2 pl-2"
+      className="flex items-center border-resting border-b bg-panel px-1 sm:gap-1 sm:px-2"
       style={{ height: PERSPECTIVES }}
     >
       <nav
         ref={row}
         aria-label="Perspectives"
-        className="relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [--fade-size:8px]"
+        className="relative flex min-w-0 flex-1 items-center overflow-x-auto [--fade-size:8px] sm:gap-1"
       >
         {item('System map', system('graph'), (className) => (
           <Link

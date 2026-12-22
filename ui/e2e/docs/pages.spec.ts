@@ -173,6 +173,7 @@ test('Evidence × Coverage opens the workspace matrix directly on desktop and mo
   page,
 }) => {
   const tabs = page.getByRole('navigation', { name: 'Perspectives' });
+  const map = tabs.getByRole('link', { name: 'System map', exact: true });
   const evidence = tabs.getByRole('link', { name: 'Evidence × Coverage', exact: true });
   const panel = page.getByRole('region', { name: 'Evidence × Coverage' });
   for (const width of [1440, 360]) {
@@ -182,9 +183,15 @@ test('Evidence × Coverage opens the workspace matrix directly on desktop and mo
     await expect(report).toHaveAttribute('aria-current', 'page');
     await expect(report).toBeInViewport({ ratio: 0.98 });
     await expect(evidence).toBeInViewport({ ratio: 0.98 });
-    await expect(tabs.getByRole('link', { name: 'System map', exact: true })).toBeInViewport({
-      ratio: 0.98,
-    });
+    await expect(map).toBeInViewport({ ratio: 0.98 });
+    if (width === 360) {
+      // The current tab may need scrolling while wider fallback glyphs are in use.
+      // Once the three tabs fit again, the old offset must not hide the map.
+      await page.setViewportSize({ width: 300, height: 860 });
+      await expect(report).toBeInViewport({ ratio: 0.98 });
+      await page.setViewportSize({ width, height: 860 });
+      for (const tab of [map, evidence, report]) await expect(tab).toBeInViewport({ ratio: 0.98 });
+    }
     await evidence.click();
     await expect(page).toHaveURL(/\/ael\/w\/self\/assurance(?:\?|$)/);
     await expect(evidence).toHaveAttribute('aria-current', 'page');
